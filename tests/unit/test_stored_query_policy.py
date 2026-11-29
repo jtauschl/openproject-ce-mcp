@@ -86,7 +86,7 @@ FILTER_OWNERS = {
     "priority": _wp("priority"),
     "project": _wp("project"),
     "projectPhaseDefinition": _wp("project_phase"),
-    "relatable": (*RELATION, *WP_HIERARCHY),
+    "relatable": (*RELATION, *WP_HIERARCHY, *_wp("project")),
     "relates": RELATION,
     "required": RELATION,
     "requires": RELATION,

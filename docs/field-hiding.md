@@ -91,7 +91,9 @@ filter, a sort or a group by a field that a hide setting hides, or whose value a
 (the closed flag of a status behind the operators `o` and `c`, the status of a version behind `o`, `c` and `l`, the
 milestone flag of a type), is refused with the name of the part. A filter is judged by everything it can select by,
 whatever value it stores: a filter that reaches the hierarchy or the relations for one of its values is refused when
-either is hidden, also for a value that does not. A text search is refused while any custom field is hidden, one
+either is hidden, also for a value that does not. The `relatable` filter is refused while the work package `project`
+is hidden as well: with cross-project relations off, the server limits it to the project of the work package it
+names. A text search is refused while any custom field is hidden, one
 pattern of `OPENPROJECT_HIDE_CUSTOM_FIELDS` included, because it matches their values. A query bound to a project
 selects by the project of the rows and is refused while the work package `project` is hidden, whatever the flag
 says. The flag `includeSubprojects` selects without a filter and follows the same rule: with the flag on, a project

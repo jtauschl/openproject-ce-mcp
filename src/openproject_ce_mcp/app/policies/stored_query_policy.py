@@ -81,7 +81,7 @@ STORED_FILTER_OWNERS: dict[str, Owners] = {
     "priority": _wp("priority"),
     "project": _wp("project"),
     "projectPhaseDefinition": _wp("project_phase"),
-    "relatable": _RELATION + _HIERARCHY,
+    "relatable": _RELATION + _HIERARCHY + _wp("project"),
     "relates": _RELATION,
     "required": _RELATION,
     "requires": _RELATION,
