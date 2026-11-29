@@ -89,12 +89,18 @@ FILTER_FIELDS: Mapping[tuple[str, str], FilterRow] = {
         also=(("status", "is_closed"),),
     ),
     # Without a type the server filters by `relatable` of type `relates`: the candidates leave out the work packages
-    # that already have a relation or a hierarchy link to the anchor, so the list shows them.
+    # that already have a relation or a hierarchy link to the anchor, so the list shows them; with cross-project
+    # relations off it also keeps only the project of the anchor.
     ("list_work_package_available_relation_candidates", "relation_type"): FilterRow(
         "relation",
         ("type", "from_id", "to_id"),
         always=True,
-        also=(("work_package", "parent_id"), ("work_package", "ancestors"), ("work_package", "children")),
+        also=(
+            ("work_package", "parent_id"),
+            ("work_package", "ancestors"),
+            ("work_package", "children"),
+            ("work_package", "project"),
+        ),
     ),
 }
 

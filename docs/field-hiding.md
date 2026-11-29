@@ -55,7 +55,7 @@ the sharpest case: with the address hidden from every result, the rows that matc
 | `list_meetings`, `list_recurring_meetings` | `project` | `project_id`/`project` |
 | `list_meetings` | `title` | meeting `title`, recurring meeting `title` (the title of the series is matched too) |
 | `list_recurring_meeting_occurrences` | `filter` (always) | recurring meeting `start_time` or `state`, meeting `start_time` |
-| `list_work_package_available_relation_candidates` | `query`, `relation_type` (always) | `query`: work package `subject`, `id`, `display_id`, `project`, `type` or `status`, status `is_closed`; `relation_type`: relation `type`, `from_id` or `to_id`, work package `parent_id`, `ancestors` or `children` |
+| `list_work_package_available_relation_candidates` | `query`, `relation_type` (always) | `query`: work package `subject`, `id`, `display_id`, `project`, `type` or `status`, status `is_closed`; `relation_type`: relation `type`, `from_id` or `to_id`, work package `parent_id`, `ancestors`, `children` or `project` |
 | `list_notifications` | `unread_only` | notification `read` |
 | `list_relations` | `relation_type` | relation `type` |
 | `list_capabilities` | `project` | capability `context` (only `capability_id` still works) |
@@ -66,7 +66,8 @@ A parameter whose default selects (marked "always": the current year, `upcoming`
 OpenProject applies when no type is given) is refused whether or not the caller passes it. The candidates of a new
 relation leave out the work packages that already have a relation or a hierarchy link to the anchor, so
 `list_work_package_available_relation_candidates` is refused as a whole while the relation `type`, `from_id` or `to_id`,
-or the `parent_id`, `ancestors` or `children` of the work package, is hidden. The `query` row names the fields of the
+or the `parent_id`, `ancestors`, `children` or `project` of the work package, is hidden (with cross-project relations
+off, the server keeps only the candidates in the project of the anchor). The `query` row names the fields of the
 newest pinned server; an older server matches fewer of them, so it refuses a little more than it must. A parameter the caller must give names a container and is not
 refused: the `project` of `list_categories` and `list_project_memberships`, the user of the schedule tools; a row that the caller recognises
 elsewhere by its id is tied to that container. `user` and `principal` have separate hide settings, so hiding `email`
@@ -97,7 +98,9 @@ filter, a sort or a group by a field that a hide setting hides, or whose value a
 (the closed flag of a status behind the operators `o` and `c`, the status of a version behind `o`, `c` and `l`, the
 milestone flag of a type), is refused with the name of the part. A filter is judged by everything it can select by,
 whatever value it stores: a filter that reaches the hierarchy or the relations for one of its values is refused when
-either is hidden, also for a value that does not. A text search is refused while any custom field is hidden, one
+either is hidden, also for a value that does not. The `relatable` filter is refused while the work package `project`
+is hidden as well: with cross-project relations off, the server limits it to the project of the work package it
+names. A text search is refused while any custom field is hidden, one
 pattern of `OPENPROJECT_HIDE_CUSTOM_FIELDS` included, because it matches their values. A query bound to a project
 selects by the project of the rows and is refused while the work package `project` is hidden, whatever the flag
 says. The flag `includeSubprojects` selects without a filter and follows the same rule: with the flag on, a project

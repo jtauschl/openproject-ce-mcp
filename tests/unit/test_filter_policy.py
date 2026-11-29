@@ -78,6 +78,7 @@ ALSO: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
         ("work_package", "parent_id"),
         ("work_package", "ancestors"),
         ("work_package", "children"),
+        ("work_package", "project"),
     ),
 }
 
@@ -187,7 +188,16 @@ def test_a_parameter_that_carries_no_value_refuses_nothing_unless_its_default_se
     tool: str, parameter: str
 ) -> None:
     entity, fields, always = EXPECTED[(tool, parameter)]
-    settings = _hiding(entity, *fields)
+    # Another row of the tool that selects by its default refuses the tool for the owners it shares with this row.
+    shared = {
+        owner
+        for (other_tool, other_parameter), (other_entity, other_fields, other_always) in EXPECTED.items()
+        if other_tool == tool and other_always and other_parameter != parameter
+        for owner in [(other_entity, f) for f in other_fields] + list(ALSO.get((other_tool, other_parameter), ()))
+    }
+    hidden = [f for f in fields if always or (entity, f) not in shared]
+    assert hidden, (tool, parameter)
+    settings = _hiding(entity, *hidden)
 
     for empty in (None, "", [], False):
         if always:
