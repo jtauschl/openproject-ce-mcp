@@ -32,6 +32,13 @@ read-gate call is ever reached, same as `delete()`'s literal read-then-write
 ordering. Pinned by
 `test_update_and_delete_raise_the_same_error_when_both_scopes_restrictive`.
 
+A board write is judged on the selection the form echoes, the one the server would store (`stored_query_policy`, the
+rule `execute_query` applies when the board runs). The echo, not the caller input, because it carries the server's own
+additions (a create without filters stores `status o`) and, on an update, the merge with what is stored. An update
+that leaves the stored selection as it was (the same filters with the same values, sort, group-by, project and subproject
+expansion) is not judged again: a rename or a column change must not be refused for a selection that was stored before,
+and that `execute_query` refuses anyway.
+
 The "global board" rule (an unscoped board write requires BOTH
 read_projects and write_projects fully open) has no per-link allowlist
 check to delegate to -- there is no link at all for an unscoped board -- so
@@ -59,7 +66,7 @@ from ..api_href import sort_by_path
 from ..errors import InvalidInputError, PermissionDeniedError
 from ..origin import origin_from_url as _origin_from_url
 from ..pagination import clamp_limit, paginate_client
-from ..policies import access, board_policy, filter_policy, hidden_fields
+from ..policies import access, board_policy, filter_policy, hidden_fields, stored_query_policy
 from ..policies import scope as scope_policy
 from ..ports.board_api import BoardApi
 from ..ports.project_ref import ProjectRefResolver
@@ -242,6 +249,7 @@ class BoardService:
             filters=filters,
         )
         form = await self._api.create_form(payload)
+        stored_query_policy.ensure_stored_query_allowed(form.definition, settings=self._settings)
         identity_project = form.payload.get("_links", {}).get("project", {}).get("title")
         outcome = await _finalize_write(
             confirm=confirm,
@@ -308,6 +316,8 @@ class BoardService:
             filters=filters,
         )
         form = await self._api.update_form(board_id, payload)
+        if form.definition is None or form.definition != current.definition:
+            stored_query_policy.ensure_stored_query_allowed(form.definition, settings=self._settings)
         identity_project = form.payload.get("_links", {}).get("project", {}).get("title") or current.summary.project
         outcome = await _finalize_write(
             confirm=confirm,

@@ -179,7 +179,7 @@ def _definition(
         sort_by=sort_by,
         group_by=group_by,
         include_subprojects=include_subprojects,
-        project_scoped=project_scoped,
+        project_href="/api/v3/projects/6" if project_scoped else None,
     )
 
 

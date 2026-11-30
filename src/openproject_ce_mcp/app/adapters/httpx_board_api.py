@@ -29,6 +29,7 @@ from ...models import BoardDetail, BoardFilter, BoardSummary
 from ..link_titles import KEPT_TITLE_COLLECTIONS, collection_of
 from ..ports.board_api import BoardFormResult, BoardRecord
 from ..transport.protocol import Transport
+from ._stored_query import read_stored_query
 from ._text import SUBJECT_LIMIT, unnamed, withheld_label_for
 from ._text import id_from_href as _id_from_href
 from ._text import link_title as _link_title
@@ -169,6 +170,7 @@ class HttpxBoardApi:
             summary=summary,
             detail=summary_to_detail(summary, payload=payload),
             project_link=payload.get("_links", {}).get("project"),
+            definition=read_stored_query(payload),
         )
 
     async def list_all(self) -> list[BoardRecord]:
@@ -201,5 +203,7 @@ class HttpxBoardApi:
         embedded = form.get("_embedded", {})
         payload = embedded.get("payload", {})
         return BoardFormResult(
-            payload=payload, validation_errors=_normalize_validation_errors(embedded.get("validationErrors"))
+            payload=payload,
+            validation_errors=_normalize_validation_errors(embedded.get("validationErrors")),
+            definition=read_stored_query(payload),
         )

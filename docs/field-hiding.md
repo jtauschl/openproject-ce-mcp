@@ -105,7 +105,13 @@ is refused here cannot be run in part: almost every saved query filters by `stat
 or the status `is_closed` hidden `execute_query` refuses nearly every query, and with the project `parent_id` hidden
 every project-bound one that includes subprojects. The typed `project` filter of `list_work_packages` and
 `search_work_packages` names the project alone, without its subprojects, while one of those project fields is hidden.
-A board write does not apply this rule, and `get_board` shows the filter key, not rows.
+`create_board` and `update_board` apply the same rule to the selection the server would store, which their form echoes, in the
+preview as well as on confirm: a board that filters, sorts or groups by a hidden field is not saved. Because the echo
+includes what the server adds, a create without `filters` is judged on the default `status o` filter and is refused
+while the work package `status` or the status `is_closed` is hidden. An update that leaves the stored selection as it
+is (a rename, other columns) is not judged again, so a board stored before the field was hidden stays editable and
+`execute_query` still refuses to run it; an update that changes the selection (a filter or its values, the sort,
+the group-by, the project or the subproject expansion) is judged on the merge with what is stored. `get_board` shows the filter key, not rows.
 
 A hidden custom field column is closed the same way: with `custom_fields` named in the entity's
 hide setting, or the field matched by `OPENPROJECT_HIDE_CUSTOM_FIELDS`, a `cf_<N>` entry in
