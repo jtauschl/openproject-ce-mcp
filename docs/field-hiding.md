@@ -83,7 +83,7 @@ that does:
 A column whose value the row shows under its own field (project, category, version, the names of the users and the
 sprint, the phase, which the row leaves out while it is inactive) is decided by the work package setting. Not
 covered: the order of a list the caller does not choose (the sort by the work package `id` and the default
-order), and a name, login or display id that the caller types as a reference.
+order, see [Order of a list](#order-of-a-list)), and a name, login or display id that the caller types as a reference.
 
 `execute_query` runs the filters, the sort and the group-by that the saved query stores, so the same rule is applied
 to that stored definition on every page, before any row of the page is read and before a result is returned: a
@@ -118,6 +118,79 @@ hide setting, or the field matched by `OPENPROJECT_HIDE_CUSTOM_FIELDS`, a `cf_<N
 `sort_by`, `group_by` or `custom_field_filters` is refused on work packages and projects. Naming
 `custom_fields` in `OPENPROJECT_HIDE_WORK_PACKAGE_FIELDS` or `OPENPROJECT_HIDE_PROJECT_FIELDS` also
 refuses writes to `custom_fields` on that entity.
+
+## Order of a list
+
+A list the caller does not sort comes back in the order the server gives it, and a list that keeps only some
+records keeps them by that order. The order follows a member that a hide setting can hide (`id`, `position`, the
+journal `version`, a start time). The hide setting does not cover it: the order and the cut by it show which record
+comes before another, never the value of the member, so the rule is the same for every list and no list is refused
+for it. What a caller chooses is judged: the `sort_by` and `group_by` of the work package and project lists, the
+`filter` of the occurrences and the sort of a saved query are refused when they use a hidden field. A sort by a
+column that no result field stands for, the work package `id` among them, is not judged.
+
+The lists whose order follows a member other than the `id` are:
+
+- `position`: `list_statuses`, `list_priorities`, `list_types`, `list_time_entry_activities`,
+  `list_project_phase_definitions`, `list_meeting_agenda_items`, `list_meeting_sections`;
+- `name`: `list_categories`;
+- `date`, `start_date` and `valid_from`: `list_non_working_days`, `list_user_non_working_times`,
+  `list_user_working_hours`;
+- `start_time`: `list_recurring_meeting_occurrences` (the upcoming ones, of which the server keeps the first
+  `limit`, and adds the opened ones) and `list_work_package_meeting_agenda_items` (the start time of the meeting);
+- `action`, `principal` and `context`: `list_capabilities`;
+- the journal `version`: `get_work_package_activities` keeps the last `limit` activities and shows the most recent
+  first;
+- `file_name`: `list_work_package_attachments` (the server orders the attachments of a work package by file name);
+- `first_created_at`, the time of the first reaction of a group, which no result member carries:
+  `list_work_package_reactions`.
+
+A list inside a record (the `members` of a group, the `participants` of a meeting, the `available_*` options of a
+context) follows the same rule.
+
+## A person's name in other fields
+
+The formatted name of a person (first and last name, or the login when the instance shows the username) is a value
+composed of other fields, and it is a field of its own in many records. A hide setting removes a field by name and
+never edits a value, and a value that is a part of another visible field stays: hiding `firstname` or `lastname` of
+`user` removes those two members and leaves the same text inside `name` (and `login` where the instance shows it as
+the name) and inside every member below, each of which follows the setting of its own entity. To hide a person's
+name, hide the member in the setting of each entity that carries it:
+
+- `user`: `name` (and `login` under the username format)
+- `principal`: `name`
+- `current_user`: `name` (and `login`), and the copy `current_user_name` of `get_my_project_access`
+- `work_package`: `assignee`, `responsible`, `author`, and `custom_fields` (a custom field of the user format holds a
+  person's name)
+- `project`: `custom_fields`, the same
+- `board`: `filters`: the value of a filter on a user or a group is that name
+- `group`: `members`
+- `membership`: `principal_name`
+- `capability`: `principal_name`
+- `time_entry`: `user`
+- `cost_entry`: `user`
+- `activity`: `user`
+- `watcher`: `name` (and `login`)
+- `meeting`: `author` and `participants` (the names inside a participant follow `participants`; a nested record is not
+  stamped on its own)
+- `meeting_agenda_item`: `author`, `presenter`
+- `meeting_outcome`: `author`
+- `recurring_meeting`: `author`
+- `attachment`: `author`
+- `news`: `author`
+- `wiki_page_link`: `author`
+- `reminder`: `creator`
+- `project_storage`: `creator`
+- `emoji_reaction`: `users`
+- `user_non_working_time`: `user_name`
+- `user_working_hours`: `user_name`
+- `category`: `default_assignee`
+
+The `author` and `merged_by` of GitHub and GitLab records are accounts of those services, not people of the
+instance, and are not in the list. A write preview hides `firstName` for `firstname` and `lastName` for `lastname`, and
+both for `name`, because the server echoes the name it builds from the two parts; the reverse does not hold, as `name`
+has no key of its own in a write. `list_users` searches `name`, `login` and `email` and is refused for those three
+only: the search shows nothing beyond the visible `name`.
 
 ## Project attributes
 
@@ -270,8 +343,9 @@ hiding a project's name does not change another entity's result, as on reads.
   `parent_target` of a work package or project update goes with `parent_id` (and `parent_display_id` or `parent_name`);
   hiding the work package's own fields
   works through the work package settings as on reads.
-- A value that is a part of another visible field (the date inside a visible start time) stays: the fields are
-  hidden one by one.
+- A value that is a part of another visible field (the date inside a visible start time, the first name inside a
+  visible name, see [A person's name in other fields](#a-persons-name-in-other-fields)) stays: the fields are hidden
+  one by one.
 
 ## Read results: copies of a hidden value outside the record
 
