@@ -58,6 +58,10 @@ and 0.2.0 the first one published to PyPI.
 - `get_user` returns `auth_source` for a user with an LDAP auth source; it was always null.
 - `get_storage` and `list_storages` return `tenant_id` and `drive_id` of OneDrive storages, and `create_storage` sends them under the names the server reads; they were dropped before.
 
+### Security
+
+- Requires `mcp` 2.2 or later, the first release without five advisories (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv).
+
 ## [0.4.5] - 2026-11-08
 
 ### Added
