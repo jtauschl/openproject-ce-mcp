@@ -121,6 +121,7 @@ _OWN = "the record's own title, not a link"
 _INSTANCE = "names a resource every user of the instance sees alike"
 _REDUCED_BY_SERVICE = "the service leaves it out for a project the read scope does not cover"
 OTHER_TITLE_READS: dict[str, str] = {
+    "_stored_query.py:_linked_value": "only compared for equality inside the stored definition, never output or logged",
     "httpx_backlog_bucket_api.py:_defining_workspace_link": "the defining project, checked per record by the policy",
     "httpx_sprint_api.py:_defining_workspace_link": "the defining project, checked per record by the policy",
     "httpx_document_api.py:normalize_document": _OWN,

@@ -9,9 +9,11 @@ from openproject_ce_mcp import policy_observation
 from openproject_ce_mcp.app.errors import InvalidInputError, PermissionDeniedError, ProjectScopeDeniedError
 from openproject_ce_mcp.app.ports.board_api import BoardFormResult, BoardRecord
 from openproject_ce_mcp.app.services.board_service import BoardService
+from openproject_ce_mcp.app.stored_query import StoredQuery
 from openproject_ce_mcp.models import BoardDetail, BoardSummary
 
 BASE_URL = "https://op.example.com"
+PLAIN_DEFINITION = StoredQuery(filters=(), sort_by=(), group_by=None, include_subprojects=False, project_href=None)
 
 
 def _summary(
@@ -66,12 +68,14 @@ def _detail(**kwargs: object) -> BoardDetail:
     )
 
 
-def _record(*, project_link: dict | None = None, **kwargs: object) -> BoardRecord:
+def _record(
+    *, project_link: dict | None = None, definition: StoredQuery | None = PLAIN_DEFINITION, **kwargs: object
+) -> BoardRecord:
     summary = _summary(**kwargs)  # type: ignore[arg-type]
     detail = _detail(**kwargs)  # type: ignore[arg-type]
     if project_link is None and summary.project_id is not None:
         project_link = {"href": f"/api/v3/projects/{summary.project_id}", "title": summary.project}
-    return BoardRecord(summary=summary, detail=detail, project_link=project_link)
+    return BoardRecord(summary=summary, detail=detail, project_link=project_link, definition=definition)
 
 
 class _FakeBoardApi:
@@ -87,6 +91,8 @@ class _FakeBoardApi:
         self.validation_errors: dict[str, str] = {}
         self.commit_result_project_id: int | None = 6
         self.commit_result_project: str | None = "Demo"
+        self.form_definition: StoredQuery | None = PLAIN_DEFINITION
+        self.update_form_follows_stored = True
 
     async def list_all(self) -> list[BoardRecord]:
         """What `GET /queries` does: every board on every call."""
@@ -109,11 +115,14 @@ class _FakeBoardApi:
                 | ({"title": self.commit_result_project} if self.commit_result_project else {}),
             },
         }
-        return BoardFormResult(payload=merged, validation_errors=self.validation_errors)
+        return BoardFormResult(
+            payload=merged, validation_errors=self.validation_errors, definition=self.form_definition
+        )
 
     async def update_form(self, board_id: int, payload: dict) -> BoardFormResult:
         self.update_form_calls.append((board_id, payload))
-        return BoardFormResult(payload=payload, validation_errors=self.validation_errors)
+        definition = self._records[board_id].definition if self.update_form_follows_stored else self.form_definition
+        return BoardFormResult(payload=payload, validation_errors=self.validation_errors, definition=definition)
 
     async def commit_create(self, payload: dict) -> BoardDetail:
         self.commit_create_calls.append(payload)

@@ -240,6 +240,18 @@ def _delete_version_handler(request: httpx.Request) -> httpx.Response:
 # --- Board ----------------------------------------------------------------
 
 
+def _echo_with_selection(body: dict) -> dict:
+    """What the server echoes: the request plus the selection members it always renders, so a stored selection is
+    readable (no filter, the manual sort, no group-by, bound to the project)."""
+    links = {
+        "project": {"href": "/api/v3/projects/6", "title": "Demo"},
+        "sortBy": [{"href": "/api/v3/queries/sort_bys/id-asc"}],
+        "groupBy": {"href": None},
+        **body.get("_links", {}),
+    }
+    return {"filters": [], "includeSubprojects": False, **body, "_links": links}
+
+
 def _create_board_handler(request: httpx.Request) -> httpx.Response:
     if request.url.path == "/api/v3/projects/demo" and request.method == "GET":
         return httpx.Response(
@@ -248,7 +260,7 @@ def _create_board_handler(request: httpx.Request) -> httpx.Response:
             request=request,
         )
     if request.url.path == "/api/v3/queries/form" and request.method == "POST":
-        body = json.loads(request.content)
+        body = _echo_with_selection(json.loads(request.content))
         return httpx.Response(200, json={"_embedded": {"payload": body, "validationErrors": {}}}, request=request)
     if request.url.path == "/api/v3/queries" and request.method == "POST":
         return httpx.Response(
@@ -275,12 +287,15 @@ def _board_payload(*, board_id: int = 12, name: str = "Sprint Board", public: bo
         "public": public,
         "hidden": False,
         "starred": False,
+        "filters": [],
         "includeSubprojects": False,
         "showHierarchies": False,
         "timelineVisible": False,
         "_links": {
             "self": {"href": f"/api/v3/queries/{board_id}", "title": name},
             "project": {"href": "/api/v3/projects/6", "title": "Demo"},
+            "sortBy": [{"href": "/api/v3/queries/sort_bys/id-asc"}],
+            "groupBy": {"href": None},
             "update": {"href": f"/api/v3/queries/{board_id}/form", "method": "post"},
             "updateImmediately": {"href": f"/api/v3/queries/{board_id}", "method": "patch"},
             "delete": {"href": f"/api/v3/queries/{board_id}", "method": "delete"},
@@ -292,7 +307,7 @@ def _update_board_handler(request: httpx.Request) -> httpx.Response:
     if request.url.path == "/api/v3/queries/12" and request.method == "GET":
         return httpx.Response(200, json=_board_payload(), request=request)
     if request.url.path == "/api/v3/queries/12/form" and request.method == "POST":
-        body = json.loads(request.content)
+        body = _echo_with_selection(json.loads(request.content))
         return httpx.Response(200, json={"_embedded": {"payload": body, "validationErrors": {}}}, request=request)
     if request.url.path == "/api/v3/queries/12" and request.method == "PATCH":
         return httpx.Response(200, json=_board_payload(name="Sprint Board Updated", public=True), request=request)

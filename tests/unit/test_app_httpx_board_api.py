@@ -5,6 +5,7 @@ import pytest
 
 from openproject_ce_mcp.app.adapters.httpx_board_api import HttpxBoardApi
 from openproject_ce_mcp.app.form_result import ValidationFailure
+from openproject_ce_mcp.app.stored_query import StoredFilter, StoredQuery, StoredSort
 from openproject_ce_mcp.app.transport.httpx_transport import HttpxTransport
 
 BASE_URL = "https://op.example.com"
@@ -206,3 +207,78 @@ async def test_get_handles_missing_project_link() -> None:
     assert record.project_link is None
     assert record.summary.project is None
     assert record.summary.project_id is None
+
+
+# The echo of `POST /queries/form` as measured on 2026-11-29 (a create with a filter, a sort, a group-by and
+# subprojects), reduced to the members the stored-query reader judges.
+_MEASURED_ECHO = {
+    "name": "Probe",
+    "filters": [
+        {
+            "_links": {
+                "filter": {"href": "/api/v3/queries/filters/assignee", "title": "Assignee"},
+                "operator": {"href": "/api/v3/queries/operators/%2A", "title": "is not empty"},
+                "values": [],
+            }
+        }
+    ],
+    "includeSubprojects": True,
+    "_links": {
+        "project": {"href": "/api/v3/projects/6", "title": "Demo"},
+        "sortBy": [{"href": "/api/v3/queries/sort_bys/assignee-asc"}],
+        "groupBy": {"href": "/api/v3/queries/group_bys/status"},
+    },
+}
+_MEASURED_DEFINITION = StoredQuery(
+    filters=(StoredFilter(key="assignee", operator="*"),),
+    sort_by=(StoredSort(column="assignee", direction="asc"),),
+    group_by="status",
+    include_subprojects=True,
+    project_href="/api/v3/projects/6",
+)
+
+
+@pytest.mark.asyncio
+async def test_the_form_echo_carries_the_selection_the_server_would_store() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"_embedded": {"payload": _MEASURED_ECHO, "validationErrors": {}}}, request=request
+        )
+
+    async with _client(handler) as http_client:
+        api = HttpxBoardApi(HttpxTransport(http_client, redact_server_text=False))
+        created = await api.create_form({"name": "Probe"})
+        updated = await api.update_form(1, {"name": "Probe"})
+
+    assert created.definition == _MEASURED_DEFINITION
+    assert updated.definition == _MEASURED_DEFINITION
+
+
+@pytest.mark.asyncio
+async def test_a_stored_board_carries_the_selection_the_server_applies_when_it_runs() -> None:
+    stored = {
+        **_board_payload(),
+        **_MEASURED_ECHO,
+        "_links": {**_board_payload()["_links"], **_MEASURED_ECHO["_links"]},
+    }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=stored, request=request)
+
+    async with _client(handler) as http_client:
+        record = await HttpxBoardApi(HttpxTransport(http_client, redact_server_text=False)).get(1)
+
+    assert record.definition == _MEASURED_DEFINITION
+
+
+@pytest.mark.asyncio
+async def test_an_echo_without_the_judged_members_has_no_definition() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"_embedded": {"payload": {"name": "Renamed"}, "validationErrors": {}}}, request=request
+        )
+
+    async with _client(handler) as http_client:
+        result = await HttpxBoardApi(HttpxTransport(http_client, redact_server_text=False)).update_form(1, {})
+
+    assert result.definition is None

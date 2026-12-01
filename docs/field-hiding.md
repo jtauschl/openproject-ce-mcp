@@ -90,7 +90,7 @@ that does:
 A column whose value the row shows under its own field (project, category, version, the names of the users and the
 sprint, the phase, which the row leaves out while it is inactive) is decided by the work package setting. Not
 covered: the order of a list the caller does not choose (the sort by the work package `id` and the default
-order) and a name, login or display id that the caller types as a reference.
+order, see [Order of a list](#order-of-a-list)), and a name, login or display id that the caller types as a reference.
 
 `execute_query` runs the filters, the sort and the group-by that the saved query stores, so the same rule is applied
 to that stored definition on every page, before any row of the page is read and before a result is returned: a
@@ -112,13 +112,95 @@ is refused here cannot be run in part: almost every saved query filters by `stat
 or the status `is_closed` hidden `execute_query` refuses nearly every query, and with the project `parent_id` hidden
 every project-bound one that includes subprojects. The typed `project` filter of `list_work_packages` and
 `search_work_packages` names the project alone, without its subprojects, while one of those project fields is hidden.
-A board write does not apply this rule, and `get_board` shows the filter key, not rows.
+`create_board` and `update_board` apply the same rule to the selection the server would store, which their form echoes, in the
+preview as well as on confirm: a board that filters, sorts or groups by a hidden field is not saved. Because the echo
+includes what the server adds, a create without `filters` is judged on the default `status o` filter and is refused
+while the work package `status` or the status `is_closed` is hidden. An update that leaves the stored selection as it
+is (a rename, other columns) is not judged again, so a board stored before the field was hidden stays editable and
+`execute_query` still refuses to run it; an update that changes the selection (a filter or its values, the sort,
+the group-by, the project or the subproject expansion) is judged on the merge with what is stored. `get_board` shows the filter key, not rows.
 
 A hidden custom field column is closed the same way: with `custom_fields` named in the entity's
 hide setting, or the field matched by `OPENPROJECT_HIDE_CUSTOM_FIELDS`, a `cf_<N>` entry in
 `sort_by`, `group_by` or `custom_field_filters` is refused on work packages and projects. Naming
 `custom_fields` in `OPENPROJECT_HIDE_WORK_PACKAGE_FIELDS` or `OPENPROJECT_HIDE_PROJECT_FIELDS` also
 refuses writes to `custom_fields` on that entity.
+
+## Order of a list
+
+A list the caller does not sort comes back in the order the server gives it, and a list that keeps only some
+records keeps them by that order. The order follows a member that a hide setting can hide (`id`, `position`, the
+journal `version`, a start time). The hide setting does not cover it: the order and the cut by it show which record
+comes before another, never the value of the member, so the rule is the same for every list and no list is refused
+for it. What a caller chooses is judged: the `sort_by` and `group_by` of the work package and project lists, the
+`filter` of the occurrences and the sort of a saved query are refused when they use a hidden field. A sort by a
+column that no result field stands for, the work package `id` among them, is not judged.
+
+The lists whose order follows a member other than the `id` are:
+
+- `position`: `list_statuses`, `list_priorities`, `list_types`, `list_time_entry_activities`,
+  `list_project_phase_definitions`, `list_meeting_agenda_items`, `list_meeting_sections`;
+- `name`: `list_categories`;
+- `date`, `start_date` and `valid_from`: `list_non_working_days`, `list_user_non_working_times`,
+  `list_user_working_hours`;
+- `start_time`: `list_recurring_meeting_occurrences` (the upcoming ones, of which the server keeps the first
+  `limit`, and adds the opened ones) and `list_work_package_meeting_agenda_items` (the start time of the meeting);
+- `action`, `principal` and `context`: `list_capabilities`;
+- the journal `version`: `list_work_package_activities` keeps the last `limit` activities and shows the most recent
+  first;
+- `created_at`: `list_container_attachments` (the creation time of the attachment) and
+  `list_work_package_revisions` (the commit time of the revision, then its `id`);
+- `file_name`: `list_work_package_attachments` (the server orders the attachments of a work package by file name);
+- `first_created_at`, the time of the first reaction of a group, which no result member carries:
+  `list_work_package_reactions`.
+
+A list inside a record (the `members` of a group, the `participants` of a meeting, the `available_*` options of a
+context) follows the same rule.
+
+## A person's name in other fields
+
+The formatted name of a person (first and last name, or the login when the instance shows the username) is a value
+composed of other fields, and it is a field of its own in many records. A hide setting removes a field by name and
+never edits a value, and a value that is a part of another visible field stays: hiding `firstname` or `lastname` of
+`user` removes those two members and leaves the same text inside `name` (and `login` where the instance shows it as
+the name) and inside every member below, each of which follows the setting of its own entity. To hide a person's
+name, hide the member in the setting of each entity that carries it:
+
+- `user`: `name` (and `login` under the username format)
+- `principal`: `name`
+- `current_user`: `name` (and `login`), and the copy `current_user_name` of `get_my_project_access`
+- `work_package`: `assignee`, `responsible`, `author`, and `custom_fields` (a custom field of the user format holds a
+  person's name)
+- `project`: `custom_fields`, the same
+- `board`: `filters`: the value of a filter on a user or a group is that name
+- `group`: `members`
+- `membership`: `principal_name`
+- `capability`: `principal_name`
+- `time_entry`: `user`
+- `cost_entry`: `user`
+- `activity`: `user`
+- `watcher`: `name` (and `login`)
+- `meeting`: `author` and `participants` (the names inside a participant follow `participants`; a nested record is not
+  stamped on its own)
+- `meeting_agenda_item`: `author`, `presenter`
+- `meeting_outcome`: `author`
+- `recurring_meeting`: `author`
+- `attachment`: `author`
+- `news`: `author`
+- `wiki_page_link`: `author`
+- `reminder`: `creator`
+- `revision`: `author_name` (the name of the user the commit maps to, else the committer name the repository gave)
+- `project_storage`: `creator`
+- `emoji_reaction`: `users`
+- `user_non_working_time`: `user_name`
+- `user_working_hours`: `user_name`
+- `category`: `default_assignee`
+
+The `author` and `merged_by` of GitHub and GitLab records are accounts of those services, not people of the
+instance, and are not in the list. A write preview hides `firstName` for `firstname` and `lastName` for `lastname`, and
+both for `name`, because the server echoes the name it builds from the two parts; the reverse does not hold, as `name`
+has no key of its own in a write. `list_users` searches `name`, `login` and `email` and is refused for those three
+only: the search shows nothing beyond the visible `name`.
 
 ## Project attributes
 
@@ -292,8 +374,9 @@ hiding a project's name does not change another entity's result, as on reads.
   `parent_target` of a work package or project update goes with `parent_id` (and `parent_display_id` or `parent_name`);
   hiding the work package's own fields
   works through the work package settings as on reads.
-- A value that is a part of another visible field (the date inside a visible start time) stays: the fields are
-  hidden one by one.
+- A value that is a part of another visible field (the date inside a visible start time, the first name inside a
+  visible name, see [A person's name in other fields](#a-persons-name-in-other-fields)) stays: the fields are hidden
+  one by one.
 
 ## Read results: copies of a hidden value outside the record
 

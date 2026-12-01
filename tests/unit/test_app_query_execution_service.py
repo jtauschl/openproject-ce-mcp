@@ -13,7 +13,7 @@ from openproject_ce_mcp.app.stored_query import StoredQuery
 from openproject_ce_mcp.models import WorkPackageSummary
 
 PROJECT_ID_TO_IDENTIFIER = {1: "demo", 2: "secret"}
-PLAIN_DEFINITION = StoredQuery(filters=(), sort_by=(), group_by=None, include_subprojects=False, project_scoped=False)
+PLAIN_DEFINITION = StoredQuery(filters=(), sort_by=(), group_by=None, include_subprojects=False, project_href=None)
 
 
 def _raw_wp(wp_id: int, *, project_href: str = "/api/v3/projects/1", project_title: str = "Demo") -> dict:

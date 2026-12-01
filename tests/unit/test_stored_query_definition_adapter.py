@@ -76,11 +76,15 @@ async def _definition(payload: dict[str, Any]) -> StoredQuery | None:
 @pytest.mark.asyncio
 async def test_the_definition_is_read_from_a_real_shaped_response() -> None:
     assert await _definition(_payload()) == StoredQuery(
-        filters=(StoredFilter("status", "="), StoredFilter("dueDate", "<>d"), StoredFilter("customField5", "o")),
+        filters=(
+            StoredFilter("status", "=", ("/api/v3/statuses/7",)),
+            StoredFilter("dueDate", "<>d"),
+            StoredFilter("customField5", "o"),
+        ),
         sort_by=(StoredSort("manualSorting", "asc"), StoredSort("dueDate", "desc")),
         group_by="version",
         include_subprojects=True,
-        project_scoped=True,
+        project_href="/api/v3/projects/3",
     )
 
 
@@ -94,9 +98,7 @@ async def test_no_group_and_a_global_query_read_as_none_and_not_project_scoped()
 
     definition = await _definition(payload)
 
-    assert definition == StoredQuery(
-        filters=(), sort_by=(), group_by=None, include_subprojects=True, project_scoped=False
-    )
+    assert definition == StoredQuery(filters=(), sort_by=(), group_by=None, include_subprojects=True, project_href=None)
 
 
 @pytest.mark.asyncio
@@ -107,6 +109,37 @@ async def test_a_project_link_of_any_workspace_type_reads_as_project_scoped(work
     definition = await _definition(payload)
 
     assert definition is not None and definition.project_scoped is True
+
+
+@pytest.mark.asyncio
+async def test_a_filter_carries_its_scalar_and_its_linked_values_and_the_project_its_href() -> None:
+    payload = _payload()
+    payload["filters"] = [
+        {**_filter("subject", "~"), "values": ["alpha", 5]},
+        _filter("assignee", "%3D", [{"href": "/api/v3/users/5"}]),
+    ]
+
+    definition = await _definition(payload)
+
+    assert definition is not None
+    assert [f.values for f in definition.filters] == [("alpha", "5"), ("/api/v3/users/5",)]
+    assert definition.project_href == "/api/v3/projects/3"
+
+
+@pytest.mark.asyncio
+async def test_a_linked_value_without_a_path_is_read_by_its_title_so_two_such_values_differ() -> None:
+    """The server renders `href: nil` for a value object class without a path helper; the title is its name."""
+
+    def definition_of(title: str):
+        payload = _payload()
+        payload["filters"] = [_filter("assignee", "%3D", [{"href": None, "title": title}])]
+        return _definition(payload)
+
+    first, second = await definition_of("Alice"), await definition_of("Bob")
+
+    assert first is not None and second is not None
+    assert first.filters[0].values == ("title:Alice",)
+    assert first != second
 
 
 @pytest.mark.asyncio
@@ -152,6 +185,12 @@ UNREADABLE = {
     "a sort that is no link": _with(("_links", "sortBy"), ["dueDate-asc"]),
     "a filter that is no object": _with(("filters",), ["status"]),
     "a filter without links": _with(("filters",), [{"name": "status"}]),
+    "linked values that are no list": _with(
+        ("filters",), [{**_filter("assignee", "%3D"), "_links": {**_filter("assignee", "%3D")["_links"], "values": {}}}]
+    ),
+    "scalar values that are no list": _with(("filters",), [{**_filter("subject", "~"), "values": "alpha"}]),
+    "a linked value that is no object": _with(("filters",), [_filter("assignee", "%3D", ["/api/v3/users/5"])]),
+    "a linked value with neither href nor title": _with(("filters",), [_filter("assignee", "%3D", [{"href": None}])]),
     "a filter without a key": _with(("filters",), [{"_links": {"operator": {"href": "/x/%3D"}}}]),
     "a filter without an operator": _with(("filters",), [{"_links": {"filter": {"href": "/x/status"}}}]),
     "an operator href ending in a slash": _with(

@@ -7,7 +7,7 @@ import uuid
 
 import pytest
 
-from openproject_ce_mcp.client import OpenProjectClient, PermissionDeniedError
+from openproject_ce_mcp.client import InvalidInputError, OpenProjectClient, PermissionDeniedError
 
 from .conftest import disposable_project_identifier
 
@@ -137,3 +137,73 @@ async def test_update_board_denies_reparent_into_write_restricted_project(
             await client.board.update(board_id=board_id, project=target_identifier, confirm=True)
     finally:
         await client.board.delete(board_id=board_id, confirm=True)
+
+
+async def test_a_board_that_filters_by_a_hidden_field_is_refused_in_the_preview(
+    client: OpenProjectClient, test_project: str, open_client
+) -> None:
+    """The form echo of the live instance, read by the adapter, is judged by the stored-query policy: a filter on a
+    hidden `assignee` is refused before anything is saved, and the same preview is ready while the field is visible."""
+    by_assignee = [
+        {
+            "_links": {
+                "filter": {"href": "/api/v3/queries/filters/assignee"},
+                "operator": {"href": "/api/v3/queries/operators/*"},
+            },
+            "values": [],
+        }
+    ]
+    name = f"[integration-test] hidden filter {uuid.uuid4().hex[:8]}"
+    visible = await client.board.create(name=name, project=test_project, filters=by_assignee, confirm=False)
+    assert visible.ready, visible.validation_errors
+
+    hidden_client = await open_client(
+        dataclasses.replace(client.settings, hidden_fields={"work_package": ("assignee",)})
+    )
+    with pytest.raises(InvalidInputError, match="cannot be used by the saved query"):
+        await hidden_client.board.create(name=name, project=test_project, filters=by_assignee, confirm=False)
+
+
+async def test_a_rename_of_a_board_stored_before_the_field_was_hidden_is_not_refused(
+    client: OpenProjectClient, test_project: str, board_ids: list[int], open_client
+) -> None:
+    """The stored definition and the form echo of a rename are read by the same reader from two different responses;
+    this pins that they compare equal on the live instance, so the update skips the judgement, while a change of the
+    selection is judged."""
+    by_assignee = [
+        {
+            "_links": {
+                "filter": {"href": "/api/v3/queries/filters/assignee"},
+                "operator": {"href": "/api/v3/queries/operators/*"},
+            },
+            "values": [],
+        }
+    ]
+    created = await client.board.create(
+        name=f"[integration-test] stored before hiding {uuid.uuid4().hex[:8]}",
+        project=test_project,
+        public=False,
+        filters=by_assignee,
+        confirm=True,
+    )
+    assert created.ready, created.validation_errors
+    board_ids.append(created.board_id)
+
+    hidden_client = await open_client(
+        dataclasses.replace(client.settings, hidden_fields={"work_package": ("assignee",)})
+    )
+
+    renamed = await hidden_client.board.update(
+        board_id=created.board_id, name="[integration-test] renamed", confirm=False
+    )
+    assert renamed.ready, renamed.validation_errors
+
+    by_status = {
+        "_links": {
+            "filter": {"href": "/api/v3/queries/filters/status"},
+            "operator": {"href": "/api/v3/queries/operators/o"},
+        },
+        "values": [],
+    }
+    with pytest.raises(InvalidInputError, match="cannot be used by the saved query"):
+        await hidden_client.board.update(board_id=created.board_id, filters=[*by_assignee, by_status], confirm=False)

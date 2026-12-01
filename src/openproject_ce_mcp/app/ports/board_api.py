@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from ...models import BoardDetail, BoardSummary
-from ..form_result import FormResult
+from ..form_result import ValidationFailure
+from ..stored_query import StoredQuery
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,9 @@ class BoardRecord:
     exceed a few dozen rows -- a deliberate simplicity-over-marginal-CPU
     trade-off, not an oversight, but distinct from "free."
 
+    `definition` is the selection and order the server applies when it runs the board, read from the same payload; a
+    board write that leaves it unchanged is not judged again (`BoardService.update`).
+
     `project_link` is carried as the RAW link dict, not just an extracted
     href/id, because `_ensure_board_payload_allowed`/
     `_ensure_board_write_payload_allowed` pass the whole raw link into
@@ -48,9 +52,18 @@ class BoardRecord:
     summary: BoardSummary
     detail: BoardDetail
     project_link: dict[str, Any] | None
+    definition: StoredQuery | None
 
 
-BoardFormResult = FormResult
+@dataclass(frozen=True)
+class BoardFormResult:
+    """The form's validation outcome and the selection the server would store: `payload` is the echo of the whole
+    definition, `definition` is what the stored-query policy judges (None when the echo has a shape the reader does
+    not know). Own type, not the shared `FormResult`, because a board's form is the one that carries a selection."""
+
+    payload: dict[str, Any]
+    validation_errors: dict[str, ValidationFailure]
+    definition: StoredQuery | None
 
 
 class BoardApi(Protocol):
