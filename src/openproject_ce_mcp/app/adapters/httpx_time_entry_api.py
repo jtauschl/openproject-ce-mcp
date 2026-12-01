@@ -213,13 +213,12 @@ class HttpxTimeEntryApi:
         )
         form = await self._transport.post_json("time_entries/form", json_body={"_links": links})
         # A project that restricts its available activities can make OpenProject
-        # link a filtered collection instead of embedding it -- mirrors
-        # HttpxWorkPackageApi._resolve_linked_allowed_values's identical
-        # dereference-if-not-embedded shape for allowedValues.
+        # link a filtered collection instead of embedding it; the `activity`
+        # field is dereferenced here, once, unpaged.
         # _activity_elements_of_form (the Service's pure consumer of this dict) stays
         # unchanged: it only ever reads _embedded.allowedValues, which is now
         # always populated by the time it sees this response. Never mutates the
-        # input `form` in place -- returns a new dict, mirroring parse_form.
+        # input `form` in place -- returns a new dict.
         schema = (form.get("_embedded") or {}).get("schema") or {}
         activity_field = schema.get("activity")
         if (

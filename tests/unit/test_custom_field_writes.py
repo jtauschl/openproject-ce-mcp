@@ -45,7 +45,25 @@ def _plain_field(name: str = "Effort") -> dict[str, Any]:
     return {"name": name, "type": "String", "location": "customField"}
 
 
-async def _apply(schema: dict[str, Any], custom_fields: dict[str, Any], *, settings=None, check=_all_visible):
+class _OptionReads:
+    """A `field_options` reader that hands the field back and records which ones were asked for."""
+
+    def __init__(self) -> None:
+        self.fields: list[dict[str, Any]] = []
+
+    async def __call__(self, field: dict[str, Any]) -> dict[str, Any]:
+        self.fields.append(field)
+        return field
+
+
+async def _apply(
+    schema: dict[str, Any],
+    custom_fields: dict[str, Any],
+    *,
+    settings=None,
+    check=_all_visible,
+    reads: _OptionReads | None = None,
+):
     payload: dict[str, Any] = {}
     links: dict[str, Any] = {}
     await apply_custom_fields(
@@ -57,6 +75,7 @@ async def _apply(schema: dict[str, Any], custom_fields: dict[str, Any], *, setti
         settings=settings or make_settings(),
         resource_links=LINKS,
         check=check,
+        field_options=reads or _OptionReads(),
     )
     return payload, links
 
@@ -174,3 +193,75 @@ def test_the_hidden_custom_fields_input_is_refused_before_a_schema_is_fetched() 
 async def test_the_messages_name_the_entity_that_was_written() -> None:
     with pytest.raises(InvalidInputError, match="not available for this project"):
         await _apply({"customField1": _plain_field()}, {"Missing": "x"})
+
+
+@pytest.mark.asyncio
+async def test_only_a_link_field_that_is_matched_against_its_options_reads_them() -> None:
+    schema = {
+        "customField1": _plain_field(),
+        "customField3": _versions_field(),
+        "customField4": {**_versions_field(multi=True), "name": "Many"},
+    }
+    reads = _OptionReads()
+
+    await _apply(schema, {"Effort": "3", "Target": "Own release"}, reads=reads)
+
+    assert [field["name"] for field in reads.fields] == ["Target"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("custom_fields", "message"),
+    [
+        ({"Target": None}, None),
+        ({"Many": []}, None),
+        ({"Many": [8, None]}, "null inside a list"),
+    ],
+)
+async def test_a_clear_and_a_refused_list_read_no_options(custom_fields: dict[str, Any], message: str | None) -> None:
+    schema = {"customField3": _versions_field(), "customField4": {**_versions_field(multi=True), "name": "Many"}}
+    reads = _OptionReads()
+
+    if message:
+        with pytest.raises(InvalidInputError, match=message):
+            await _apply(schema, custom_fields, reads=reads)
+    else:
+        await _apply(schema, custom_fields, reads=reads)
+
+    assert reads.fields == []
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_link_field_is_refused_before_its_options_are_read() -> None:
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=("customField3",))
+    reads = _OptionReads()
+
+    with pytest.raises(InvalidInputError, match="hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS"):
+        await _apply({"customField3": _versions_field()}, {"Target": "Own release"}, settings=settings, reads=reads)
+
+    assert reads.fields == []
+
+
+@pytest.mark.asyncio
+async def test_the_matching_uses_the_field_the_reader_returns() -> None:
+    bare = {"name": "Target", "type": "Version", "location": "_links"}
+
+    async def read(field: dict[str, Any]) -> dict[str, Any]:
+        assert field == bare
+        return _versions_field()
+
+    payload: dict[str, Any] = {}
+    links: dict[str, Any] = {}
+    await apply_custom_fields(
+        payload,
+        links,
+        {"customField3": bare},
+        {"Target": "Own release"},
+        subject="project",
+        settings=make_settings(),
+        resource_links=LINKS,
+        check=_all_visible,
+        field_options=read,
+    )
+
+    assert links == {"customField3": {"href": "/api/v3/versions/8"}}

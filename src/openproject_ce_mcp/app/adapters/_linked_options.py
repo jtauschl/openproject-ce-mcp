@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..errors import OpenProjectServerError
 from ..pagination import paginate_all
+from ..ports.project_resolution import AllowedValuesCache
 from ..transport.protocol import Transport
 
 # An unpaged request returns only the server's default page (20 entries), so an option past it would be
@@ -35,3 +37,28 @@ async def read_linked_options(transport: Transport, path: str) -> list[dict[str,
         page_size=_OPTION_PAGE_SIZE,
         key=lambda element: str(((element.get("_links") or {}).get("self") or {}).get("href")),
     )
+
+
+async def field_with_linked_options(
+    field: dict[str, Any],
+    *,
+    transport: Transport,
+    to_api_path: Callable[[str], str],
+    cache: AllowedValuesCache | None,
+) -> dict[str, Any]:
+    """The schema field with the collection its `allowedValues` link names embedded; the input is not changed.
+    A field that embeds its options or links none comes back as it is, with no request. The
+    caller passes the adapter's own `to_api_path`, so a link to another host is refused before any request.
+    `cache` is keyed by the href itself: OpenProject generates a different href for a different scope."""
+    if (field.get("_embedded") or {}).get("allowedValues") is not None:
+        return field
+    link = (field.get("_links") or {}).get("allowedValues")
+    href = link.get("href") if isinstance(link, dict) else None
+    if not isinstance(href, str) or not href:
+        return field
+    elements = cache.get_allowed_values(href) if cache is not None else None
+    if elements is None:
+        elements = await read_linked_options(transport, to_api_path(href))
+        if cache is not None:
+            cache.store_allowed_values(href, elements)
+    return {**field, "_embedded": {**(field.get("_embedded") or {}), "allowedValues": elements}}

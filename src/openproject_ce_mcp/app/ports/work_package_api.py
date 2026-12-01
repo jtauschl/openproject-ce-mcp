@@ -37,15 +37,12 @@ an already-fetched schema dict, and lives in `WorkPackageService` instead
 dedicated Resolver class is warranted either: this matching is 100% local to
 one domain's write-payload construction, unlike a Resolver's job of serving
 reference resolution reused across multiple domains. The ONE piece of I/O
-this purity depends on -- dereferencing a field's linked-only `allowedValues`
+this matching depends on -- dereferencing a field's linked-only `allowedValues`
 (unbounded candidate sets, e.g. any `User`-typed field, never embed the list)
--- is done by `parse_form(form, resolve_links=True)` in the Adapter, BEFORE
-the schema reaches the Service, so `_embedded.allowedValues` is always
-populated by the time the Service's matching logic sees it. Same shape as
-`ProjectApi.list_available_parent_projects` dereferencing the `parent`
-field's link. `resolve_links` defaults to False and most `parse_form` call
-sites never pass True -- see that method's own docstring for why only the
-dedicated schema probe needs the dereferenced form.
+-- is `field_options(field)`: the Service calls it for the one field it is about
+to match a value against, and gets that field back with the options embedded.
+A field the write does not set is never dereferenced. Same shape as
+`ProjectApi.list_available_parent_projects` dereferencing the `parent` field's link.
 
 Comment-posting/normalization deliberately reuses the EXISTING
 `ActivityApi`/`HttpxActivityApi` (injected separately into `WorkPackageService`)
@@ -91,7 +88,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from ...models import SortCriterion, WorkPackageDetail, WorkPackageSummary
-from .project_resolution import WorkPackageResolutionContext
+from .project_resolution import AllowedValuesCache
 from .scoped_reference import ScopedReference, VisibleReferences
 
 
@@ -185,36 +182,21 @@ class WorkPackageApi(Protocol):
         applies -- side-effect-free, safe to call more than once."""
         ...
 
-    async def parse_form(
-        self,
-        form: dict[str, Any],
-        *,
-        resolve_links: bool = False,
-        allowed_values_cache: WorkPackageResolutionContext | None = None,
-    ) -> WorkPackageFormResult:
+    def parse_form(self, form: dict[str, Any]) -> WorkPackageFormResult:
         """Unwrap of `_embedded.payload`/`.validationErrors`/`.schema` from a
         raw form response returned by `validate_create`/`validate_update`.
-        Async because, when `resolve_links=True`, a schema field with an
-        unbounded candidate set (e.g. a `User`-typed field) is dereferenced
-        from `_links.allowedValues.href` into `_embedded.allowedValues` here
-        -- see the module docstring's "Schema-option-resolution" note: this
-        I/O is the adapter's job so the Service's matching logic can stay
-        pure and always see an embedded list.
+        No I/O: a schema field with an unbounded candidate set keeps its
+        `_links.allowedValues` link until `field_options` is asked for it.
+        Never mutates the input `form`."""
+        ...
 
-        `resolve_links` defaults to False: `update()`'s auto-percentage/
-        auto-remaining-time probe and every call site's final parse only
-        ever read `.payload`/`.validationErrors`, or `.schema` for `writable`
-        flags -- never `allowedValues` -- so dereferencing there would be
-        pure waste. Only `_get_write_schema`'s dedicated schema probe (the
-        one call site that resolves `responsible`/`priority`/`category`/
-        `project_phase`/custom-field options) passes `resolve_links=True`.
-        Never mutates the input `form`'s schema in place -- returns a new
-        schema dict, so a caller holding a reference to the original `form`
-        sees it unchanged.
+    async def field_options(self, field: dict[str, Any], *, cache: AllowedValuesCache | None = None) -> dict[str, Any]:
+        """The schema `field` with the collection its `_links.allowedValues.href` names embedded as
+        `_embedded.allowedValues` (every page). A field that embeds its options or links none comes back as it
+        is, with no request. Never mutates `field`.
 
-        `allowed_values_cache`, when given (a bulk_create/bulk_update batch's
-        shared `wp_context`), is consulted/populated per dereferenced href
-        instead of always dispatching the GET -- see
+        `cache` is the `wp_context` of the write (a bulk batch shares one across its items); it is consulted and
+        populated per dereferenced href instead of always dispatching the GET -- see
         `WorkPackageResolutionContext.get_allowed_values`'s docstring for why
         caching by href (not by project/field) is the safe granularity."""
         ...

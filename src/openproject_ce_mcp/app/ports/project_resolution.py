@@ -7,7 +7,7 @@ type for a Protocol signature, and Ports must not import from Resolvers.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, Protocol
 
 
 class ProjectResolutionContext:
@@ -68,6 +68,28 @@ class ProjectResolutionContext:
             self._cache[(ref, write)] = payload
 
 
+class AllowedValuesCache(Protocol):
+    """The href-keyed memory of linked `allowedValues` collections that a field-option read consults."""
+
+    def get_allowed_values(self, href: str) -> list[dict[str, Any]] | None: ...
+
+    def store_allowed_values(self, href: str, elements: list[dict[str, Any]]) -> None: ...
+
+
+class AllowedValuesMemo:
+    """An `AllowedValuesCache` for one top-level call: two fields that link the same collection read it once.
+    Never reused across calls, since the options a user may pick can change between them."""
+
+    def __init__(self) -> None:
+        self._elements: dict[str, list[dict[str, Any]]] = {}
+
+    def get_allowed_values(self, href: str) -> list[dict[str, Any]] | None:
+        return self._elements.get(href)
+
+    def store_allowed_values(self, href: str, elements: list[dict[str, Any]]) -> None:
+        self._elements[href] = elements
+
+
 class WorkPackageResolutionContext:
     """Adds an id-level cache for resolved type/version/sprint references on top
     of a ProjectResolutionContext (composition, not inheritance -- composition
@@ -83,8 +105,9 @@ class WorkPackageResolutionContext:
     across projects. Discard the instance once the (bulk) call ends; never
     reuse one across separate top-level calls.
 
-    `_allowed_values` (`get_allowed_values`/`store_allowed_values`) caches a
-    schema field's dereferenced `allowedValues` elements, keyed by the
+    `_allowed_values` (`get_allowed_values`/`store_allowed_values`) caches the
+    `allowedValues` elements of a schema field a write sets, read by
+    `field_options` and keyed by the
     resolved `href` itself -- NOT by (project, field), because OpenProject's
     own href generation already encodes the right granularity: for a
     not-yet-persisted work package (the bulk_create path) the href is
@@ -102,7 +125,7 @@ class WorkPackageResolutionContext:
     def __init__(self, project_context: ProjectResolutionContext) -> None:
         self.project_context = project_context
         self._ids: dict[tuple[str, str, str], str] = {}
-        self._allowed_values: dict[str, list[dict[str, Any]]] = {}
+        self._allowed_values = AllowedValuesMemo()
 
     def get_id(self, kind: str, project: str, ref: str) -> str | None:
         return self._ids.get((project, kind, ref))
@@ -111,7 +134,7 @@ class WorkPackageResolutionContext:
         self._ids[(project, kind, ref)] = resolved_id
 
     def get_allowed_values(self, href: str) -> list[dict[str, Any]] | None:
-        return self._allowed_values.get(href)
+        return self._allowed_values.get_allowed_values(href)
 
     def store_allowed_values(self, href: str, elements: list[dict[str, Any]]) -> None:
-        self._allowed_values[href] = elements
+        self._allowed_values.store_allowed_values(href, elements)

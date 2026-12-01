@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 
+import httpx
 import pytest
 from _client_test_helpers import make_settings
 from _project_record_helpers import project_record
@@ -26,6 +28,7 @@ from openproject_ce_mcp.app.ports.project_api import (
 from openproject_ce_mcp.app.ports.scoped_reference import ScopedReference, VisibleReferences
 from openproject_ce_mcp.app.resolvers.project_resolver import ProjectResolver
 from openproject_ce_mcp.app.services.project_service import ProjectAdminService, ProjectService
+from openproject_ce_mcp.app.transport.httpx_transport import HttpxTransport
 from openproject_ce_mcp.models import ProjectPhase, ProjectSummary, SortCriterion
 from openproject_ce_mcp.presentation import _to_payload
 
@@ -88,7 +91,7 @@ class _FakeProjectApi:
         self.copy_validation_errors: dict[str, str] = {}
         # What the real forms add to the echoed payload: the whole project, attributes included.
         self.form_echo: dict = {}
-        self.schema_reads: list[dict] = []
+        self.field_options_calls: list[tuple[dict, object]] = []
         self.schema_drafts: list[dict] = []
         self.commit_create_calls: list[dict] = []
         self.commit_update_calls: list[tuple[int, dict]] = []
@@ -130,8 +133,11 @@ class _FakeProjectApi:
     async def delete(self, project_id) -> None:
         self.delete_calls.append(project_id)
 
-    async def get_schema(self, *, project_id, draft_payload, **kwargs) -> ProjectSchemaResult:
-        self.schema_reads.append(kwargs)
+    async def field_options(self, field, *, cache=None) -> dict:
+        self.field_options_calls.append((field, cache))
+        return field
+
+    async def get_schema(self, *, project_id, draft_payload) -> ProjectSchemaResult:
         self.schema_drafts.append(draft_payload)
         if self.fields is not None:
             fields = self.fields
@@ -162,7 +168,7 @@ class _FakeProjectApi:
     async def set_favorite(self, project_id, *, favorite) -> None:
         self.favorite_calls.append((project_id, favorite))
 
-    async def get_copy_schema(self, project_id, *, draft_payload, **kwargs) -> ProjectSchemaResult:
+    async def get_copy_schema(self, project_id, *, draft_payload) -> ProjectSchemaResult:
         assert self.copy_schema is not None, "the copy schema was not expected to be read"
         fields = tuple(
             normalize_project_field_schema(key, entry)
@@ -1498,16 +1504,21 @@ async def test_copy_resolves_the_attributes_against_the_schema_of_the_copy_form(
 
 
 @pytest.mark.asyncio
-async def test_copy_reads_the_attribute_options_only_from_the_copy_form() -> None:
+async def test_copy_reads_the_attribute_options_from_the_field_of_the_copy_form() -> None:
     api = _FakeProjectApi()
-    api.copy_schema = {"customField1": _ATTRIBUTE_SCHEMA["customField1"]}
+    copy_field = {**_ATTRIBUTE_SCHEMA["customField11"], "description": "the copy form's own field"}
+    api.copy_schema = {"customField11": copy_field}
     service = _service(api, settings=_enabled_settings())
 
     await service.copy(
-        source_project="demo", name="Demo N", identifier="demo-n", custom_fields={"Alpha": "x"}, confirm=False
+        source_project="demo",
+        name="Demo N",
+        identifier="demo-n",
+        custom_fields={"Release": "Own release"},
+        confirm=False,
     )
 
-    assert [bool(read.get("custom_field_options")) for read in api.schema_reads] == [False]
+    assert [field for field, _cache in api.field_options_calls] == [copy_field]
 
 
 @pytest.mark.asyncio
@@ -1700,9 +1711,32 @@ async def test_the_members_behind_a_user_attribute_are_read_only_to_resolve_a_wr
 
     await admin.get_admin_context("demo")
     await service.update(project_ref="demo", name="Renamed", confirm=False)
-    await service.update(project_ref="demo", custom_fields={"customField1": None}, confirm=False)
+    await service.update(project_ref="demo", custom_fields={"customField11": None}, confirm=False)
+    await service.update(project_ref="demo", custom_fields={"customField1": "x"}, confirm=False)
+    assert api.field_options_calls == []
 
-    assert [bool(read.get("custom_field_options")) for read in api.schema_reads] == [False, False, True]
+    await service.update(project_ref="demo", custom_fields={"customField11": "Own release"}, confirm=False)
+
+    assert [field for field, _cache in api.field_options_calls] == [_ATTRIBUTE_SCHEMA["customField11"]]
+
+
+@pytest.mark.asyncio
+async def test_two_attributes_written_in_one_update_read_their_options_through_one_cache() -> None:
+    api = _FakeProjectApi()
+    second = {**_ATTRIBUTE_SCHEMA["customField11"], "name": "Fallback release"}
+    api.schema = {**api.schema, **_ATTRIBUTE_SCHEMA, "customField12": second}
+    service = _service(api, settings=_enabled_settings())
+
+    await service.update(
+        project_ref="demo",
+        custom_fields={"Release": "Own release", "Fallback release": "Own release"},
+        confirm=False,
+    )
+
+    caches = [cache for _field, cache in api.field_options_calls]
+    assert len(caches) == 2
+    assert caches[0] is not None
+    assert caches[0] is caches[1]
 
 
 _DEFINING_PROJECT_LINKS = {
@@ -1819,3 +1853,61 @@ async def test_a_copy_preview_drops_the_static_fields_the_form_echoes() -> None:
 
     assert "statusExplanation" not in result.payload
     assert result.payload["name"] == "Copy"
+
+
+def _member_field(name: str, filters: str) -> dict:
+    return {
+        "name": name,
+        "type": "User",
+        "location": "_links",
+        "writable": True,
+        "_links": {"allowedValues": {"href": f"/api/v3/principals?filters={filters}"}},
+    }
+
+
+def _member(user_id: int, name: str) -> dict:
+    return {"name": name, "_links": {"self": {"href": f"/api/v3/users/{user_id}", "title": name}}}
+
+
+@pytest.mark.asyncio
+async def test_a_project_write_reads_only_the_options_of_the_custom_field_it_sets() -> None:
+    requests: list[str] = []
+    schema = {
+        "customField10": _member_field("Reviewer", "reviewer"),
+        "customField11": _member_field("Approver", "approver"),
+    }
+    collections = {"reviewer": [_member(4, "Bob")], "approver": [_member(5, "Cy")]}
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        requests.append(f"{request.method} {request.url.path}?{request.url.query.decode()}")
+        if request.method == "POST":
+            body = {
+                "_embedded": {"payload": json.loads(request.content or b"{}"), "validationErrors": {}, "schema": schema}
+            }
+            return httpx.Response(200, json=body, request=request)
+        elements = collections[request.url.params["filters"]]
+        return httpx.Response(200, json={"total": len(elements), "_embedded": {"elements": elements}}, request=request)
+
+    client = httpx.AsyncClient(
+        base_url="https://op.example.com/api/v3/", transport=httpx.MockTransport(handle), follow_redirects=True
+    )
+    api = HttpxProjectApi(HttpxTransport(client, redact_server_text=False), base_url="https://op.example.com")
+    settings = _enabled_settings()
+    service = ProjectService(
+        api=api,
+        settings=settings,
+        project_id_to_identifier={},
+        resolver=ProjectResolver(api=api, settings=settings),
+        references_allowed=_all_references_allowed,
+        api_prefix="/api/v3/",
+    )
+
+    result = await service.create(name="Demo N", identifier="demo-n", custom_fields={"Reviewer": "Bob"}, confirm=False)
+
+    assert result.payload["_links"]["customField10"] == {"href": "/api/v3/users/4"}
+    assert requests == [
+        "POST /api/v3/projects/form?",
+        "GET /api/v3/principals?filters=reviewer&offset=1&pageSize=100",
+        "POST /api/v3/projects/form?",
+    ]
+    await client.aclose()

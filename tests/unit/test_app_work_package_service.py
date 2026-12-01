@@ -3,11 +3,15 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import inspect
+import json
 from collections.abc import Iterable
+from typing import Any
 
+import httpx
 import pytest
 from _client_test_helpers import make_settings
 
+from openproject_ce_mcp.app.adapters.httpx_work_package_api import HttpxWorkPackageApi
 from openproject_ce_mcp.app.errors import (
     InvalidInputError,
     NotFoundError,
@@ -29,6 +33,7 @@ from openproject_ce_mcp.app.ports.work_package_ref import ResolvedRecord
 from openproject_ce_mcp.app.ports.work_package_resolution import WorkPackageAllowedContext
 from openproject_ce_mcp.app.resolvers.work_package_resolver import WorkPackageResolver
 from openproject_ce_mcp.app.services.work_package_service import CLEAR_VERSION, WorkPackageService
+from openproject_ce_mcp.app.transport.httpx_transport import HttpxTransport
 from openproject_ce_mcp.models import (
     ActivitySummary,
     CurrentUser,
@@ -164,8 +169,7 @@ class _FakeWorkPackageApi:
         # a rejection on a specific call without affecting others.
         self.validation_errors_queue: list[dict[str, str]] = []
         self.next_schema: dict = {}
-        self.parse_form_resolve_links_calls: list[bool] = []
-        self.parse_form_allowed_values_cache_calls: list[object] = []
+        self.field_options_calls: list[tuple[dict, object]] = []
 
     async def list(
         self, *, filters, offset, limit, sort_by, group_by, include_sums: bool = False, include_subprojects=None
@@ -232,17 +236,17 @@ class _FakeWorkPackageApi:
             }
         }
 
-    async def parse_form(
-        self, form: dict, *, resolve_links: bool = False, allowed_values_cache=None
-    ) -> WorkPackageFormResult:
-        self.parse_form_resolve_links_calls.append(resolve_links)
-        self.parse_form_allowed_values_cache_calls.append(allowed_values_cache)
+    def parse_form(self, form: dict) -> WorkPackageFormResult:
         embedded = form.get("_embedded", {})
         return WorkPackageFormResult(
             payload=embedded.get("payload", {}),
             validation_errors=embedded.get("validationErrors", {}),
             schema=embedded.get("schema", {}),
         )
+
+    async def field_options(self, field: dict, *, cache=None) -> dict:
+        self.field_options_calls.append((field, cache))
+        return field
 
     async def commit_create(self, payload: dict, *, text_limit: int | None) -> WorkPackageRecord:
         self.commit_create_calls.append(payload)
@@ -425,7 +429,7 @@ class _ReadableIds:
 
 
 def _service(
-    api: _FakeWorkPackageApi | None = None,
+    api: Any = None,
     *,
     settings=None,
     project_id_to_identifier: dict[int, str] | None = None,
@@ -437,7 +441,7 @@ def _service(
     activity_api: _FakeActivityApi | None = None,
     user_names=None,
     resolve_work_package_record=None,
-) -> tuple[WorkPackageService, _FakeWorkPackageApi]:
+) -> tuple[WorkPackageService, Any]:
     fake_api = api or _FakeWorkPackageApi()
 
     async def resolve_project_ref(project_ref, *, write=False, context=None):
@@ -1863,11 +1867,8 @@ async def test_create_custom_field_resolved_via_schema() -> None:
 
     assert result.ready is True
     assert result.payload["customField10"] == 8
-    # Regression guard (N+1 fix): custom_fields triggers _get_write_schema's
-    # dedicated schema probe, which is the ONE call site that needs linked
-    # allowedValues resolved. create()'s own final parse_form (after the real
-    # validate_create) never needs .schema, so it must stay resolve_links=False.
-    assert api.parse_form_resolve_links_calls == [True, False]
+    # A payload-located field is not matched against options, so none are read.
+    assert api.field_options_calls == []
 
 
 @pytest.mark.asyncio
@@ -2222,34 +2223,32 @@ async def test_bulk_create_shares_resolution_context_across_items_in_same_projec
 
 @pytest.mark.asyncio
 async def test_bulk_create_passes_the_same_allowed_values_cache_to_every_item() -> None:
-    """Every item in one bulk_create batch must share the SAME
-    WorkPackageResolutionContext instance as parse_form's allowed_values_cache
-    -- this is what lets the adapter reuse a resolved allowedValues href
-    across items instead of re-fetching it per item."""
+    """Every item in one bulk_create batch reads the options of the fields it sets through the SAME
+    WorkPackageResolutionContext, so an href resolved for one item is not fetched again for the next."""
     api = _FakeWorkPackageApi()
-    api.next_schema = {"customField10": {"name": "Story points", "location": "payload"}}
+    api.next_schema = {
+        "customField10": {
+            "name": "Reviewer",
+            "location": "_links",
+            "type": "User",
+            **_allowed((3, "Ann"), resource="users"),
+        },
+        "responsible": _allowed((3, "Ann"), resource="users"),
+    }
     service, _ = _service(api)
 
     await service.bulk_create(
         items=[
-            {"project": "demo", "type": "Task", "subject": "One", "custom_fields": {"customField10": 1}},
-            {"project": "demo", "type": "Task", "subject": "Two", "custom_fields": {"customField10": 2}},
+            {"project": "demo", "type": "Task", "subject": "One", "custom_fields": {"customField10": "Ann"}},
+            {"project": "demo", "type": "Task", "subject": "Two", "responsible": "Ann"},
         ],
         confirm=False,
     )
 
-    # Two items, each with custom_fields -> two schema-probe parse_form calls
-    # (resolve_links=True) plus each item's final resolve_links=False parse.
-    schema_probe_caches = [
-        cache
-        for resolve_links, cache in zip(
-            api.parse_form_resolve_links_calls, api.parse_form_allowed_values_cache_calls, strict=True
-        )
-        if resolve_links
-    ]
-    assert len(schema_probe_caches) == 2
-    assert schema_probe_caches[0] is not None
-    assert schema_probe_caches[0] is schema_probe_caches[1]
+    caches = [cache for _field, cache in api.field_options_calls]
+    assert len(caches) == 2
+    assert caches[0] is not None
+    assert caches[0] is caches[1]
 
 
 # ----------------------------------------------------------------------
@@ -2714,14 +2713,8 @@ async def test_update_autofills_percentage_and_remaining_when_closing_without_es
     _, second_payload = api.validate_update_calls[-1]
     assert second_payload["percentageDone"] == 100
     assert second_payload["remainingTime"] is None  # CLEAR-derived: no existing estimate
-    # Regression guard (N+1 fix): the auto-derive probe and the final parse
-    # only ever read .schema for plain writable flags (or don't read .schema
-    # at all) -- never allowedValues -- so parse_form must never be asked to
-    # resolve links on this path. A status-close update with no
-    # responsible/priority/category/project_phase/custom_fields in the
-    # payload means _get_write_schema's resolve_links=True probe is skipped
-    # entirely too.
-    assert api.parse_form_resolve_links_calls == [False, False]
+    # The auto-derive probe only reads plain writable flags of the schema, never the options of a linked field.
+    assert api.field_options_calls == []
 
 
 @pytest.mark.asyncio
@@ -2862,41 +2855,34 @@ async def test_bulk_update_commit_updates_every_item() -> None:
 
 @pytest.mark.asyncio
 async def test_bulk_update_passes_the_same_cache_but_each_item_gets_its_own_form_probe() -> None:
-    """Unlike bulk_create's project-scoped href reuse, bulk_update's
-    schema probe is per-work-package (validate_update targets that WP's own
-    ref) -- the shared cache object must still be passed to every item's
-    parse_form call so a REPEATED field on the SAME work package would hit
-    the cache, but two different work packages naturally get two separate
-    validate_update/parse_form round trips (this is expected, not a caching
-    failure -- see the href-keyed design rationale)."""
+    """Each work package gets its own form probe (validate_update targets that work package), while the
+    options of the fields the items set are read through one shared cache."""
     api = _FakeWorkPackageApi()
     api._records_by_id = {6: _record(6), 7: _record(7)}
-    api.next_schema = {"customField10": {"name": "Story points", "location": "payload"}}
+    api.next_schema = {
+        "customField10": {
+            "name": "Reviewer",
+            "location": "_links",
+            "type": "User",
+            **_allowed((3, "Ann"), resource="users"),
+        },
+        "responsible": _allowed((3, "Ann"), resource="users"),
+    }
     service, _ = _service(api)
 
     await service.bulk_update(
         items=[
-            {"work_package_id": 6, "custom_fields": {"customField10": 1}},
-            {"work_package_id": 7, "custom_fields": {"customField10": 2}},
+            {"work_package_id": 6, "custom_fields": {"customField10": "Ann"}},
+            {"work_package_id": 7, "responsible": "Ann"},
         ],
         confirm=False,
     )
 
-    schema_probe_caches = [
-        cache
-        for resolve_links, cache in zip(
-            api.parse_form_resolve_links_calls, api.parse_form_allowed_values_cache_calls, strict=True
-        )
-        if resolve_links
-    ]
-    assert len(schema_probe_caches) == 2
-    assert schema_probe_caches[0] is not None
-    # Same cache OBJECT shared across items (so a repeated href within one
-    # item, or across items resolving the identical href, would hit it) --
-    # even though this test's two work packages happen to each trigger their
-    # own validate_update call (a validate_update-per-work-package is
-    # unavoidable; only the allowedValues dereference itself is cacheable).
-    assert schema_probe_caches[0] is schema_probe_caches[1]
+    assert len(api.validate_update_calls) >= 2
+    caches = [cache for _field, cache in api.field_options_calls]
+    assert len(caches) == 2
+    assert caches[0] is not None
+    assert caches[0] is caches[1]
 
 
 @pytest.mark.asyncio
@@ -4164,3 +4150,219 @@ async def test_a_preview_of_a_clear_the_form_does_not_apply_keeps_the_date_visib
     result = await service.update(work_package_id=6, start_date=CLEAR, confirm=False)
 
     assert result.payload["startDate"] == "2026-12-14"
+
+
+# ----------------------------------------------------------------------
+# A write reads the linked options of the fields it sets, nothing else
+# ----------------------------------------------------------------------
+
+_SEAM_BASE_URL = "https://op.example.com"
+
+
+def _user_option(user_id: int, name: str) -> dict:
+    return {"name": name, "_links": {"self": {"href": f"/api/v3/users/{user_id}", "title": name}}}
+
+
+def _linked_user_field(name: str, filters: str, *, location: str = "_links") -> dict:
+    return {
+        "name": name,
+        "type": "User",
+        "location": location,
+        "writable": True,
+        "_links": {"allowedValues": {"href": f"/api/v3/principals?filters={filters}"}},
+    }
+
+
+class _RealSeam:
+    """The service over the real HTTP adapter on a mock transport, with a request log."""
+
+    def __init__(self, schema: dict, *, collections: dict[str, list[dict]]) -> None:
+        self.requests: list[str] = []
+        self._schema = schema
+        self._collections = collections
+        self.client = httpx.AsyncClient(
+            base_url=f"{_SEAM_BASE_URL}/api/v3/",
+            transport=httpx.MockTransport(self._handle),
+            follow_redirects=True,
+        )
+        self.api = HttpxWorkPackageApi(HttpxTransport(self.client, redact_server_text=False), base_url=_SEAM_BASE_URL)
+
+    async def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(f"{request.method} {request.url.path}?{request.url.query.decode()}")
+        if request.method == "POST":
+            body = {
+                "_embedded": {
+                    "payload": json.loads(request.content or b"{}"),
+                    "validationErrors": {},
+                    "schema": self._schema,
+                }
+            }
+            return httpx.Response(200, json=body, request=request)
+        if request.url.path != "/api/v3/principals":
+            record = {
+                "id": 6,
+                "subject": "Demo WP",
+                "lockVersion": 1,
+                "_links": {"project": {"href": "/api/v3/projects/1"}},
+            }
+            return httpx.Response(200, json=record, request=request)
+        key = request.url.params["filters"]
+        elements = self._collections.get(key, [])
+        offset, size = int(request.url.params["offset"]), int(request.url.params["pageSize"])
+        page = elements[(offset - 1) * size : offset * size]
+        return httpx.Response(200, json={"total": len(elements), "_embedded": {"elements": page}}, request=request)
+
+    def reads(self) -> list[str]:
+        """The option collections that were read, not the record."""
+        return [request for request in self.requests if request.startswith("GET /api/v3/principals")]
+
+
+def _unrelated_candidates(count: int) -> list[dict]:
+    return [_user_option(1000 + n, f"Candidate {n}") for n in range(count)]
+
+
+def _big_form_schema() -> dict:
+    return {
+        "responsible": _linked_user_field("Accountable", "responsible"),
+        "assignee": _linked_user_field("Assignee", "assignee"),
+        "parent": _linked_user_field("Parent", "parent"),
+        "project": _linked_user_field("Project", "project"),
+        "customField10": _linked_user_field("Reviewer", "reviewer"),
+        "customField11": _linked_user_field("Approver", "approver"),
+    }
+
+
+def _big_form_collections() -> dict[str, list[dict]]:
+    return {
+        "responsible": [_user_option(3, "Ann")],
+        "reviewer": [_user_option(4, "Bob")],
+        "assignee": _unrelated_candidates(250),
+        "parent": _unrelated_candidates(250),
+        "project": _unrelated_candidates(250),
+        "approver": _unrelated_candidates(250),
+    }
+
+
+@pytest.mark.asyncio
+async def test_an_update_reads_only_the_options_of_the_fields_it_sets() -> None:
+    seam = _RealSeam(_big_form_schema(), collections=_big_form_collections())
+    service, _ = _service(seam.api)
+
+    result = await service.update(
+        work_package_id=6, responsible="Ann", custom_fields={"Reviewer": "Bob"}, confirm=False
+    )
+
+    assert result.ready is True
+    assert result.payload["_links"]["responsible"] == {"href": "/api/v3/users/3"}
+    assert result.payload["_links"]["customField10"] == {"href": "/api/v3/users/4"}
+    assert seam.requests == [
+        "GET /api/v3/work_packages/6?",
+        "POST /api/v3/work_packages/6/form?",
+        "GET /api/v3/principals?filters=responsible&offset=1&pageSize=100",
+        "GET /api/v3/principals?filters=reviewer&offset=1&pageSize=100",
+        "POST /api/v3/work_packages/6/form?",
+    ]
+    await seam.client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_update_that_sets_no_linked_field_reads_no_option_collection() -> None:
+    seam = _RealSeam(_big_form_schema(), collections=_big_form_collections())
+    service, _ = _service(seam.api)
+
+    await service.update(work_package_id=6, subject="Renamed", confirm=False)
+
+    assert seam.reads() == []
+    await seam.client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_field_that_is_set_but_not_in_the_form_keeps_its_own_error() -> None:
+    seam = _RealSeam({"assignee": _linked_user_field("Assignee", "assignee")}, collections={})
+    service, _ = _service(seam.api)
+
+    with pytest.raises(InvalidInputError, match="does not expose"):
+        await service.update(work_package_id=6, responsible="Ann", confirm=False)
+
+    assert seam.reads() == []
+    await seam.client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_failing_option_read_of_a_field_that_is_not_set_does_not_fail_the_write() -> None:
+    schema = _big_form_schema()
+    schema["parent"]["_links"]["allowedValues"]["href"] = "https://evil.example/api/v3/principals?filters=parent"
+    seam = _RealSeam(schema, collections=_big_form_collections())
+    service, _ = _service(seam.api)
+
+    result = await service.update(work_package_id=6, responsible="Ann", confirm=False)
+
+    assert result.ready is True
+    await seam.client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("argument", "schema_key", "hidden"),
+    [
+        ("responsible", "responsible", "responsible"),
+        ("priority", "priority", "priority"),
+        ("category", "category", "category"),
+        ("project_phase", "projectPhase", "project_phase"),
+    ],
+)
+async def test_a_hidden_built_in_is_refused_before_any_option_read_and_before_a_custom_field_error(
+    argument: str, schema_key: str, hidden: str
+) -> None:
+    seam = _RealSeam(
+        {schema_key: _linked_user_field("Field", "wanted")}, collections={"wanted": [_user_option(3, "Ann")]}
+    )
+    settings = dataclasses.replace(make_settings(), hidden_fields={"work_package": (hidden,)})
+    service, _ = _service(seam.api, settings=settings)
+
+    with pytest.raises(InvalidInputError, match=f"'{hidden}' is hidden"):
+        await service.update(
+            work_package_id=6, confirm=False, custom_fields={"No such field": "x"}, **{argument: "Ann"}
+        )
+
+    assert seam.reads() == []
+    await seam.client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_the_option_read_of_a_field_that_is_set_still_refuses_a_foreign_host() -> None:
+    schema = _big_form_schema()
+    schema["responsible"]["_links"]["allowedValues"]["href"] = "https://evil.example/api/v3/principals?filters=x"
+    seam = _RealSeam(schema, collections=_big_form_collections())
+    service, _ = _service(seam.api)
+
+    with pytest.raises(OpenProjectServerError, match="unexpected link host"):
+        await service.update(work_package_id=6, responsible="Ann", confirm=False)
+
+    assert seam.reads() == []
+    await seam.client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("argument", "schema_key"),
+    [
+        ("responsible", "responsible"),
+        ("priority", "priority"),
+        ("category", "category"),
+        ("project_phase", "projectPhase"),
+    ],
+)
+async def test_every_built_in_option_field_is_matched_against_the_options_it_links(
+    argument: str, schema_key: str
+) -> None:
+    seam = _RealSeam(
+        {schema_key: _linked_user_field("Field", "wanted")}, collections={"wanted": [_user_option(3, "Ann")]}
+    )
+    service, _ = _service(seam.api)
+
+    result = await service.update(work_package_id=6, confirm=False, **{argument: "Ann"})
+
+    assert result.payload["_links"][schema_key] == {"href": "/api/v3/users/3"}
+    assert [read.split("&")[0] for read in seam.reads()] == ["GET /api/v3/principals?filters=wanted"]
+    await seam.client.aclose()

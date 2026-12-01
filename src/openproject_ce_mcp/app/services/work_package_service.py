@@ -157,7 +157,7 @@ from ..resource_href import ResourceLinks
 from ..version_gate import call_query_version_gated
 from ._custom_field_filters import append_custom_field_filters
 from ._custom_field_masking import custom_field_names
-from ._custom_field_writes import apply_custom_fields, ensure_custom_fields_input_writable
+from ._custom_field_writes import FieldOptionsReader, apply_custom_fields, ensure_custom_fields_input_writable
 from ._error_masking import redacted_server_errors
 from ._payload_masking import record_payload, stamped_results
 from ._schema_write_helpers import resolve_schema_option_href, resolve_wp_ref_id
@@ -310,7 +310,7 @@ class _ValidatedCreate:
 
 async def _validate_create_under_a_parent(
     validate: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]],
-    parse: Callable[[dict[str, Any]], Awaitable[WorkPackageFormResult]],
+    parse: Callable[[dict[str, Any]], WorkPackageFormResult],
     draft: dict[str, Any],
 ) -> _ValidatedCreate:
     """The server copies attributes of the parent (the dates and the duration of an automatically scheduled
@@ -322,13 +322,13 @@ async def _validate_create_under_a_parent(
     links = draft.get("_links", {})
     if "parent" not in links:
         requested, form = await _validate_with_version_model(validate, draft)
-        parsed = await parse(form)
+        parsed = parse(form)
         return _ValidatedCreate(requested=requested, parsed=parsed, commit_body=parsed.payload)
     parent_free = {**draft, "_links": {key: value for key, value in links.items() if key != "parent"}}
     requested, baseline_form = await _validate_with_version_model(validate, parent_free)
-    baseline = _with_requested_version_links((await parse(baseline_form)).payload, requested)
+    baseline = _with_requested_version_links(parse(baseline_form).payload, requested)
     request = {**baseline, "_links": {**baseline.get("_links", {}), "parent": links["parent"]}}
-    return _ValidatedCreate(requested=requested, parsed=await parse(await validate(request)), commit_body=request)
+    return _ValidatedCreate(requested=requested, parsed=parse(await validate(request)), commit_body=request)
 
 
 def _with_requested_version_links(committed: dict[str, Any], requested: dict[str, Any]) -> dict[str, Any]:
@@ -431,6 +431,15 @@ def _log_bulk_cancellation(
 def _requested(**parameters: Any) -> list[str]:
     """The names of the filter parameters a call actually set."""
     return [name for name, value in parameters.items() if value is not None and value is not False and value != []]
+
+
+async def _option_href(schema: dict[str, Any], key: str, value: Any, read_options: FieldOptionsReader) -> str:
+    """The href of the option of built-in field `key` that `value` names. Only this field's linked options are
+    read; a field the form does not expose stays absent, so the matching step names it in its own error."""
+    field = schema.get(key)
+    if isinstance(field, dict):
+        schema = {**schema, key: await read_options(field)}
+    return resolve_schema_option_href(schema, key, value)
 
 
 @stamped_results
@@ -1358,15 +1367,11 @@ class WorkPackageService:
         draft_payload: dict[str, Any],
         lock_version: int | None,
         project_context: ProjectResolutionContext | None,
-        allowed_values_cache: WorkPackageResolutionContext | None,
     ) -> dict[str, Any]:
         """Embedded schema probe (call #1 of up to 3 `/form` POSTs per
         `update()` -- see `app/ports/work_package_api.py`'s module docstring).
-
-        `allowed_values_cache` is the same `wp_context` bulk_create/
-        bulk_update share across a batch's items -- see
-        `WorkPackageResolutionContext.get_allowed_values`'s docstring for why
-        caching a dereferenced `allowedValues` href is safe across items."""
+        The schema comes back as the form answers it: the options of a field it
+        links are read by `_option_href` and `apply_custom_fields`, only for a field being set."""
         if work_package_id is not None:
             # OpenProject 17.x rejects the work-package form endpoint with a
             # "could not be updated due to conflicting modifications" (409)
@@ -1376,9 +1381,7 @@ class WorkPackageService:
             if lock_version is not None:
                 schema_body["lockVersion"] = lock_version
             form = await self._api.validate_update(str(work_package_id), schema_body)
-            return (
-                await self._api.parse_form(form, resolve_links=True, allowed_values_cache=allowed_values_cache)
-            ).schema
+            return self._api.parse_form(form).schema
 
         schema_payload = dict(draft_payload)
         schema_links = dict(schema_payload.get("_links", {}))
@@ -1393,7 +1396,7 @@ class WorkPackageService:
         if schema_links:
             schema_payload["_links"] = schema_links
         form = await self._api.validate_create(project, schema_payload)
-        return (await self._api.parse_form(form, resolve_links=True, allowed_values_cache=allowed_values_cache)).schema
+        return self._api.parse_form(form).schema
 
     async def _build_write_payload(
         self,
@@ -1587,20 +1590,22 @@ class WorkPackageService:
                 draft_payload=payload,
                 lock_version=lock_version,
                 project_context=project_context,
-                allowed_values_cache=resolution_context,
             )
+            read_options = functools.partial(self._api.field_options, cache=resolution_context)
             if responsible is not None and responsible is not CLEAR:
                 hidden_fields.ensure_field_writable("work_package", "responsible", settings=self._settings)
-                links["responsible"] = {"href": resolve_schema_option_href(schema, "responsible", responsible)}
+                links["responsible"] = {"href": await _option_href(schema, "responsible", responsible, read_options)}
             if priority is not None:
                 hidden_fields.ensure_field_writable("work_package", "priority", settings=self._settings)
-                links["priority"] = {"href": resolve_schema_option_href(schema, "priority", priority)}
+                links["priority"] = {"href": await _option_href(schema, "priority", priority, read_options)}
             if category is not None and category is not CLEAR:
                 hidden_fields.ensure_field_writable("work_package", "category", settings=self._settings)
-                links["category"] = {"href": resolve_schema_option_href(schema, "category", category)}
+                links["category"] = {"href": await _option_href(schema, "category", category, read_options)}
             if project_phase is not None and project_phase is not CLEAR:
                 hidden_fields.ensure_field_writable("work_package", "project_phase", settings=self._settings)
-                links["projectPhase"] = {"href": resolve_schema_option_href(schema, "projectPhase", project_phase)}
+                links["projectPhase"] = {
+                    "href": await _option_href(schema, "projectPhase", project_phase, read_options)
+                }
             if custom_fields:
                 await apply_custom_fields(
                     payload,
@@ -1611,6 +1616,7 @@ class WorkPackageService:
                     settings=self._settings,
                     resource_links=self._resource_links,
                     check=self._references_allowed,
+                    field_options=read_options,
                 )
 
         if links:
@@ -2103,7 +2109,7 @@ class WorkPackageService:
         payload, form = await _validate_with_version_model(lambda p: self._api.validate_update(ref, p), payload)
 
         if auto_percentage is not None or auto_remaining is not None:
-            parsed_probe = await self._api.parse_form(form)
+            parsed_probe = self._api.parse_form(form)
             schema = parsed_probe.schema
             changed = False
             if (
@@ -2124,7 +2130,7 @@ class WorkPackageService:
                 payload["lockVersion"] = lock_version
                 form = await self._api.validate_update(ref, payload)
 
-        parsed = await self._api.parse_form(form)
+        parsed = self._api.parse_form(form)
         project_name = _trim_text(current.get("_links", {}).get("project", {}).get("title"))
         outcome = await _finalize_write(
             confirm=confirm,

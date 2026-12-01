@@ -378,7 +378,7 @@ async def test_parse_form_extracts_payload_validation_errors_and_schema() -> Non
         },
     }
 
-    result = await api.parse_form(form)
+    result = api.parse_form(form)
 
     assert result.payload == {"subject": "Draft"}
     assert result.validation_errors == {"subject": "can't be blank"}
@@ -389,20 +389,25 @@ async def test_parse_form_extracts_payload_validation_errors_and_schema() -> Non
 async def test_parse_form_defaults_missing_sections_to_empty() -> None:
     api = HttpxWorkPackageApi(HttpxTransport(httpx.AsyncClient(), redact_server_text=False), base_url=BASE_URL)
 
-    result = await api.parse_form({"_type": "Form", "_embedded": {}})
+    result = api.parse_form({"_type": "Form", "_embedded": {}})
 
     assert result.payload == {}
     assert result.validation_errors == {}
     assert result.schema == {}
 
 
+def _linked_field(href: str = "/api/v3/principals?filters=x") -> dict:
+    return {"name": "Accountable", "type": "User", "location": "_links", "_links": {"allowedValues": {"href": href}}}
+
+
+def _cache() -> WorkPackageResolutionContext:
+    return WorkPackageResolutionContext(ProjectResolutionContext(resolve=None))  # type: ignore[arg-type]
+
+
 @pytest.mark.asyncio
-async def test_parse_form_dereferences_linked_allowed_values() -> None:
-    """A User-typed field (or any unbounded-candidate-set field) never embeds
-    allowedValues -- OpenProject links a filtered collection instead. parse_form
-    must dereference it so the Service's pure matching logic always sees an
-    embedded list, mirroring list_available_parent_projects' identical shape
-    for the parent field."""
+async def test_field_options_dereferences_a_linked_allowed_values_collection() -> None:
+    """A User-typed field (or any unbounded-candidate-set field) never embeds allowedValues: OpenProject links a
+    filtered collection instead, and the field comes back with it embedded for the service's matching logic."""
     requested_paths = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -422,43 +427,42 @@ async def test_parse_form_dereferences_linked_allowed_values() -> None:
 
     http_client = _client(handler)
     api = HttpxWorkPackageApi(HttpxTransport(http_client, redact_server_text=False), base_url=BASE_URL)
-    form = {
-        "_type": "Form",
-        "_embedded": {
-            "payload": {},
-            "validationErrors": {},
-            "schema": {
-                "responsible": {
-                    "name": "Accountable",
-                    "type": "User",
-                    "location": "_links",
-                    "_links": {"allowedValues": {"href": "/api/v3/principals?filters=x"}},
-                },
-                "priority": {
-                    "name": "Priority",
-                    "location": "_links",
-                    "_embedded": {"allowedValues": [{"id": 9, "name": "High"}]},
-                },
-            },
-        },
-    }
+    field = _linked_field()
 
-    result = await api.parse_form(form, resolve_links=True)
+    result = await api.field_options(field)
 
-    assert result.schema["responsible"]["_embedded"]["allowedValues"] == [
+    assert result["_embedded"]["allowedValues"] == [
         {"id": 15, "name": "Stefania Iran", "_links": {"self": {"href": "/api/v3/users/15"}}}
     ]
-    # Already-embedded fields (priority) must not trigger any request.
     assert requested_paths == ["/api/v3/principals"]
-    assert result.schema["priority"]["_embedded"]["allowedValues"] == [{"id": 9, "name": "High"}]
-    # The input form's schema is untouched -- parse_form must not mutate in place.
-    assert "_embedded" not in form["_embedded"]["schema"]["responsible"]
+    assert "_embedded" not in field
 
     await http_client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_parse_form_reads_every_page_of_a_linked_allowed_values_collection() -> None:
+async def test_field_options_requests_nothing_for_a_field_that_embeds_or_links_no_options() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    http_client = _client(handler)
+    api = HttpxWorkPackageApi(HttpxTransport(http_client, redact_server_text=False), base_url=BASE_URL)
+    embedded = {
+        "name": "Priority",
+        "location": "_links",
+        "_embedded": {"allowedValues": [{"id": 9, "name": "High"}]},
+        "_links": {"allowedValues": {"href": "/api/v3/priorities"}},
+    }
+    plain = {"name": "Subject", "writable": True}
+
+    assert await api.field_options(embedded) == embedded
+    assert await api.field_options(plain) == plain
+
+    await http_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_field_options_reads_every_page_of_a_linked_allowed_values_collection() -> None:
     users = [{"id": n, "name": f"User {n}", "_links": {"self": {"href": f"/api/v3/users/{n}"}}} for n in range(1, 131)]
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -468,63 +472,36 @@ async def test_parse_form_reads_every_page_of_a_linked_allowed_values_collection
 
     http_client = _client(handler)
     api = HttpxWorkPackageApi(HttpxTransport(http_client, redact_server_text=False), base_url=BASE_URL)
-    form = {
-        "_embedded": {
-            "payload": {},
-            "validationErrors": {},
-            "schema": {
-                "responsible": {
-                    "name": "Accountable",
-                    "type": "User",
-                    "location": "_links",
-                    "_links": {"allowedValues": {"href": "/api/v3/principals?filters=x"}},
-                }
-            },
-        }
-    }
 
-    result = await api.parse_form(form, resolve_links=True)
+    result = await api.field_options(_linked_field())
 
-    assert len(result.schema["responsible"]["_embedded"]["allowedValues"]) == 130
+    assert len(result["_embedded"]["allowedValues"]) == 130
     await http_client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_parse_form_uses_the_allowed_values_cache_when_the_href_is_a_hit() -> None:
-    """A pre-populated cache entry for the exact resolved href must be
-    served without a request -- the cache key is the href itself (see
-    WorkPackageResolutionContext.get_allowed_values's docstring)."""
+async def test_field_options_uses_the_allowed_values_cache_when_the_href_is_a_hit() -> None:
+    """A pre-populated cache entry for the exact href is served without a request: the cache key is the href
+    itself (see WorkPackageResolutionContext.get_allowed_values's docstring)."""
 
     async def handler(request: httpx.Request) -> httpx.Response:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     http_client = _client(handler)
     api = HttpxWorkPackageApi(HttpxTransport(http_client, redact_server_text=False), base_url=BASE_URL)
-    cache = WorkPackageResolutionContext(ProjectResolutionContext(resolve=None))  # type: ignore[arg-type]
+    cache = _cache()
     cache.store_allowed_values("/api/v3/principals?filters=x", [{"id": 15, "name": "Cached User"}])
-    form = {
-        "_embedded": {
-            "payload": {},
-            "validationErrors": {},
-            "schema": {
-                "responsible": {
-                    "_links": {"allowedValues": {"href": "/api/v3/principals?filters=x"}},
-                }
-            },
-        }
-    }
 
-    result = await api.parse_form(form, resolve_links=True, allowed_values_cache=cache)
+    result = await api.field_options(_linked_field(), cache=cache)
 
-    assert result.schema["responsible"]["_embedded"]["allowedValues"] == [{"id": 15, "name": "Cached User"}]
+    assert result["_embedded"]["allowedValues"] == [{"id": 15, "name": "Cached User"}]
     await http_client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_parse_form_populates_the_allowed_values_cache_on_a_miss() -> None:
-    """A cache miss dispatches the real request AND stores the result under
-    the resolved href, so a second parse_form call sharing the same cache
-    instance is a hit."""
+async def test_field_options_populates_the_allowed_values_cache_on_a_miss() -> None:
+    """A cache miss dispatches the real request and stores the result under the href, so a second call sharing
+    the same cache is a hit."""
     requested_paths = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -537,35 +514,21 @@ async def test_parse_form_populates_the_allowed_values_cache_on_a_miss() -> None
 
     http_client = _client(handler)
     api = HttpxWorkPackageApi(HttpxTransport(http_client, redact_server_text=False), base_url=BASE_URL)
-    cache = WorkPackageResolutionContext(ProjectResolutionContext(resolve=None))  # type: ignore[arg-type]
-    form = {
-        "_embedded": {
-            "payload": {},
-            "validationErrors": {},
-            "schema": {
-                "responsible": {
-                    "_links": {"allowedValues": {"href": "/api/v3/principals?filters=x"}},
-                }
-            },
-        }
-    }
+    cache = _cache()
 
-    first = await api.parse_form(form, resolve_links=True, allowed_values_cache=cache)
-    second = await api.parse_form(form, resolve_links=True, allowed_values_cache=cache)
+    first = await api.field_options(_linked_field(), cache=cache)
+    second = await api.field_options(_linked_field(), cache=cache)
 
-    assert first.schema["responsible"]["_embedded"]["allowedValues"] == [{"id": 15, "name": "Stefania Iran"}]
-    assert second.schema["responsible"]["_embedded"]["allowedValues"] == [{"id": 15, "name": "Stefania Iran"}]
-    assert requested_paths == ["/api/v3/principals"]  # only one real request across both calls
+    assert first["_embedded"]["allowedValues"] == [{"id": 15, "name": "Stefania Iran"}]
+    assert second["_embedded"]["allowedValues"] == [{"id": 15, "name": "Stefania Iran"}]
+    assert requested_paths == ["/api/v3/principals"]
     await http_client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_parse_form_two_different_hrefs_never_share_a_cache_entry() -> None:
-    """Distinct hrefs (e.g. one work package's update-path assignee scope vs.
-    another's) must never collide in the cache -- this is the correctness
-    property the href-keyed design exists for (a (project_id, field_key)
-    key would have been too coarse for the
-    update path, where the href is scoped to the individual work package)."""
+async def test_field_options_two_different_hrefs_never_share_a_cache_entry() -> None:
+    """Distinct hrefs (one work package's assignee scope against another's) never collide: the href-keyed
+    cache exists for exactly this, where a (project, field key) key would be too coarse on the update path."""
     requested_paths = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -579,56 +542,30 @@ async def test_parse_form_two_different_hrefs_never_share_a_cache_entry() -> Non
 
     http_client = _client(handler)
     api = HttpxWorkPackageApi(HttpxTransport(http_client, redact_server_text=False), base_url=BASE_URL)
-    cache = WorkPackageResolutionContext(ProjectResolutionContext(resolve=None))  # type: ignore[arg-type]
+    cache = _cache()
 
-    def _form(work_package_id: int) -> dict:
-        return {
-            "_embedded": {
-                "payload": {},
-                "validationErrors": {},
-                "schema": {
-                    "responsible": {
-                        "_links": {
-                            "allowedValues": {"href": f"/api/v3/work_packages/{work_package_id}/available_assignees"}
-                        },
-                    }
-                },
-            }
-        }
+    result_a = await api.field_options(_linked_field("/api/v3/work_packages/7/available_assignees"), cache=cache)
+    result_b = await api.field_options(_linked_field("/api/v3/work_packages/9/available_assignees"), cache=cache)
 
-    result_a = await api.parse_form(_form(7), resolve_links=True, allowed_values_cache=cache)
-    result_b = await api.parse_form(_form(9), resolve_links=True, allowed_values_cache=cache)
-
-    assert result_a.schema["responsible"]["_embedded"]["allowedValues"] == [{"id": 15, "name": "User 15"}]
-    assert result_b.schema["responsible"]["_embedded"]["allowedValues"] == [{"id": 22, "name": "User 22"}]
-    assert len(requested_paths) == 2  # both distinct work packages triggered their own request
+    assert result_a["_embedded"]["allowedValues"] == [{"id": 15, "name": "User 15"}]
+    assert result_b["_embedded"]["allowedValues"] == [{"id": 22, "name": "User 22"}]
+    assert len(requested_paths) == 2
+    await http_client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_parse_form_skips_link_dereference_by_default() -> None:
-    """Most call sites only ever read .payload/.validationErrors, or .schema
-    for plain writable flags -- never allowedValues. Dereferencing there
-    would be pure waste (parse_form runs up to 3x per update()), so
-    resolve_links defaults to False and must trigger zero extra requests."""
+async def test_parse_form_requests_nothing_for_a_linked_field() -> None:
+    """parse_form only unwraps the form; the options of a linked field are read by `field_options`, for the
+    fields a write sets."""
 
     async def handler(request: httpx.Request) -> httpx.Response:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     http_client = _client(handler)
     api = HttpxWorkPackageApi(HttpxTransport(http_client, redact_server_text=False), base_url=BASE_URL)
-    form = {
-        "_embedded": {
-            "payload": {},
-            "validationErrors": {},
-            "schema": {
-                "responsible": {
-                    "_links": {"allowedValues": {"href": "/api/v3/principals?filters=x"}},
-                }
-            },
-        }
-    }
+    form = {"_embedded": {"payload": {}, "validationErrors": {}, "schema": {"responsible": _linked_field()}}}
 
-    result = await api.parse_form(form)
+    result = api.parse_form(form)
 
     assert "_embedded" not in result.schema["responsible"]
 

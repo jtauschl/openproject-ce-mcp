@@ -26,6 +26,7 @@ from ...models import (
     SortCriterion,
 )
 from ..form_result import FormResult
+from .project_resolution import AllowedValuesCache
 from .scoped_reference import ScopedReference, VisibleReferences
 
 # Deliberately duplicated from httpx_version_api.py's constant of the same
@@ -136,9 +137,14 @@ class ProjectApi(Protocol):
     async def commit_create(self, payload: dict[str, Any]) -> ProjectRecord: ...
     async def commit_update(self, project_id: int, payload: dict[str, Any]) -> ProjectRecord: ...
     async def delete(self, project_id: int) -> None: ...
-    async def get_schema(
-        self, *, project_id: int | None, draft_payload: dict[str, Any], custom_field_options: bool = False
-    ) -> ProjectSchemaResult: ...
+    async def get_schema(self, *, project_id: int | None, draft_payload: dict[str, Any]) -> ProjectSchemaResult: ...
+    async def field_options(self, field: dict[str, Any], *, cache: AllowedValuesCache | None = None) -> dict[str, Any]:
+        """The schema `field` with its linked `allowedValues` collection embedded (every page), or the field as it
+        is when it embeds its options or links none. A user-format custom field links the members
+        of the project instead of embedding them; the built-in fields keep their links, a parent or status list
+        is read by the code that needs it. `cache` is keyed by href, for one call."""
+        ...
+
     async def list_available_parent_projects(
         self, project_id: int, *, schema: dict[str, Any]
     ) -> Sequence[ParentProjectCandidate]: ...

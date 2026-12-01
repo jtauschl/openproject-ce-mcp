@@ -44,6 +44,7 @@ from ..ports.project_api import (
     ProjectRecord,
     ProjectSchemaResult,
 )
+from ..ports.project_resolution import AllowedValuesCache
 from ..ports.scoped_reference import VisibleReferences
 from ..resource_href import ResourceLinks
 from ..transport.protocol import Transport
@@ -52,10 +53,9 @@ from ._custom_fields import (
     custom_field_references,
     extract_custom_comments,
     extract_custom_fields,
-    is_custom_field_key,
 )
 from ._filters import escape_like
-from ._linked_options import read_linked_options
+from ._linked_options import field_with_linked_options, read_linked_options
 from ._text import FORMATTABLE_LIMIT, SUBJECT_LIMIT, link_to_api_path, unnamed
 from ._text import delimit_user_content as _delimit_user_content
 from ._text import extract_formattable_text_with_meta as _extract_formattable_text_with_meta
@@ -388,47 +388,28 @@ class HttpxProjectApi:
     async def delete(self, project_id: int) -> None:
         await self._transport.delete(f"projects/{project_id}")
 
-    async def get_schema(
-        self, *, project_id: int | None, draft_payload: dict[str, Any], custom_field_options: bool = False
-    ) -> ProjectSchemaResult:
+    async def get_schema(self, *, project_id: int | None, draft_payload: dict[str, Any]) -> ProjectSchemaResult:
         if project_id is None:
             form = await self._transport.post_json("projects/form", json_body=draft_payload)
         else:
             form = await self._transport.post_json(f"projects/{project_id}/form", json_body=draft_payload)
-        return await self._schema_result(form, custom_field_options=custom_field_options)
+        return self._schema_result(form)
 
     async def get_copy_schema(self, project_id: int, *, draft_payload: dict[str, Any]) -> ProjectSchemaResult:
         form = await self._transport.post_json(f"projects/{project_id}/copy/form", json_body=draft_payload)
-        return await self._schema_result(form, custom_field_options=True)
+        return self._schema_result(form)
 
-    async def _schema_result(self, form: dict[str, Any], *, custom_field_options: bool) -> ProjectSchemaResult:
+    def _schema_result(self, form: dict[str, Any]) -> ProjectSchemaResult:
         schema = form.get("_embedded", {}).get("schema", {})
-        if custom_field_options:
-            schema = await self._with_custom_field_options(schema)
         fields = tuple(
             normalize_project_field_schema(key, entry) for key, entry in schema.items() if isinstance(entry, dict)
         )
         return ProjectSchemaResult(schema=schema, fields=fields)
 
-    async def _with_custom_field_options(self, schema: dict[str, Any]) -> dict[str, Any]:
-        """A user-format custom field links its options (the members of the project) instead of embedding
-        them; read them so a name or id can be resolved. The built-in fields keep their links: a parent
-        or status list is read by the code that needs it."""
-        resolved = dict(schema)
-        read_by_href: dict[str, list[dict[str, Any]]] = {}
-        for key, field in schema.items():
-            if not is_custom_field_key(key) or not isinstance(field, dict):
-                continue
-            if (field.get("_embedded") or {}).get("allowedValues") is not None:
-                continue
-            href = ((field.get("_links") or {}).get("allowedValues") or {}).get("href")
-            if not isinstance(href, str) or not href:
-                continue
-            if href not in read_by_href:
-                read_by_href[href] = await read_linked_options(self._transport, self._link_to_api_path(href))
-            elements = read_by_href[href]
-            resolved[key] = {**field, "_embedded": {**(field.get("_embedded") or {}), "allowedValues": elements}}
-        return resolved
+    async def field_options(self, field: dict[str, Any], *, cache: AllowedValuesCache | None = None) -> dict[str, Any]:
+        return await field_with_linked_options(
+            field, transport=self._transport, to_api_path=self._link_to_api_path, cache=cache
+        )
 
     async def list_available_parent_projects(
         self, project_id: int, *, schema: dict[str, Any]

@@ -147,7 +147,7 @@ async def test_the_project_adapter_refuses_a_foreign_allowed_values_link_before_
     with pytest.raises(OpenProjectServerError, match="unexpected link host"):
         await adapter.list_available_parent_projects(5, schema={"parent": _FOREIGN_LINK})
     with pytest.raises(OpenProjectServerError, match="unexpected link host"):
-        await adapter._with_custom_field_options({"customField3": _FOREIGN_LINK})
+        await adapter.field_options(_FOREIGN_LINK)
 
 
 @pytest.mark.asyncio
@@ -155,7 +155,7 @@ async def test_the_work_package_adapter_refuses_a_foreign_allowed_values_link_be
     adapter = HttpxWorkPackageApi(_NoRequestTransport(), base_url=BASE, api_prefix=PREFIX)
 
     with pytest.raises(OpenProjectServerError, match="unexpected link host"):
-        await adapter._resolve_linked_allowed_values({"assignee": _FOREIGN_LINK}, cache=None)
+        await adapter.field_options(_FOREIGN_LINK)
 
 
 @pytest.mark.asyncio
