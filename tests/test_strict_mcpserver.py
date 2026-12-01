@@ -8,14 +8,12 @@ which is a different failure mode than the silent-drop bug being closed here.
 """
 
 import logging
-from importlib.metadata import version
 from typing import Any
 
 import pytest
 from mcp import types
 from mcp.client import Client
 from mcp.server.mcpserver import Context, MCPServer
-from packaging.version import Version
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from openproject_ce_mcp.config import Settings
@@ -272,7 +270,6 @@ async def test_unknown_argument_rejected_over_a_real_client_server_roundtrip(
         assert "hello, World" in _text(valid_result)
 
 
-@pytest.mark.skipif(Version(version("mcp")) < Version("2.1"), reason="mcp 2.0 logs no tool failures")
 async def test_unknown_argument_is_logged_as_a_caller_mistake_not_a_crash(
     strict_mcp: StrictMCPServer, caplog: pytest.LogCaptureFixture
 ) -> None:

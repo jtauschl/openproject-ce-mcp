@@ -11,6 +11,8 @@ dependencies = [
   "semgrep>=1.184,<2",
   "twine>=7,<8",
   "pip-licenses==5.5.5",
+  # Exact: tools/check_vulnerabilities.py parses its JSON, so a scanner that changes under it would change what a green gate means.
+  "pip-audit==2.10.1",
 ]
 
 [tool.uv]

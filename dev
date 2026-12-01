@@ -8,7 +8,7 @@ shift || true
 export UV_LOCKED=1
 
 usage() {
-    echo "Usage: ./dev {bootstrap|lint|licenses|semgrep|shell-lint|test|test-lowest|build|dist|dist-check|editable-check|sbom|ci}" >&2
+    echo "Usage: ./dev {bootstrap|lint|licenses|semgrep|audit|shell-lint|test|test-lowest|build|dist|dist-check|editable-check|sbom|ci}" >&2
     exit 1
 }
 
@@ -83,6 +83,18 @@ semgrep() {
     } || status=$?
     rm -rf "$semgrep_rules_dir"
     return "$status"
+}
+
+# pip-audit comes from the locked tools/lint project, exact (==) because tools/check_vulnerabilities.py parses its JSON and
+# a scanner that changes under it would change what a green gate means. The lock files and the declared floors are audited
+# from the files, so no environment of the shipped package is needed; the floors are the only check that an install
+# resolving to the oldest allowed version is free of advisories. The two tool locks have their own dispositions scope.
+audit() {
+    local scanner="uv run --project tools/lint --locked pip-audit"
+    lint_tool python tools/check_vulnerabilities.py --scanner "$scanner" lock uv.lock
+    lint_tool python tools/check_vulnerabilities.py --scanner "$scanner" floors pyproject.toml
+    lint_tool python tools/check_vulnerabilities.py --scanner "$scanner" --scope lint-lock lock tools/lint/uv.lock
+    lint_tool python tools/check_vulnerabilities.py --scanner "$scanner" --scope build-lock lock tools/build/uv.lock
 }
 
 lint() {
@@ -212,6 +224,7 @@ bootstrap) bootstrap "$@" ;;
 lint) lint ;;
 licenses) licenses ;;
 semgrep) semgrep ;;
+audit) audit ;;
 shell-lint) shell_lint ;;
 test) test_ "$@" ;;
 test-lowest) test_lowest "$@" ;;
@@ -222,6 +235,7 @@ editable-check) editable_check ;;
 sbom) sbom ;;
 ci)
     lint
+    audit
     test_
     test_lowest
     build
