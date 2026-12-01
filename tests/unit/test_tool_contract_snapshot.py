@@ -3572,7 +3572,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "get_project_work_package_context": {
-        "description_hash": "ca8ea86d81d370740ea93ec2eb35525f140130613edd81c21d387f32daeed507",
+        "description_hash": "7edbc8e765733576429a0ceb9bf0333d8d9254eb53bf6c4130d86de916b03205",
         "input_schema": {
             "properties": {
                 "project": {
@@ -4964,7 +4964,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "list_recurring_meeting_occurrences": {
-        "description_hash": "bc32b29a4047525a2e5bf79bbec0583b23461076a22a1cadf23a304de98cb450",
+        "description_hash": "74fdca062099804d413686e36e95a485bd958d073b678449807dfc1807c2adb1",
         "input_schema": {
             "properties": {
                 "recurring_meeting_id": {
@@ -4976,9 +4976,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                 "limit": {
                     "anyOf": [{"type": "integer"}, {"type": "null"}],
                     "default": None,
-                    "description": 'Number of occurrences, only for filter="upcoming" '
-                    "(OpenProject default: 20); the other filters return "
-                    "their full set. Not paged.",
+                    "description": 'Number of occurrences, only for filter="upcoming" (OpenProject default: 20); the other filters return their full set. Not paged: `limit_reached` says a larger limit may show more.',
                     "title": "Limit",
                 },
             },
@@ -5068,15 +5066,27 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "list_reminders": {
-        "description_hash": "2d6513484ca88dd35a7d6c2098cbd870db5d50dc6d8351de34819d5a90a776f9",
+        "description_hash": "c4576b4bf258c054de365e481272ca80e5cc7135d66da9b29acd07f65a6d7b38",
         "input_schema": {
             "properties": {
+                "offset": {
+                    "default": 1,
+                    "description": "1-based page number; pass the previous result's next_offset.",
+                    "title": "Offset",
+                    "type": "integer",
+                },
+                "limit": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
+                    "title": "Limit",
+                },
                 "select": {
                     "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
                     "default": None,
                     "description": "Fields to return; a requested unset field comes back as null. Allowed: creator, id, note, remind_at, work_package_id.",
                     "title": "Select",
-                }
+                },
             },
             "title": "list_remindersArguments",
             "type": "object",
@@ -5548,7 +5558,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "list_work_package_activities": {
-        "description_hash": "8cf2ddff09bba6ed356e760988a69938edf7f61569bc8e7261c91122eb202409",
+        "description_hash": "7d1db588d707b85441e594d79bb8dd934620d88981de17284bd047bf675ef945",
         "input_schema": {
             "properties": {
                 "work_package_id": {
@@ -5556,10 +5566,16 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                     "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
                     "title": "Work Package Id",
                 },
+                "offset": {
+                    "default": 1,
+                    "description": "1-based page number; pass the previous result's next_offset.",
+                    "title": "Offset",
+                    "type": "integer",
+                },
                 "limit": {
                     "anyOf": [{"type": "integer"}, {"type": "null"}],
                     "default": None,
-                    "description": "Number of most recent activities, capped at OPENPROJECT_MAX_PAGE_SIZE. Not paged.",
+                    "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
                     "title": "Limit",
                 },
                 "text_limit": {

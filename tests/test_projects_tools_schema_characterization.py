@@ -698,7 +698,7 @@ def test_get_project_work_package_context_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_project_work_package_context"]
     assert (
         tool.description
-        == "Return project metadata and, optionally, the writable work-package schema for a given type."
+        == "Return project metadata and, optionally, the writable work-package schema for a given type.\n\n`available_versions` holds at most OPENPROJECT_MAX_PAGE_SIZE versions; when `available_versions_truncated` is\ntrue, `list_versions` pages through all of them (without `project` while a version `defining_project` or\n`sharing` is hidden: the `project` filter is refused then).\n"
     )
     assert tool.output_schema is None
     assert tool.parameters == {

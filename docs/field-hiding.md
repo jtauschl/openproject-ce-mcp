@@ -144,10 +144,14 @@ The lists whose order follows a member other than the `id` are:
 - `date`, `start_date` and `valid_from`: `list_non_working_days`, `list_user_non_working_times`,
   `list_user_working_hours`;
 - `start_time`: `list_recurring_meeting_occurrences` (the upcoming ones, of which the server keeps the first
-  `limit`, and adds the opened ones) and `list_work_package_meeting_agenda_items` (the start time of the meeting);
+  `limit`, and adds the opened ones; `limit_reached` says the limit cut them and is read from the rows before a hide
+  setting applies, like the cut itself) and `list_work_package_meeting_agenda_items` (the start time of the
+  meeting);
 - `action`, `principal` and `context`: `list_capabilities`;
-- the journal `version`: `list_work_package_activities` keeps the last `limit` activities and shows the most recent
-  first;
+- the journal `version`: `list_work_package_activities` shows the most recent activity first and pages back
+  through the history with `offset`; the `total` and the place of an entry in that order give its `version` as long
+  as the journals of a work package are numbered one after the other, so a hidden `version` is declared, not kept
+  secret (the same holds for the `position` of any list that counts from 1);
 - `created_at`: `list_container_attachments` (the creation time of the attachment) and
   `list_work_package_revisions` (the commit time of the revision, then its `id`);
 - `file_name`: `list_work_package_attachments` (the server orders the attachments of a work package by file name);

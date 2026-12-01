@@ -2,8 +2,9 @@
 
 A list the caller does not sort comes back in the order the server gives it, and the server orders by a member that a
 hide setting can hide (`id`, `position`, the journal `version`, `start_time`). The order and a cut by it show the
-relative order of that member, never its value; `docs/field-hiding.md` ("Order of a list") declares that for every
-list. The census makes the declaration complete: a read tool whose result has a `results` list fails here until it
+relative order of that member, and with a `total` the rank of a record is its value when the member counts from 1
+(the journal `version`, a `position`); `docs/field-hiding.md` ("Order of a list") declares that for every list.
+The census makes the declaration complete: a read tool whose result has a `results` list fails here until it
 is classified, and a list whose order follows a member other than `id` has to be named in that section.
 
 Stated boundary: the census reads the registered read tools (their return type, a `results` member of the result
@@ -11,7 +12,7 @@ or of a member of a union). A list nested inside a record (`members` of a group,
 `available_*` options of a context) follows the same rule and is not listed. The server column names the file or
 association the order was read from, on the OpenProject 17.9 sources; `unspecified` means that neither the model nor
 the endpoint set an order. The query framework fallback and the attachment order were read on 16.0 as well; the
-other rows were read on 17.9 only.
+other rows were read on 17.9 only. A row classed `full set` is asserted by name, not compared with the service.
 """
 
 from __future__ import annotations
@@ -37,8 +38,6 @@ UNSPECIFIED = "unspecified"
 PAGED = "paged"
 FULL = "full set"
 FIRST_N = "first N by `limit`"
-LAST_N = "last N by `limit`"
-FIRST_PAGE = "first page only"
 
 # The orders that are not a member of the record: they are not named in the docs section.
 NOT_A_MEMBER = {ID, CALLER, INPUT, UNSPECIFIED}
@@ -102,7 +101,7 @@ LISTS: dict[str, tuple[str, str, str]] = {
     ),
     "list_recurring_meetings": (ID, PAGED, "`modules/meeting/app/models/queries/recurring_meetings/`"),
     "list_relations": (ID, PAGED, _QUERY_FALLBACK),
-    "list_reminders": (UNSPECIFIED, FIRST_PAGE, "`Reminder.upcoming_and_visible_to` sets no order"),
+    "list_reminders": (UNSPECIFIED, PAGED, "`Reminder.upcoming_and_visible_to` sets no order"),
     "list_roles": (ID, PAGED, _QUERY_FALLBACK + ", paged on our side"),
     "list_sprints": (ID, PAGED, _QUERY_FALLBACK),
     "list_statuses": ("position", FULL, _POSITION_SCOPE),
@@ -130,8 +129,8 @@ LISTS: dict[str, tuple[str, str, str]] = {
     "list_views": (ID, PAGED, _QUERY_FALLBACK),
     "list_work_package_activities": (
         "version",
-        LAST_N,
-        "journals ordered by `version` (`acts_as_journalized.rb`); the service keeps the last N and reverses them",
+        PAGED,
+        "journals ordered by `version` (`acts_as_journalized.rb`); the service reverses the full history and pages it",
     ),
     "list_work_package_attachments": (
         "file_name",
@@ -183,9 +182,6 @@ LISTS: dict[str, tuple[str, str, str]] = {
     "search_work_packages": (CALLER, PAGED, "the work package query, id ascending without a sort"),
 }
 
-# Lists whose cut leaves records the caller cannot ask for.
-UNREACHABLE = {"list_reminders"}
-
 
 def _has_member(candidate: object, member: str) -> bool:
     fields = getattr(candidate, "model_fields", None)
@@ -221,15 +217,33 @@ def test_a_list_with_an_offset_is_paged_and_one_without_names_its_cut(name: str)
     assert (cut == PAGED) is takes_offset
 
 
-def test_a_cut_that_leaves_records_unreachable_is_named() -> None:
+def test_no_list_leaves_records_the_caller_cannot_ask_for() -> None:
     stranded = {
         name
         for name, function in _list_tools().items()
         if _returns_member(function, "next_offset") and "offset" not in inspect.signature(function).parameters  # type: ignore[arg-type]
     }
-    declared = {name for name, (_, cut, _) in LISTS.items() if cut == FIRST_PAGE}
 
-    assert stranded == declared == UNREACHABLE
+    assert stranded == set()
+
+
+# Lists cut by a limit that say nothing about it yet. The tool exists on the next-release line only and is tracked
+# there; an entry leaves this set when the tool gets the signal.
+CUT_WITHOUT_SIGNAL_YET = {"list_work_package_available_relation_candidates"}
+
+
+@pytest.mark.parametrize(
+    "name", sorted(name for name, (_, cut, _) in LISTS.items() if cut == FIRST_N and name not in CUT_WITHOUT_SIGNAL_YET)
+)
+def test_a_list_cut_by_limit_without_an_offset_says_so_when_it_cut(name: str) -> None:
+    # not `truncated`: the payload seam drops that member from every list result
+    assert _returns_member(_list_tools()[name], "limit_reached")
+
+
+@pytest.mark.parametrize("name", sorted(CUT_WITHOUT_SIGNAL_YET))
+def test_a_list_waiting_for_its_cut_signal_still_lacks_it(name: str) -> None:
+    assert LISTS[name][1] == FIRST_N
+    assert not _returns_member(_list_tools()[name], "limit_reached")
 
 
 def _member_bullets() -> list[str]:

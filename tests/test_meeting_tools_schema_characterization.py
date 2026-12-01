@@ -1174,7 +1174,7 @@ def test_list_recurring_meeting_occurrences_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_recurring_meeting_occurrences"]
     assert (
         tool.description
-        == 'List virtual occurrences of a recurring meeting.\n\nRequires OpenProject 17.4+.\n\nfilter: one of "upcoming", "past", "cancelled", "open".\nOccurrences are virtual (synthesized from the recurrence rule) except\nwhere a real Meeting has already been materialized via\ninit_recurring_meeting_occurrence; this list has no offset/pagination,\nunlike list_meetings/list_recurring_meetings.\n'
+        == 'List virtual occurrences of a recurring meeting.\n\nRequires OpenProject 17.4+.\n\nfilter: one of "upcoming", "past", "cancelled", "open".\nOccurrences are virtual (synthesized from the recurrence rule) except\nwhere a real Meeting has already been materialized via\ninit_recurring_meeting_occurrence; this list has no offset/pagination,\nunlike list_meetings/list_recurring_meetings. For "upcoming", `limit_reached`\nis true when the computed occurrences fill `limit`: later ones may exist,\nread them with a larger `limit`.\n'
     )
     assert tool.output_schema is None
     assert tool.parameters == {
@@ -1188,7 +1188,7 @@ def test_list_recurring_meeting_occurrences_schema() -> None:
             "limit": {
                 "anyOf": [{"type": "integer"}, {"type": "null"}],
                 "default": None,
-                "description": 'Number of occurrences, only for filter="upcoming" (OpenProject default: 20); the other filters return their full set. Not paged.',
+                "description": 'Number of occurrences, only for filter="upcoming" (OpenProject default: 20); the other filters return their full set. Not paged: `limit_reached` says a larger limit may show more.',
                 "title": "Limit",
             },
         },

@@ -65,7 +65,16 @@ def _meeting_summary(meeting_id: int = 13, **extra) -> MeetingSummary:
 
 
 class _FakeRecurringMeetingApi:
-    def __init__(self, records: list[RecurringMeetingRecord] | None = None, *, project_link=None) -> None:
+    def __init__(
+        self,
+        records: list[RecurringMeetingRecord] | None = None,
+        *,
+        project_link=None,
+        occurrences: list[RecurringMeetingOccurrenceSummary] | None = None,
+    ) -> None:
+        self._occurrences = occurrences or [
+            RecurringMeetingOccurrenceSummary(start_time="2026-09-08T09:00:00Z", state="planned", meeting_id=None)
+        ]
         self._records = records or [
             RecurringMeetingRecord(
                 summary=_recurring_summary(),
@@ -113,13 +122,7 @@ class _FakeRecurringMeetingApi:
 
     async def list_occurrences(self, recurring_meeting_id: int, *, filter: str, limit: int | None):
         self.list_occurrences_calls.append((recurring_meeting_id, filter, limit))
-        return [
-            RecurringMeetingOccurrenceRecord(
-                summary=RecurringMeetingOccurrenceSummary(
-                    start_time="2026-09-08T09:00:00Z", state="planned", meeting_id=None
-                )
-            )
-        ]
+        return [RecurringMeetingOccurrenceRecord(summary=summary) for summary in self._occurrences]
 
     async def init_occurrence(self, recurring_meeting_id: int, *, start_time: str) -> MeetingSummary:
         self.init_occurrence_calls.append((recurring_meeting_id, start_time))
@@ -354,6 +357,52 @@ async def test_list_occurrences_checks_parent_recurring_meeting_allowlist() -> N
     assert result.count == 1
     assert api.get_calls == [51]
     assert api.list_occurrences_calls == [(51, "upcoming", 5)]
+
+
+def _occurrence(state: str, meeting_id: int | None, day: int = 8) -> RecurringMeetingOccurrenceSummary:
+    return RecurringMeetingOccurrenceSummary(
+        start_time=f"2026-09-{day:02d}T09:00:00Z", state=state, meeting_id=meeting_id
+    )
+
+
+def _planned(count: int) -> list[RecurringMeetingOccurrenceSummary]:
+    return [_occurrence("planned", None, day=day) for day in range(1, count + 1)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("occurrences", "filter_", "limit", "limit_reached"),
+    [
+        pytest.param(_planned(2), "upcoming", 2, True, id="computed fill the limit"),
+        pytest.param(_planned(2), "upcoming", 3, False, id="computed stay under the limit"),
+        pytest.param(
+            [_occurrence("open", 7), _occurrence("open", 8), *_planned(1)],
+            "upcoming",
+            2,
+            False,
+            id="opened ones do not count as computed",
+        ),
+        pytest.param(
+            [_occurrence("cancelled", 7), *_planned(1)],
+            "upcoming",
+            2,
+            True,
+            id="a cancelled one is a computed slot",
+        ),
+        pytest.param(_planned(20), "upcoming", None, True, id="the server default limit is 20"),
+        pytest.param(_planned(19), "upcoming", None, False, id="under the server default limit"),
+        pytest.param(_planned(5), "past", 2, False, id="past returns its full set"),
+        pytest.param(_planned(5), "cancelled", 2, False, id="cancelled returns its full set"),
+    ],
+)
+async def test_list_occurrences_says_when_the_limit_cut_the_upcoming_list(
+    occurrences: list[RecurringMeetingOccurrenceSummary], filter_: str, limit: int | None, limit_reached: bool
+) -> None:
+    result = await _service(api=_FakeRecurringMeetingApi(occurrences=occurrences)).list_occurrences(
+        51, filter=filter_, limit=limit
+    )
+
+    assert result.limit_reached is limit_reached
 
 
 @pytest.mark.asyncio
