@@ -19,15 +19,15 @@ shape as File Links'/Emoji Reactions' `list_for_work_package`);
 `activity_policy.details_allowed` decides whether the change details are
 returned at all. No write path at all, so no `_write_outcome.py` question.
 
-Slicing happens HERE, before normalization -- not in the Adapter: raw
-elements are sliced to the most recent N BEFORE calling `to_summary`,
-normalizing only the survivors. `ActivityApi.list_for_work_package` returns
+Paging happens HERE, before normalization -- not in the Adapter: the history is
+reversed (newest first) and cut to the requested page BEFORE calling `to_summary`,
+normalizing only the elements of that page. `ActivityApi.list_for_work_package` returns
 `ActivityRecord`s carrying a LAZY `to_summary` callable rather than raw
 dicts or pre-normalized summaries -- Services may not import from Adapters
 (architecture-boundary rule), so normalization cannot happen here directly;
 the lazy callable lets the Adapter own the HAL translation while the Service
-still controls WHEN it runs. Normalizing every element first, then slicing,
-would invert this slice-then-normalize order and do wasted/unsafe work on
+still controls WHEN it runs. Normalizing every element first, then paging,
+would invert this page-then-normalize order and do wasted/unsafe work on
 elements about to be discarded.
 """
 
@@ -37,7 +37,7 @@ from collections.abc import Sequence
 
 from ...config import Settings
 from ...models import ActivityListResult, ActivitySummary
-from ..pagination import effective_limit
+from ..pagination import effective_limit, paginate_client
 from ..policies import access, activity_policy, hidden_fields
 from ..ports.activity_api import ActivityApi, ActivityRecord
 from ..ports.user_names import UserNames
@@ -72,24 +72,39 @@ class ActivityService:
         )
 
     async def list_for_work_package(
-        self, work_package_id: int | str, *, limit: int | None = None, text_limit: int | None = None
+        self,
+        work_package_id: int | str,
+        *,
+        offset: int = 1,
+        limit: int | None = None,
+        text_limit: int | None = None,
     ) -> ActivityListResult:
         access.ensure_read_enabled("work_package", settings=self._settings)
         resolved_id = await self._resolve_work_package_id(work_package_id, write=False)
         resolved_limit = effective_limit(limit, settings=self._settings)
         records = await self._api.list_for_work_package(resolved_id)
-        # Return most recent first, bounded: slice to the last N elements,
-        # then reverse. `to_summary` (the actual normalization) is called
-        # only on the survivors, preserving slice-before-normalize order.
-        sliced = records[-resolved_limit:]
+        # Most recent first, paged: reverse the full history, then take the page.
+        # `to_summary` (the actual normalization) runs only on the page, preserving
+        # page-before-normalize order.
+        page, total, next_offset, truncated = paginate_client(
+            offset=offset, limit=resolved_limit, results=list(reversed(records))
+        )
         details = activity_policy.details_allowed(self._settings)
-        names = await self._names_of(sliced)
+        names = await self._names_of(page)
         results = [
             self._stamp(
                 record.to_summary(
                     text_limit, details=details, user=None if record.user_id is None else names.get(record.user_id)
                 )
             )
-            for record in reversed(sliced)
+            for record in page
         ]
-        return ActivityListResult(count=len(results), results=results)
+        return ActivityListResult(
+            offset=offset,
+            limit=resolved_limit,
+            total=total,
+            count=len(results),
+            next_offset=next_offset,
+            truncated=truncated,
+            results=results,
+        )

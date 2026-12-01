@@ -476,6 +476,7 @@ KINDS = {
     "schema": "picks the values a schema allows",
     "own policy": "a filter of the work package policy, covered there",
     "presence": "tells whether the caller set a parameter, selects nothing",
+    "cut signal": "counts the rows of a cut list to say the cut may have left rows out, selects nothing",
     "scope": "the read allowlist of the record, not a parameter of the caller",
     "deferred": "selects by a field and has a ticket of its own (OPM-914 for the inlined images)",
 }
@@ -525,6 +526,9 @@ CLIENT_SITES: dict[tuple[str, str], dict[str, str]] = {
     },
     ("list_project_storages", "ProjectStorageService.list_project_storages"): {
         "project_id_from_href(href, settings=settings) == project_id": "project",
+    },
+    ("list_recurring_meeting_occurrences", "RecurringMeetingService.list_occurrences"): {
+        "record.summary.state != 'cancelled'": "cut signal",
     },
     ("list_sprints", "SprintService.list_for_project"): {
         "search.casefold() in (record.summary.name or '').casefold()": "search",

@@ -77,7 +77,8 @@ than one target version — use `target_versions` explicitly instead, so a
 multi-version assignment is never silently collapsed to one or wiped by a call
 that only meant to touch the single-value field.
 
-All list tools are bounded and paginated. They return compact summaries — not
+All list tools are bounded. A list with `offset` pages until `next_offset` is null; the occurrences of a recurring
+meeting have no `offset` and say with `limit_reached` that the limit cut them. They return compact summaries — not
 raw OpenProject HAL payloads.
 
 Responses are trimmed for context economy: list results omit the derivable
@@ -383,7 +384,7 @@ has
 | `get_type` | Fetch a single work-package type by id |
 | `list_categories` | List work-package categories configured for a project |
 | `get_category` | Fetch a single category from a project's category list |
-| `get_project_work_package_context` | Return project metadata plus the writable work-package schema for an optional type, including custom fields, project phases, and allowed values |
+| `get_project_work_package_context` | Return project metadata plus the writable work-package schema for an optional type, including custom fields, project phases, and allowed values; `available_versions_truncated` is true when more versions exist than one page holds (page them with `list_versions`, without `project` while a version `defining_project` or `sharing` is hidden: the `project` filter is refused then) |
 | `list_work_packages` | List work packages with structured filters such as `project`, `type`, `version`, `version_status` (open/closed/locked, requires OpenProject 16.4+), `assignee`, `status`, `priority`, and `custom_field_filters` (filter by custom field value, keyed by `cf_<N>`/`customField<N>` — see [filters.md](filters.md#custom-field-filters)) |
 | `search_work_packages` | Search work packages by free-text query matching only subject/ID (not version); optional `project`, `status`, `open_only`, `assignee_me`, and `custom_field_filters` filters — for version-based filtering use `list_work_packages(version=...)` instead. Also resolves the query directly, in parallel, when it is a numeric id or display id (e.g. `PROJ-42`) and not shaped like a date; a match satisfying every other active filter is returned separately as `exact_match`, never merged into `results`/`total`/pagination |
 | `get_work_package` | Fetch a detailed work package summary by id or `displayId` reference |
@@ -398,10 +399,10 @@ has
 | `create_work_package_relation` | Validate and then create a relation between work packages; only writes when called again with `confirm=true` |
 | `delete_relation` | Validate and then delete a work package relation; only deletes when called again with `confirm=true` |
 | `get_work_package_relations` | Fetch all relations for a work package (blocks, relates to, duplicates, …); each result also carries `queried_perspective`, a caller-relative reading of the relation from `work_package_id`'s own side (`direction`, `effective_type`, and — only for the precedes/follows pair — `predecessor_id`/`successor_id`), alongside the unchanged raw `type`/`from_id`/`to_id` |
-| `get_work_package_activities` | Fetch the activity log for a work package, most recent first; the change details of an entry are returned only when `OPENPROJECT_READ_PROJECTS` is `*` and no work package or custom field is hidden, otherwise `details_omitted` is true |
+| `get_work_package_activities` | Fetch the activity log for a work package, most recent first, paged with `offset` until `next_offset` is null; the change details of an entry are returned only when `OPENPROJECT_READ_PROJECTS` is `*` and no work package or custom field is hidden, otherwise `details_omitted` is true |
 | `list_work_package_reactions` | List emoji reactions across a work package's comment activities |
 | `toggle_activity_emoji_reaction` | Toggle an emoji reaction on a work package comment activity (add if absent, remove if present) |
-| `list_reminders` | List the current user's active reminders across all work packages (requires OpenProject 16.1+) |
+| `list_reminders` | List the current user's active reminders across all work packages, paged with `offset` until `next_offset` is null (requires OpenProject 16.1+) |
 | `create_work_package_reminder` | Validate and then create a reminder on a work package (one active reminder per work package; requires OpenProject 16.1+) |
 | `update_reminder` | Validate and then update a reminder's time or note (requires OpenProject 16.1+) |
 | `delete_reminder` | Validate and then delete a reminder; only deletes when called again with `confirm=true` (requires OpenProject 16.1+) |
@@ -588,7 +589,7 @@ later still). Meeting Outcomes require 17.6+ throughout.
 | `create_recurring_meeting` | Validate and then create a recurring meeting series in a project; only writes when called again with `confirm=true` (requires OpenProject 17.4+) |
 | `update_recurring_meeting` | Validate and then update a recurring meeting series; only writes when called again with `confirm=true` (requires OpenProject 17.4+) |
 | `delete_recurring_meeting` | Validate and then delete a recurring meeting series; only deletes when called again with `confirm=true` (requires OpenProject 17.4+) |
-| `list_recurring_meeting_occurrences` | List a recurring meeting's virtual occurrences by `filter` (`upcoming`/`past`/`cancelled`/`open`); no offset/pagination envelope (requires OpenProject 17.4+) |
+| `list_recurring_meeting_occurrences` | List a recurring meeting's virtual occurrences by `filter` (`upcoming`/`past`/`cancelled`/`open`); no offset/pagination envelope, `limit_reached` is true when the upcoming ones fill `limit` and a larger `limit` may show more (requires OpenProject 17.4+) |
 | `init_recurring_meeting_occurrence` | Validate and then materialize a virtual occurrence into a real, standalone meeting (addressed by `start_time`, not an id); only writes when called again with `confirm=true`; result is a full meeting (requires OpenProject 17.4+) |
 | `cancel_recurring_meeting_occurrence` | Validate and then cancel a not-yet-materialized occurrence (addressed by `start_time`); only writes when called again with `confirm=true` (requires OpenProject 17.4+) |
 

@@ -107,8 +107,7 @@ async def test_list_for_work_package_denies_anchor_outside_read_allowlist() -> N
 
 @pytest.mark.asyncio
 async def test_list_for_work_package_returns_newest_first_bounded_by_limit() -> None:
-    """Verbatim of client.py's original: elements[-effective_limit:], then
-    reversed(...) -- the most recent activities first, bounded by limit."""
+    """The first page is the newest activities, newest first, bounded by limit."""
     api = _FakeActivityApi(count=5)
     service = _service(api=api)
 
@@ -116,6 +115,30 @@ async def test_list_for_work_package_returns_newest_first_bounded_by_limit() -> 
 
     assert result.count == 2
     assert [r.id for r in result.results] == [5, 4]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("offset", "ids", "next_offset", "truncated"),
+    [(1, [5, 4], 2, True), (2, [3, 2], 3, True), (3, [1], None, False), (4, [], None, False)],
+)
+async def test_list_for_work_package_pages_back_through_the_history(
+    offset: int, ids: list[int], next_offset: int | None, truncated: bool
+) -> None:
+    result = await _service(api=_FakeActivityApi(count=5)).list_for_work_package(9, offset=offset, limit=2)
+
+    assert [r.id for r in result.results] == ids
+    assert (result.offset, result.limit, result.total, result.count) == (offset, 2, 5, len(ids))
+    assert (result.next_offset, result.truncated) == (next_offset, truncated)
+
+
+@pytest.mark.asyncio
+async def test_list_for_work_package_normalizes_only_the_requested_page() -> None:
+    api = _FakeActivityApi(count=5)
+
+    await _service(api=api).list_for_work_package(9, offset=2, limit=2)
+
+    assert sorted(api.to_summary_calls) == [2, 3]
 
 
 @pytest.mark.asyncio
@@ -283,6 +306,17 @@ async def test_only_the_users_of_the_activities_that_are_returned_are_looked_up(
     await service.list_for_work_package(7, limit=1)
 
     assert names.calls == [[1]]
+
+
+@pytest.mark.asyncio
+async def test_no_user_of_another_page_is_looked_up() -> None:
+    names = _UserNames()
+    service = _service(api=_FakeActivityApi(count=5), user_names=names)
+
+    result = await service.list_for_work_package(7, offset=2, limit=1)
+
+    assert [r.id for r in result.results] == [4]
+    assert [user_id for call in names.calls for user_id in call] == []
 
 
 @pytest.mark.asyncio

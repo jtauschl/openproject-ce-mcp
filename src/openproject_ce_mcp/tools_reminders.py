@@ -16,9 +16,11 @@ from mcp.server.mcpserver import Context
 from pydantic import Field
 
 from .models import ReminderListResult, ReminderSummary, ReminderWriteResult
-from .tool_params import Confirm, WorkPackageRef, select_field
+from .tool_params import Confirm, Limit, Offset, WorkPackageRef, select_field
 from .tools_runtime import _client_from_context, _run_tool, register_tool
 from .tools_validation import (
+    _validate_limit,
+    _validate_offset,
     _validate_optional_datetime,
     _validate_optional_text,
     _validate_optional_update_text,
@@ -31,12 +33,18 @@ from .tools_validation import (
 
 @register_tool
 async def list_reminders(
-    ctx: Context, select: Annotated[list[str] | None, select_field(ReminderSummary)] = None
+    ctx: Context,
+    offset: Offset = 1,
+    limit: Limit = None,
+    select: Annotated[list[str] | None, select_field(ReminderSummary)] = None,
 ) -> ReminderListResult:
-    """List the current user's active reminders across all work packages. Requires OpenProject 16.1+."""
+    """List the current user's active reminders across all work packages; page until next_offset is null.
+    Requires OpenProject 16.1+."""
     client = _client_from_context(ctx)
+    safe_offset = _validate_offset(offset)
+    safe_limit = _validate_limit(limit)
     _validate_select(select, row_type=ReminderSummary)
-    return await _run_tool(client.reminder.list_all())
+    return await _run_tool(client.reminder.list_all(offset=safe_offset, limit=safe_limit))
 
 
 @register_tool

@@ -1300,14 +1300,12 @@ async def list_my_open_work_packages(
 async def get_work_package_activities(
     ctx: Context,
     work_package_id: WorkPackageRef,
-    limit: Annotated[
-        int | None,
-        Field(description="Number of most recent activities, capped at OPENPROJECT_MAX_PAGE_SIZE. Not paged."),
-    ] = None,
+    offset: Offset = 1,
+    limit: Limit = None,
     text_limit: int | None = None,
     select: Annotated[list[str] | None, select_field(ActivitySummary)] = None,
 ) -> ActivityListResult:
-    """Get the activity log for a work package, most recent first.
+    """Get the activity log for a work package, most recent first; page until next_offset is null.
 
     Comments are returned in full by default (this is one work package's own
     history, not an open-ended multi-row list; same rationale as
@@ -1325,10 +1323,13 @@ async def get_work_package_activities(
     """
     client = _client_from_context(ctx)
     safe_id = _validate_work_package_ref(work_package_id)
+    safe_offset = _validate_offset(offset)
     safe_limit = _validate_limit(limit)
     safe_text_limit = _validate_optional_text_limit(text_limit)
     _validate_select(select, row_type=ActivitySummary)
-    return await _run_tool(client.activity.list_for_work_package(safe_id, limit=safe_limit, text_limit=safe_text_limit))
+    return await _run_tool(
+        client.activity.list_for_work_package(safe_id, offset=safe_offset, limit=safe_limit, text_limit=safe_text_limit)
+    )
 
 
 @register_tool

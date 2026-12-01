@@ -486,7 +486,12 @@ async def get_project_work_package_context(
     project: ProjectRef,
     type: IdOrName | None = None,
 ) -> ProjectWorkPackageContext:
-    """Return project metadata and, optionally, the writable work-package schema for a given type."""
+    """Return project metadata and, optionally, the writable work-package schema for a given type.
+
+    `available_versions` holds at most OPENPROJECT_MAX_PAGE_SIZE versions; when `available_versions_truncated` is
+    true, `list_versions` pages through all of them (without `project` while a version `defining_project` or
+    `sharing` is hidden: the `project` filter is refused then).
+    """
     client = _client_from_context(ctx)
     safe_project = _validate_project_ref(project)
     safe_type = _validate_optional_ref(type, field_name="type", max_length=100)

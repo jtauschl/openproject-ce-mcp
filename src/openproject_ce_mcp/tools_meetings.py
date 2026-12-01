@@ -910,7 +910,7 @@ async def list_recurring_meeting_occurrences(
         Field(
             description=(
                 'Number of occurrences, only for filter="upcoming" (OpenProject default: 20); the other filters '
-                "return their full set. Not paged."
+                "return their full set. Not paged: `limit_reached` says a larger limit may show more."
             )
         ),
     ] = None,
@@ -923,7 +923,9 @@ async def list_recurring_meeting_occurrences(
     Occurrences are virtual (synthesized from the recurrence rule) except
     where a real Meeting has already been materialized via
     init_recurring_meeting_occurrence; this list has no offset/pagination,
-    unlike list_meetings/list_recurring_meetings.
+    unlike list_meetings/list_recurring_meetings. For "upcoming", `limit_reached`
+    is true when the computed occurrences fill `limit`: later ones may exist,
+    read them with a larger `limit`.
     """
     client = _client_from_context(ctx)
     safe_id = _validate_positive_int(recurring_meeting_id, field_name="recurring_meeting_id")

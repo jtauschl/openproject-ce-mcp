@@ -1023,7 +1023,7 @@ def test_get_work_package_activities_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_work_package_activities"]
     assert (
         tool.description
-        == "Get the activity log for a work package, most recent first.\n\nComments are returned in full by default (this is one work package's own\nhistory, not an open-ended multi-row list; same rationale as\nget_work_package). Pass ``text_limit`` to cap each comment at that many\ncharacters; when a comment is cut, ``comment_truncated`` is true and\n``comment_length`` reports its real length.\n\nWhen OPENPROJECT_READ_PROJECTS is not `*`, or a work package or custom field\nis hidden, change details are left out and ``details_omitted`` is true:\nOpenProject returns them as text in the API user's language with no\nstructure to check against the read scope or the hidden fields, and the\ntext can name parents, projects and versions of projects outside it and\ncarry the values of hidden fields. Comments, user and time are\nunaffected.\n"
+        == "Get the activity log for a work package, most recent first; page until next_offset is null.\n\nComments are returned in full by default (this is one work package's own\nhistory, not an open-ended multi-row list; same rationale as\nget_work_package). Pass ``text_limit`` to cap each comment at that many\ncharacters; when a comment is cut, ``comment_truncated`` is true and\n``comment_length`` reports its real length.\n\nWhen OPENPROJECT_READ_PROJECTS is not `*`, or a work package or custom field\nis hidden, change details are left out and ``details_omitted`` is true:\nOpenProject returns them as text in the API user's language with no\nstructure to check against the read scope or the hidden fields, and the\ntext can name parents, projects and versions of projects outside it and\ncarry the values of hidden fields. Comments, user and time are\nunaffected.\n"
     )
     assert tool.output_schema is None
     assert tool.parameters == {
@@ -1033,10 +1033,16 @@ def test_get_work_package_activities_schema() -> None:
                 "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
                 "title": "Work Package Id",
             },
+            "offset": {
+                "default": 1,
+                "description": "1-based page number; pass the previous result's next_offset.",
+                "title": "Offset",
+                "type": "integer",
+            },
             "limit": {
                 "anyOf": [{"type": "integer"}, {"type": "null"}],
                 "default": None,
-                "description": "Number of most recent activities, capped at OPENPROJECT_MAX_PAGE_SIZE. Not paged.",
+                "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
                 "title": "Limit",
             },
             "text_limit": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None, "title": "Text Limit"},
@@ -1053,7 +1059,7 @@ def test_get_work_package_activities_schema() -> None:
         "additionalProperties": False,
     }
     # Dict equality above doesn't check key order -- assert it separately.
-    assert list(tool.parameters["properties"]) == ["work_package_id", "limit", "text_limit", "select"]
+    assert list(tool.parameters["properties"]) == ["work_package_id", "offset", "limit", "text_limit", "select"]
 
 
 def test_list_work_package_reactions_schema() -> None:

@@ -993,8 +993,8 @@ async def test_reminder_tools_pass_expected_arguments() -> None:
         def reminder(self):
             return self
 
-        async def list_all(self):
-            return {"listed": True}
+        async def list_all(self, **kwargs):
+            return {"listed": True, **kwargs}
 
         async def create(self, **kwargs):
             return kwargs
@@ -1007,12 +1007,13 @@ async def test_reminder_tools_pass_expected_arguments() -> None:
 
     ctx = FakeContext(StubClient())  # type: ignore[arg-type]
 
-    listed = await list_reminders(ctx)
+    listed = await list_reminders(ctx, offset=3, limit=7)
     created = await create_work_package_reminder(ctx, "PROJ-1", "2026-12-01T09:00:00Z", note="hi", confirm=True)
     updated = await update_reminder(ctx, 5, note="changed", confirm=True)
     deleted = await delete_reminder(ctx, 5, confirm=True)
 
     assert listed["listed"] is True
+    assert (listed["offset"], listed["limit"]) == (3, 7)
     assert created["work_package_id"] == "PROJ-1"
     assert created["remind_at"] == "2026-12-01T09:00:00Z"
     assert updated["reminder_id"] == 5

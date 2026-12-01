@@ -1219,6 +1219,7 @@ class OpenProjectClient:
                 available_categories=available_categories,
                 available_project_phases=available_project_phases,
                 available_versions=versions.results,
+                available_versions_truncated=versions.truncated,
                 fields=fields,
                 custom_fields=custom_fields,
             ),

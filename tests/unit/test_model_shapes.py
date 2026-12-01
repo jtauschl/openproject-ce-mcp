@@ -30,7 +30,7 @@ from openproject_ce_mcp.presentation import _to_payload
 # without confirming the new field order is actually intended.
 EXPECTED_FIELD_ORDER: dict[str, list[str]] = {
     "ActionListResult": ["offset", "limit", "total", "count", "next_offset", "truncated", "results"],
-    "ActivityListResult": ["count", "results"],
+    "ActivityListResult": ["offset", "limit", "total", "count", "next_offset", "truncated", "results"],
     "AttachmentListResult": [
         "offset",
         "limit",
@@ -67,7 +67,7 @@ EXPECTED_FIELD_ORDER: dict[str, list[str]] = {
     "PrincipalListResult": ["offset", "limit", "total", "count", "next_offset", "truncated", "results"],
     "PriorityListResult": ["count", "results"],
     "RecurringMeetingListResult": ["offset", "limit", "total", "count", "next_offset", "truncated", "results"],
-    "RecurringMeetingOccurrenceListResult": ["recurring_meeting_id", "filter", "count", "results"],
+    "RecurringMeetingOccurrenceListResult": ["recurring_meeting_id", "filter", "count", "limit_reached", "results"],
     "ProjectListResult": ["offset", "limit", "total", "count", "next_offset", "truncated", "results"],
     "ProjectPhaseDefinitionListResult": ["count", "results"],
     "ProjectStorageListResult": ["offset", "limit", "total", "count", "next_offset", "truncated", "results"],

@@ -7,11 +7,10 @@ summary/detail split at all.
 
 `ActivityRecord.to_summary` is a LAZY callable (`ActivitySummaryFactory`,
 parameterized by `text_limit` and the required `details` decision), not an eager field: the
-Service (not the Adapter) slices to the most recent N elements BEFORE any
-normalization happens (`elements[-effective_limit:]`, then `normalize_activity`
-only on the survivors) -- an eager field would force `normalize_activity`
-(real work: formattable-text extraction, details-array truncation) to run on
-every element the Service is about to discard, silently inverting that
+Service (not the Adapter) takes the requested page of the newest-first history BEFORE any
+normalization happens (`normalize_activity` only on the elements of that page) -- an eager
+field would force `normalize_activity` (real work: formattable-text extraction, details-array
+truncation) to run on every element the Service is about to discard, silently inverting that
 order. Services may not import from Adapters (architecture-boundary rule),
 so the lazy callable -- not a raw dict the Service would have to normalize
 itself -- is how the HAL->model translation stays entirely inside the

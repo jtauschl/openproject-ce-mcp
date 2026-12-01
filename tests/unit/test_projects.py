@@ -31,6 +31,47 @@ async def test_client_maps_401_to_authentication_error() -> None:
     await client.aclose()
 
 
+def _context_handler(*, version_names: list[str]):
+    async def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path in {"/api/v3/projects/demo", "/api/v3/projects/1"}:
+            payload = {"_type": "Project", "id": 1, "name": "Demo", "identifier": "demo", "_links": {}}
+        elif path in {"/api/v3/projects/1/types", "/api/v3/statuses", "/api/v3/priorities"}:
+            payload = {"_embedded": {"elements": []}}
+        elif path == "/api/v3/projects/1/categories":
+            payload = {"_embedded": {"elements": []}}
+        elif path == "/api/v3/projects/1/versions":
+            elements = [{"id": 10 + index, "name": name, "_links": {}} for index, name in enumerate(version_names)]
+            payload = {"total": len(elements), "_embedded": {"elements": elements}}
+        else:
+            raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+        return httpx.Response(200, json=payload, request=request)
+
+    return handler
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("served", "shown", "truncated"),
+    [(["Q1", "Q2", "Q3"], ["Q1", "Q2"], True), (["Q1", "Q2"], ["Q1", "Q2"], False)],
+    ids=["more versions than one page", "every version fits"],
+)
+async def test_the_work_package_context_says_when_its_version_list_is_cut(
+    served: list[str], shown: list[str], truncated: bool
+) -> None:
+    settings = dataclasses.replace(make_settings(), default_page_size=2, max_page_size=2, max_results=10)
+    client = OpenProjectClient(
+        settings,
+        transport=httpx.MockTransport(_context_handler(version_names=served)),
+    )
+
+    result = await client.get_project_work_package_context(project="demo")
+
+    assert [version.name for version in result.available_versions] == shown
+    assert result.available_versions_truncated is truncated
+    await client.aclose()
+
+
 @pytest.mark.asyncio
 async def test_get_project_work_package_context_returns_schema_and_metadata() -> None:
     async def handler(request: httpx.Request) -> httpx.Response:

@@ -49,6 +49,18 @@ from ..version_gate import call_version_gated
 from ._error_masking import redacted_server_errors
 from ._payload_masking import record_payload, stamped_results
 
+# The server fills the upcoming list with the opened occurrences plus up to `limit` computed ones
+# (`occurrences_by_recurring_meeting_api.rb`: the file differs between 17.4 and 17.9, the opened-plus-`limit` rule and
+# the default of 20 do not); a series cut at the limit may have more.
+_UPCOMING_DEFAULT_LIMIT = 20
+
+
+def _computed_count(records: list[Any]) -> int:
+    """The occurrences the server computed from the rule: all but the opened ones (a meeting that is not cancelled)."""
+    return sum(
+        1 for record in records if not (record.summary.meeting_id is not None and record.summary.state != "cancelled")
+    )
+
 
 @stamped_results
 @redacted_server_errors("recurring_meeting")
@@ -409,6 +421,7 @@ class RecurringMeetingService:
             recurring_meeting_id=recurring_meeting_id,
             filter=filter,
             count=len(results),
+            limit_reached=filter == "upcoming" and _computed_count(records) >= (limit or _UPCOMING_DEFAULT_LIMIT),
             results=results,
         )
 

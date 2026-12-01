@@ -40,24 +40,37 @@ def _tools(mcp) -> dict:
 def test_list_reminders_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_reminders"]
     assert tool.description == (
-        "List the current user's active reminders across all work packages. Requires OpenProject 16.1+."
+        "List the current user's active reminders across all work packages; page until next_offset is null.\n"
+        "Requires OpenProject 16.1+."
     )
     assert tool.output_schema is None
     assert tool.parameters == {
         "properties": {
+            "offset": {
+                "default": 1,
+                "description": "1-based page number; pass the previous result's next_offset.",
+                "title": "Offset",
+                "type": "integer",
+            },
+            "limit": {
+                "anyOf": [{"type": "integer"}, {"type": "null"}],
+                "default": None,
+                "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
+                "title": "Limit",
+            },
             "select": {
                 "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
                 "default": None,
                 "description": "Fields to return; a requested unset field comes back as null. Allowed: creator, id, note, remind_at, work_package_id.",
                 "title": "Select",
-            }
+            },
         },
         "title": "list_remindersArguments",
         "type": "object",
         "additionalProperties": False,
     }
     # Dict equality above doesn't check key order -- assert it separately.
-    assert list(tool.parameters["properties"]) == ["select"]
+    assert list(tool.parameters["properties"]) == ["offset", "limit", "select"]
 
 
 def test_create_work_package_reminder_schema() -> None:

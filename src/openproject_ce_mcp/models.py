@@ -420,6 +420,7 @@ class ProjectWorkPackageContext:
     available_categories: list[OptionValue]
     available_project_phases: list[OptionValue]
     available_versions: list[VersionSummary]
+    available_versions_truncated: bool
     fields: list[WorkPackageFieldSchema]
     custom_fields: list[WorkPackageFieldSchema]
 
@@ -1263,7 +1264,7 @@ class ActivitySummary:
 
 
 @dataclass
-class ActivityListResult(CollectionResult):
+class ActivityListResult(PageResult):
     results: list[ActivitySummary]
 
 
@@ -2011,15 +2012,20 @@ class RecurringMeetingOccurrenceListResult:
     """Deliberately NOT a PageResult subclass: none of the four upstream
     occurrence-list filters (upcoming/past/cancelled/open) carry an
     offset/pageSize pagination envelope -- upcoming takes only a bare
-    `limit` (server-side capped, no offset param at all); past/cancelled/open
-    take no params whatsoever and return everything. Forcing PageResult's
-    shape here would fabricate offset/next_offset/truncated fields that
-    correspond to nothing real server-side.
+    `limit` (no offset param at all); past/cancelled/open take no params
+    whatsoever and return everything. Forcing PageResult's shape here would
+    fabricate offset/next_offset/total fields that correspond to nothing real
+    server-side. `limit_reached` is the one honest signal the server allows
+    (it is not named `truncated`, which the payload seam drops from every
+    list result): for `upcoming` it is true when the computed occurrences
+    fill the limit, so later ones may exist (read them with a larger
+    `limit`); it is false for the filters that return their full set.
     """
 
     recurring_meeting_id: int
     filter: str
     count: int
+    limit_reached: bool
     results: list[RecurringMeetingOccurrenceSummary]
 
 

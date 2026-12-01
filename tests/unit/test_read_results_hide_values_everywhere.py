@@ -538,7 +538,10 @@ NOT_AN_IDENTITY_READ: dict[str, dict[str, str]] = {
         "predecessor_id": "not built by `RelationService._stamp` while `from_id` or `to_id` is hidden",
         "successor_id": "not built by `RelationService._stamp` while `from_id` or `to_id` is hidden",
     },
-    "RecurringMeetingOccurrenceListResult": {"filter": "the caller's own filter word"},
+    "RecurringMeetingOccurrenceListResult": {
+        "filter": "the caller's own filter word",
+        "limit_reached": "a count of the rows the server computed against the caller's own limit, no field value",
+    },
     "RecurringMeetingOccurrenceSummary": {"state": "stamped by `RecurringMeetingService._stamp_occurrence` by name"},
     "TimeEntryListResult": {
         "total_hours": "an aggregate of the list, not a copy of one record's field",
