@@ -4,8 +4,8 @@ A new create service fails this test until it is classified, so the question "do
 attribute the caller left out from a related resource" is asked once per create tool, not forgotten.
 The class: a create commits a value the server derived from a related resource (the parent of a work
 package) and not a value the caller passed. The fix for the work package is
-`_validate_create_under_a_parent`; the table records what was measured for the others (form endpoints of
-op.nutrilytics.de, probed with and without the related resource, nothing written).
+`_validate_create_under_a_parent`; the table records what was measured for the others (form endpoints of a
+live instance, probed with and without the related resource, nothing written).
 
 - handled: the create flow validates without the related resource and adds the link afterwards.
 - none observed: the form payload with and without the related resource differs by the link only.

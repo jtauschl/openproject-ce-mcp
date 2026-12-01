@@ -33,6 +33,7 @@ row.
 | 0.2.3 | The server instructions explain the Community Edition limits to the connected agent. |
 | 0.3.0 | Transient HTTP failures are retried with configurable exponential backoff ([network and runtime](configuration.md#network--runtime)). |
 | 0.4.3 | Every tool declares MCP annotations (read-only, destructive, idempotent, open-world; [tool reference](tools.md)). |
+| 0.4.6 | `OPENPROJECT_HIDE_PROJECT_WORK_PACKAGE_CONTEXT_FIELDS` hides fields of the `get_project_work_package_context` result ([field hiding](field-hiding.md)). |
 
 ## Work packages
 

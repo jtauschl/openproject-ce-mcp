@@ -64,7 +64,7 @@ A parameter whose default selects (marked "always": the current year, `upcoming`
 caller passes it. A parameter the caller must give names a container and is not refused: the `project` of
 `list_categories` and `list_project_memberships`, the user of the schedule tools; a row that the caller recognises
 elsewhere by its id is tied to that container. `user` and `principal` have separate hide settings, so hiding `email`
-of users does not hide it in `list_principals`. A user who hides `email` can no longer search users by name either:
+of users does not hide it in `list_principals`. Hiding `email` of users also refuses the search by name:
 leave the field visible, or list without the filter. `include_images` of `list_work_package_attachments` is refused
 while the attachment `content_type` or `file_size_bytes` is hidden: those two choose the images that are inlined.
 
@@ -385,7 +385,7 @@ tool is about belongs to that record's entity.
   under a text built from its id, so hiding `id` leaves nothing of the id behind. The label is display only: roles,
   time entry activities and projects are resolved by the name the server sent, a project allowlist reads that name
   too, and a `search` filter matches the text shown (while the field it matches is visible).
-  The allowlist now reads the trimmed name in every path (a pattern written against irregular whitespace or a name
+  The allowlist reads the trimmed name in every path (a pattern written against irregular whitespace or a name
   over 255 characters matches as it does for a project the server returned in a list).
 - **The filter values of a saved board** are named by the title of their link only where every user sees the record
   alike (a status, type, priority, role, user, group, principal or project phase definition; such a link without a
@@ -399,11 +399,15 @@ tool is about belongs to that record's entity.
 
 `attribute_caption` is the label of the attribute and `caption` the text an administrator stored for it (17.0 and
 later): two different facts, so each hides on its own through `OPENPROJECT_HIDE_HELP_TEXT_FIELDS`. A pattern that
-named only `attribute_caption` hid the stored caption before 0.4.6 and now needs `caption` added.
+names only `attribute_caption` leaves the stored caption visible; add `caption` to hide it too.
+
+## Context entities
 
 The context entities (`project_access`, `project_admin_context`, `project_configuration`, `project_work_package_context`) hide
 each listed field of their own result as a whole, including a list of options such as `available_statuses`; the rules of
 the entity an option belongs to (for example `status`) are not applied to the options inside such a field.
+
+## Supported entities
 
 Supported entities for `OPENPROJECT_HIDE_<ENTITY>_FIELDS`: `project`,
 `membership`, `role`, `principal`, `user`, `group`, `project_access`,

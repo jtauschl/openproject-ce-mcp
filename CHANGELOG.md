@@ -11,10 +11,11 @@ and 0.2.0 the first one published to PyPI.
 ### Added
 
 - `update_work_package` and `bulk_update_work_packages` accept `none` to clear `start_date` and `due_date`.
+- `OPENPROJECT_HIDE_PROJECT_WORK_PACKAGE_CONTEXT_FIELDS` hides fields of the `get_project_work_package_context` result, like the other `OPENPROJECT_HIDE_<ENTITY>_FIELDS` settings.
 
 ### Changed
 
-- **Breaking:** a filter on a hidden field is refused on every list in `docs/field-hiding.md`: hidden `email` closes the `search` of `list_users`, hidden `project` the project filter of time entries.
+- **Breaking:** a filter on a hidden field is refused on every list ([which](docs/field-hiding.md)), for example `search` of `list_users` with `email` hidden; drop the filter.
 - **Breaking:** the status, type, priority, sprint, bucket and user sorts, `open_only`, `overdue_only`, `version_status`, `lft` and `include_images` follow the hiding of the entity that shows the value.
 - **Breaking:** `execute_query` refuses a saved query whose filter, sort or group-by uses a hidden field, and `create_board` and `update_board` refuse to store one ([details](docs/field-hiding.md)).
 - **Breaking:** the `project` filter of `list_work_packages` and `search_work_packages` leaves out subprojects while the project hierarchy is hidden.
@@ -34,23 +35,22 @@ and 0.2.0 the first one published to PyPI.
 - `delete_user_working_hours` leaves out hidden fields in the schedule its preview and result show.
 - Write results no longer repeat a hidden field's value in identity fields, `target`, `payload` copies of ids or messages.
 - Hiding an attachment's `title` or `file_name` hides both: the title of an upload is its file name.
-- `create_work_package`, `create_subtask` and `bulk_create_work_packages` no longer copy a scheduled parent's dates into a child that names none ([details](docs/tools.md)).
+- `create_work_package`, `create_subtask` and `bulk_create_work_packages` no longer copy a scheduled parent's dates into a child that names none; a parent with no dated child loses its span ([details](docs/tools.md#dates-of-a-work-package-created-under-a-parent)).
 - Read results no longer repeat a hidden field's value outside its record (batch `id`, costs, attachments, `url`s, project copies, `ancestors` rows); batch items gain `index`.
 - Records the server sends without a name are labelled `Unnamed <kind>`, no longer with a text built from their id, which repeated a hidden `id`.
+- A project allowlist pattern matches the trimmed name of a project in every path, as it does in a list.
 - Server error texts, `validation_errors`, rejected commits and bulk items no longer name a field hidden by `OPENPROJECT_HIDE_*`; a name pattern now redacts work package errors.
 - `list_boards` honours `offset` and `limit`: without a filter it ignored both, because the boards collection is unpaginated.
-- `list_reminders` honours `offset` and `limit`: it returned the first page with a `next_offset` the caller could not pass back.
+- `list_reminders` takes `offset` and `limit`: it returned the first page with a `next_offset` the caller could not pass back.
 - `get_work_package_activities` pages back through the history with `offset` (the result gains `offset`, `total` and `next_offset`): activities older than `limit` were unreachable.
 - `get_project_work_package_context` sets `available_versions_truncated` when the project has more versions than one page; `list_versions` pages through them.
 - `list_recurring_meeting_occurrences` sets `limit_reached` when the upcoming occurrences fill `limit`, so a larger `limit` may show more.
 - The previews of `delete_reminder`, `delete_user_working_hours` and `set_user_locked` name their target; lock and unlock report a missing user before `confirm`.
 - `get_job_status` returns the job message between the `<user-content>` tags like every other long-form text.
-- A redirect, absolute URL or link that leaves the instance's origin or `/api/v3` is refused; a redirect no longer replays a write body elsewhere.
-- `OPENPROJECT_BASE_URL` with credentials in the URL is refused at startup.
 - The `list_projects` description no longer says `select` drops the project attributes: `select` keeps `custom_fields` when it names it.
 - The `select` texts of `get_work_packages` and the bulk work package tools no longer promise a null `error` or a null `result` for a rejected write.
 - Board filter values of records outside the instance-wide collections read `<kind> (name withheld)` instead of the href; user and role values show their name.
-- `get_project_work_package_context` honours the hidden-field settings through `OPENPROJECT_HIDE_PROJECT_WORK_PACKAGE_CONTEXT_FIELDS`; it returned names and option titles unmasked.
+- `get_project_work_package_context` masks the names and option titles of hidden fields, which it returned unmasked.
 - `list_project_phase_definitions` and the parent picklist of `get_project_admin_context` read every page; they stopped after the first page of the server before.
 - `select` of `list_relations` no longer offers `queried_perspective`, and `select` of `bulk_create_work_packages` no longer offers `parent_target`; both were never filled.
 - A confirmed `update_work_package` or `bulk_update_work_packages` names the work package's status and subject after the write in `target`, not before it.
@@ -61,6 +61,8 @@ and 0.2.0 the first one published to PyPI.
 ### Security
 
 - Requires `mcp` 2.2 or later, the first release without five advisories (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv).
+- A redirect, absolute URL or link that leaves the instance's origin or `/api/v3` is refused; a redirect no longer replays a write body elsewhere.
+- **Breaking:** `OPENPROJECT_BASE_URL` with credentials in the URL is refused at startup; pass the token in `OPENPROJECT_API_TOKEN`.
 
 ## [0.4.5] - 2026-11-08
 

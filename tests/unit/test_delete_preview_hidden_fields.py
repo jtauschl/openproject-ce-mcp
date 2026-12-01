@@ -1,7 +1,7 @@
 """The preview of a delete shows no value of a field the settings hide.
 
 A delete preview builds its `payload` from the record it read. The hidden-field stamp marks the record but
-changes no value, so a payload built from the record's attributes used to carry the hidden values. Every
+changes no value, so a payload built from the record's attributes would carry the hidden values. Every
 delete tool of the contract cases is previewed twice: plain (the payload carries record values: the control
 that keeps this test from passing on an empty payload) and with every field of its entity hidden (the
 payload is empty). A tool whose payload holds only what the caller passed in is listed with that reason.
