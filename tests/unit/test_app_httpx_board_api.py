@@ -209,7 +209,7 @@ async def test_get_handles_missing_project_link() -> None:
     assert record.summary.project_id is None
 
 
-# The echo of `POST /queries/form` as measured on 2026-11-29 (a create with a filter, a sort, a group-by and
+# The echo of `POST /queries/form` as measured on a live instance (a create with a filter, a sort, a group-by and
 # subprojects), reduced to the members the stored-query reader judges.
 _MEASURED_ECHO = {
     "name": "Probe",

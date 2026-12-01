@@ -1,7 +1,7 @@
 """A create under a parent commits what the form computes without the parent, plus the parent link.
 
 The server copies the span of an automatically scheduled parent into a new child unless the request names the
-dates; an explicit `null` wins. Measured on op.nutrilytics.de, OpenProject 16.0 and 17.9: the same copy happens
+dates; an explicit `null` wins. Measured on a live instance, OpenProject 16.0 and 17.9: the same copy happens
 at commit for a body that carries only the caller's values, so the commit body must hold the null dates itself.
 """
 

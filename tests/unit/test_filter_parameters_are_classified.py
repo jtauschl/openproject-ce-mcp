@@ -6,7 +6,7 @@ without depending on the name of a parameter:
 - the registry: every registered tool is a read tool, a write tool or one of the listed mutation tools;
 - the parameters: every parameter of every read tool function is a filter (the table of `test_filter_policy`), a
   structural parameter (a container the caller must name, a path, a record), a parameter an own policy guards
-  (projects, work packages, the sums), a deferred one with its ticket, a record or parent id, or paging and shaping;
+  (projects, work packages, the sums), a deferred one with its reason, a record or parent id, or paging and shaping;
   a stale row fails and no parameter is in two classes;
 - the call: the service method behind each filter tool calls `ensure_filter_allowed` with exactly the parameters it
   accepts, before its first `await` and before anything that reads;
@@ -102,9 +102,9 @@ OWN_POLICY: dict[str, tuple[str, ...]] = {
     "list_work_package_attachments": ("include_total_size",),
 }
 
-# A parameter that selects or orders by a hidden field and has a ticket of its own.
+# A parameter that selects or orders by a hidden field and that no policy guards yet.
 DEFERRED: dict[tuple[str, str], str] = {
-    ("get_user", "user"): "OPM-913",
+    ("get_user", "user"): "a login or name typed here resolves to a user whose hidden name the lookup can confirm",
 }
 
 # A parameter that names a stored selection: the filters, sort and group of the saved query run server-side, and
@@ -491,7 +491,7 @@ KINDS = {
     "presence": "tells whether the caller set a parameter, selects nothing",
     "cut signal": "counts the rows of a cut list to say the cut may have left rows out, selects nothing",
     "scope": "the read allowlist of the record, not a parameter of the caller",
-    "deferred": "selects by a field and has a ticket of its own (OPM-914 for the inlined images)",
+    "deferred": "selects by a field that no policy guards yet (the inlined images are one)",
 }
 CLIENT_SITES: dict[tuple[str, str], dict[str, str]] = {
     ("get_grid", "GridService.get"): {

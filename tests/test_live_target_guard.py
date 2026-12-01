@@ -52,7 +52,7 @@ def test_every_loopback_spelling_needs_no_acknowledgement(base_url: str) -> None
     [
         "https://op.example.com",
         "http://localhost.evil.example",
-        "http://127.0.0.1.nip.io",
+        "http://127.0.0.1.example.com",
         "http://10.0.0.5",
         "http://0.0.0.0",
         "http://op.localhost.example.com",
