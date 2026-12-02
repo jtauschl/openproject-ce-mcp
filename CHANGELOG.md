@@ -76,8 +76,6 @@ to install and discover.
 - **Breaking:** each entry of `validation_errors` is an object with `message` and `error_codes`, no longer a string.
 - A rejected request (422) starts its error with OpenProject's error class and attribute, e.g.
   `PropertyConstraintViolation (subject)`.
-- A confirmed bulk write no longer returns an item's echoed `payload` when
-  `select` names it; the normalized `result` carries the same data.
 - **Breaking:** a confirmed bulk write returns a lean item per success without
   `select`; select `["work_package_id", "state", "result"]` for the whole written work package.
 - A `select` that names `id` on a bulk write now points to `work_package_id`.
@@ -166,6 +164,7 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - `get_user` returns `auth_source` for a user with an LDAP auth source; it was always null.
 - `get_storage` and `list_storages` return `tenant_id` and `drive_id` of OneDrive storages, and `create_storage` sends them under the names the server reads; they were dropped before.
 - Writes read only the options of the fields they set; an update on a project with thousands of possible parents took over a minute (#66).
+- A confirmed `bulk_create_work_packages` or `bulk_update_work_packages` no longer returns an item's `payload` when `select` names it.
 
 ### Security
 

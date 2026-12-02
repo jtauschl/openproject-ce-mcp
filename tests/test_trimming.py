@@ -803,6 +803,28 @@ async def test_a_confirmed_bulk_create_returns_lean_items_through_the_registered
     await client.aclose()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool_name", "service_method", "items"),
+    [
+        ("bulk_create_work_packages", "bulk_create", [{"project": "demo", "type": "Task", "subject": "WP 1"}]),
+        ("bulk_update_work_packages", "bulk_update", [{"work_package_id": 9, "subject": "WP 1"}]),
+    ],
+)
+async def test_a_confirmed_bulk_write_hides_its_payload_through_the_registered_wrapper(
+    tool_name: str, service_method: str, items: list[dict]
+) -> None:
+    async def stub(*, items, confirm):
+        return _bulk_write(items=[_confirmed_item()])
+
+    client = SimpleNamespace(work_package=SimpleNamespace(**{service_method: stub}))
+    fn = _tools(create_app(_make_settings()))[tool_name].fn
+
+    emitted = await _emitted(fn, _FakeContext(client), items=items, select=["payload", "ready"], confirm=True)
+
+    assert emitted["items"][0]["result"] == {"ready": True}
+
+
 # ── elide_none is derived from the tool's own signature, not its return type ─
 #
 # 14 list tools (e.g. list_statuses) return a `results`-bearing dataclass but
