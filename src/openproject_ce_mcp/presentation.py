@@ -136,7 +136,7 @@ def _to_payload(value: Any, *, select: frozenset[str] | None = None, elide_none:
         )
         if select is not None and is_bare_entity:
             return _select_fields(value, select, elide_none=elide_none)
-        drop_payload = getattr(value, "state", None) == "confirmed" and _has_field(value, "payload")
+        drop_payload = _drops_payload(value)
         is_list_result = row_field_name == "results"
         hidden = getattr(value, "_hidden_keys", ())
         out: dict[str, Any] = {}
@@ -174,6 +174,10 @@ def _to_payload(value: Any, *, select: frozenset[str] | None = None, elide_none:
 
 def _has_field(value: Any, name: str) -> bool:
     return any(f.name == name for f in dataclass_fields(value))
+
+
+def _drops_payload(value: Any) -> bool:
+    return getattr(value, "state", None) == "confirmed" and _has_field(value, "payload")
 
 
 # Rows that wrap a single nested entity instead of being the entity itself.
@@ -249,8 +253,9 @@ def _select_fields(row: Any, select: frozenset[str], *, elide_none: bool) -> Any
                 else _to_payload(nested, elide_none=elide_none)
             )
         return out
+    drop_payload = _drops_payload(row)
     return {
         f.name: _to_payload(_attr(row, f.name), elide_none=elide_none)
         for f in dataclass_fields(row)
-        if f.name in select and f.name not in hidden
+        if f.name in select and f.name not in hidden and not (f.name == "payload" and drop_payload)
     }

@@ -58,6 +58,7 @@ and 0.2.0 the first one published to PyPI.
 - `get_user` returns `auth_source` for a user with an LDAP auth source; it was always null.
 - `get_storage` and `list_storages` return `tenant_id` and `drive_id` of OneDrive storages, and `create_storage` sends them under the names the server reads; they were dropped before.
 - Writes read only the options of the fields they set; an update on a project with thousands of possible parents took over a minute (#66).
+- A confirmed `bulk_create_work_packages` or `bulk_update_work_packages` no longer returns an item's `payload` when `select` names it.
 
 ### Security
 

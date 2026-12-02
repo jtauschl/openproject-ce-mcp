@@ -468,6 +468,25 @@ def test_bulk_select_none_keeps_full_preview_payload() -> None:
     assert "payload" in out["items"][0]["result"]
 
 
+def _confirmed_bulk_write() -> m.BulkWorkPackageWriteResult:
+    item = m.BulkWorkPackageItemResult(index=0, success=True, error=None, result=_wp_write(state="confirmed"))
+    return _bulk_write(items=[item])
+
+
+def test_confirmed_bulk_item_never_returns_its_payload_even_when_selected() -> None:
+    only_payload = _to_payload(_confirmed_bulk_write(), select=frozenset({"payload"}))
+    assert only_payload["items"][0]["result"] == {}
+
+    with_ready = _to_payload(_confirmed_bulk_write(), select=frozenset({"payload", "ready"}))
+    assert with_ready["items"][0]["result"] == {"ready": True}
+
+
+def test_preview_bulk_item_returns_its_payload_when_selected() -> None:
+    out = _to_payload(_bulk_write(), select=frozenset({"payload"}))
+
+    assert out["items"][0]["result"] == {"payload": _wp_write(state="preview").payload}
+
+
 def test_bulk_select_with_only_wrapper_fields_keeps_the_full_nested_result() -> None:
     out = _to_payload(_bulk_write(), select=frozenset({"index", "success"}))
     item = out["items"][0]
@@ -669,6 +688,28 @@ async def test_bulk_create_work_packages_select_is_threaded_through_the_register
     assert sorted(k for k in row if k != "result") == ["index", "success"]
 
     await client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool_name", "service_method", "items"),
+    [
+        ("bulk_create_work_packages", "bulk_create", [{"project": "demo", "type": "Task", "subject": "WP 1"}]),
+        ("bulk_update_work_packages", "bulk_update", [{"work_package_id": 9, "subject": "WP 1"}]),
+    ],
+)
+async def test_a_confirmed_bulk_write_hides_its_payload_through_the_registered_wrapper(
+    tool_name: str, service_method: str, items: list[dict]
+) -> None:
+    async def stub(*, items, confirm):
+        return _confirmed_bulk_write()
+
+    client = SimpleNamespace(work_package=SimpleNamespace(**{service_method: stub}))
+    fn = _tools(create_app(_make_settings()))[tool_name].fn
+
+    result = await fn(_FakeContext(client), items=items, select=["payload", "ready"], confirm=True)
+
+    assert result["items"][0]["result"] == {"ready": True}
 
 
 # ── elide_none is derived from the tool's own signature, not its return type ─
