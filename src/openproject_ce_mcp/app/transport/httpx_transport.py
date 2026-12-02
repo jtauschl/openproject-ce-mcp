@@ -18,6 +18,20 @@ from ..origin import has_dot_segment
 from .errors import raise_for_status
 from .protocol import BinaryContent, TransportResponse
 
+# No byte of the request has left when one of these is raised.
+_BEFORE_SEND_FAILURES = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
+def _transport_error(exc: httpx.HTTPError, *, first_request: httpx.Request) -> TransportError:
+    """`first_request` is the request the call started with: a failure on a later redirect hop leaves the call
+    sent, because the hop before it already reached the server."""
+    before_send = isinstance(exc, _BEFORE_SEND_FAILURES) and exc.request is first_request
+    return TransportError(
+        "OpenProject request timed out." if isinstance(exc, httpx.TimeoutException) else "Could not reach OpenProject.",
+        request_sent=not before_send,
+    )
+
+
 # Redirect statuses get_binary follows itself (see Transport.get_binary's
 # docstring for why this path does not lean on httpx's client-level
 # follow_redirects). 303 is included because OpenProject's own
@@ -140,9 +154,10 @@ class HttpxTransport:
     async def get_binary(self, path: str, *, max_bytes: int) -> BinaryContent:
         request = self._client.build_request("GET", path)
         origin = _origin_of(request.url)
+        first_request = request
         left_origin = False
         for _ in range(_MAX_REDIRECTS + 1):
-            response = await self._send_stream(request, client_auth=not left_origin)
+            response = await self._send_stream(request, first_request=first_request, client_auth=not left_origin)
             location = response.headers.get("location")
             if response.status_code in _REDIRECT_STATUS_CODES and location:
                 await response.aclose()
@@ -210,7 +225,9 @@ class HttpxTransport:
             ),
         )
 
-    async def _send_stream(self, request: httpx.Request, *, client_auth: bool) -> httpx.Response:
+    async def _send_stream(
+        self, request: httpx.Request, *, first_request: httpx.Request, client_auth: bool
+    ) -> httpx.Response:
         """Send one hop with the body left unread, mapping transport failures the
         same way `_request` does. `follow_redirects=False`: get_binary walks the
         redirect chain itself so which headers survive a cross-origin hop is
@@ -224,10 +241,8 @@ class HttpxTransport:
                 follow_redirects=False,
                 auth=httpx.USE_CLIENT_DEFAULT if client_auth else None,
             )
-        except httpx.TimeoutException as exc:
-            raise TransportError("OpenProject request timed out.") from exc
         except httpx.HTTPError as exc:
-            raise TransportError("Could not reach OpenProject.") from exc
+            raise _transport_error(exc, first_request=first_request) from exc
 
     async def _raise_for_stream_status(self, response: httpx.Response) -> None:
         """Read an error response's (small, JSON) body and raise the mapped
@@ -268,14 +283,13 @@ class HttpxTransport:
         headers: dict[str, str] | None = None,
         files: dict[str, Any] | None = None,
     ) -> httpx.Response:
+        request = self._client.build_request(
+            method, path, params=params, json=json_body, content=content, headers=headers, files=files
+        )
         try:
-            response = await self._client.request(
-                method, path, params=params, json=json_body, content=content, headers=headers, files=files
-            )
-        except httpx.TimeoutException as exc:
-            raise TransportError("OpenProject request timed out.") from exc
+            response = await self._client.send(request)
         except httpx.HTTPError as exc:
-            raise TransportError("Could not reach OpenProject.") from exc
+            raise _transport_error(exc, first_request=request) from exc
 
         if response.status_code >= 400:
             try:

@@ -116,6 +116,7 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 
 ### Added
 
+- `bulk_create_meeting_agenda_items` creates an ordered agenda in one call; agenda items take `position` on create and update ([#65](https://github.com/jtauschl/openproject-ce-mcp/issues/65)).
 - `update_work_package` and `bulk_update_work_packages` accept `none` to clear `start_date` and `due_date`.
 - `OPENPROJECT_HIDE_PROJECT_WORK_PACKAGE_CONTEXT_FIELDS` hides fields of the `get_project_work_package_context` result, like the other `OPENPROJECT_HIDE_<ENTITY>_FIELDS` settings.
 

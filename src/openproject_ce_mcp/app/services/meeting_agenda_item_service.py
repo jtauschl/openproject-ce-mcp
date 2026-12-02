@@ -30,18 +30,22 @@ exist here).
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import Mapping
 from typing import Any
 
 from ...config import Settings
 from ...models import (
+    BulkMeetingAgendaItemRow,
+    BulkMeetingAgendaItemWriteResult,
     MeetingAgendaItemListResult,
     MeetingAgendaItemSummary,
     MeetingAgendaItemWriteResult,
     ResolvedWorkPackage,
 )
 from ..api_href import api_href as _api_href
-from ..errors import NotFoundError
+from ..errors import NotFoundError, OpenProjectError, TransportError
 from ..pagination import clamp_limit, paginate_client
 from ..policies import access, hidden_fields, work_package_target_policy
 from ..policies import scope as scope_policy
@@ -50,10 +54,24 @@ from ..ports.meeting_api import MeetingApi
 from ..ports.work_package_ref import WorkPackageRecordResolver
 from ..version_gate import call_version_gated
 from . import _meeting_scope as meeting_scope
-from ._error_masking import redacted_server_errors
+from ._bulk_results import bulk_item_result, bulk_summary_message, log_bulk_cancellation
+from ._error_masking import redacted_server_error, redacted_server_errors
 from ._payload_masking import record_payload, stamped_results
 from ._work_package_target import resolved_target
 from ._write_outcome import _finalize_write, _WriteOutcome
+
+LOGGER = logging.getLogger(__name__)
+
+_NOT_STORED = "The item was not stored."
+_OUTCOME_UNKNOWN = "The outcome is unknown: the item may be stored. List the agenda before retrying."
+_CREATE_PREVIEW = (
+    "Prepared this meeting agenda item; OpenProject checks it when you confirm. "
+    "Ask for confirmation, then call again with confirm=true."
+)
+
+
+def _stored_position(outcome: _WriteOutcome[MeetingAgendaItemSummary]) -> int | None:
+    return outcome.detail.position if outcome.detail is not None else None
 
 
 @stamped_results
@@ -190,6 +208,7 @@ class MeetingAgendaItemService:
         item_type: str | None,
         work_package_id: int | None,
         meeting_section_id: int | None,
+        position: int | None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {}
         links: dict[str, Any] = {}
@@ -206,6 +225,9 @@ class MeetingAgendaItemService:
         if item_type is not None:
             hidden_fields.ensure_field_writable("meeting_agenda_item", "item_type", settings=self._settings)
             payload["itemType"] = item_type
+        if position is not None:
+            hidden_fields.ensure_field_writable("meeting_agenda_item", "position", settings=self._settings)
+            payload["position"] = position
 
         if meeting_id is not None:
             hidden_fields.ensure_field_writable("meeting_agenda_item", "meeting", settings=self._settings)
@@ -223,23 +245,19 @@ class MeetingAgendaItemService:
             payload["_links"] = links
         return payload
 
-    async def create(
+    async def _prepare_create(
         self,
         *,
         meeting_id: int,
         title: str,
-        notes: str | None = None,
-        duration_in_minutes: int | None = None,
-        item_type: str | None = None,
-        work_package_id: int | str | None = None,
-        meeting_section_id: int | None = None,
-        expect_display_id: str | None = None,
-        confirm: bool = False,
-    ) -> MeetingAgendaItemWriteResult:
-        work_package_target_policy.ensure_expectation_has_reference(
-            expect_display_id, reference_given=work_package_id is not None
-        )
-        await self._ensure_meeting_allowed(meeting_id, write=True)
+        notes: str | None,
+        duration_in_minutes: int | None,
+        item_type: str | None,
+        work_package_id: int | str | None,
+        meeting_section_id: int | None,
+        position: int | None,
+        expect_display_id: str | None,
+    ) -> tuple[dict[str, Any], ResolvedWorkPackage | None]:
         resolved_work_package_id: int | None = None
         target = None
         if work_package_id is not None:
@@ -265,8 +283,13 @@ class MeetingAgendaItemService:
             item_type=item_type,
             work_package_id=resolved_work_package_id,
             meeting_section_id=meeting_section_id,
+            position=position,
         )
+        return payload, target
 
+    async def _finalize_create(
+        self, *, meeting_id: int, payload: dict[str, Any], target: ResolvedWorkPackage | None, confirm: bool
+    ) -> MeetingAgendaItemWriteResult:
         async def _commit(p: dict[str, Any]) -> MeetingAgendaItemSummary:
             record = await call_version_gated(lambda: self._api.create(p), feature="Meeting agenda items", floor="17.6")
             return self._stamp(record.summary)
@@ -282,13 +305,124 @@ class MeetingAgendaItemService:
             commit=_commit,
             committed_identity=lambda d: {"agenda_item_id": d.id, "meeting_id": d.meeting_id},
             rejected_message="",
-            preview_message=(
-                "OpenProject is ready to create this meeting agenda item. Ask for confirmation, "
-                "then call again with confirm=true."
-            ),
+            preview_message=_CREATE_PREVIEW,
             success_message="Meeting agenda item created successfully.",
         )
-        return self._to_write_result("create", outcome, target=target)
+        return self._to_write_result("create", outcome, target=target, position=_stored_position(outcome))
+
+    async def create(
+        self,
+        *,
+        meeting_id: int,
+        title: str,
+        notes: str | None = None,
+        duration_in_minutes: int | None = None,
+        item_type: str | None = None,
+        work_package_id: int | str | None = None,
+        meeting_section_id: int | None = None,
+        position: int | None = None,
+        expect_display_id: str | None = None,
+        confirm: bool = False,
+    ) -> MeetingAgendaItemWriteResult:
+        work_package_target_policy.ensure_expectation_has_reference(
+            expect_display_id, reference_given=work_package_id is not None
+        )
+        await self._ensure_meeting_allowed(meeting_id, write=True)
+        payload, target = await self._prepare_create(
+            meeting_id=meeting_id,
+            title=title,
+            notes=notes,
+            duration_in_minutes=duration_in_minutes,
+            item_type=item_type,
+            work_package_id=work_package_id,
+            meeting_section_id=meeting_section_id,
+            position=position,
+            expect_display_id=expect_display_id,
+        )
+        return await self._finalize_create(meeting_id=meeting_id, payload=payload, target=target, confirm=confirm)
+
+    async def bulk_create(
+        self,
+        *,
+        meeting_id: int,
+        items: list[dict[str, Any]],
+        meeting_section_id: int | None = None,
+        confirm: bool = False,
+    ) -> BulkMeetingAgendaItemWriteResult:
+        # The meeting is the same for every item: one check, and a refusal ends the call before any item.
+        await self._ensure_meeting_allowed(meeting_id, write=True)
+        rows: list[BulkMeetingAgendaItemRow] = []
+        try:
+            for index, item in enumerate(items):
+                sending = False
+                item_section_id = item.get("meeting_section_id")
+                try:
+                    work_package_target_policy.ensure_expectation_has_reference(
+                        item.get("expect_display_id"), reference_given=item.get("work_package_id") is not None
+                    )
+                    payload, target = await self._prepare_create(
+                        meeting_id=meeting_id,
+                        title=item["title"],
+                        notes=item.get("notes"),
+                        duration_in_minutes=item.get("duration_in_minutes"),
+                        item_type=item.get("item_type"),
+                        work_package_id=item.get("work_package_id"),
+                        meeting_section_id=meeting_section_id if item_section_id is None else item_section_id,
+                        position=item.get("position"),
+                        expect_display_id=item.get("expect_display_id"),
+                    )
+                    sending = confirm
+                    result = await self._finalize_create(
+                        meeting_id=meeting_id, payload=payload, target=target, confirm=confirm
+                    )
+                    rows.append(bulk_item_result(BulkMeetingAgendaItemRow, index=index, result=result))
+                except Exception as exc:
+                    # Broad on purpose: every item's failure stays its own, whatever its type. Only an
+                    # OpenProjectError carries a text safe to show; anything else is a defect of ours.
+                    rows.append(
+                        BulkMeetingAgendaItemRow(
+                            index=index, success=False, error=self._bulk_error_text(exc, sending=sending), result=None
+                        )
+                    )
+        except asyncio.CancelledError:
+            log_bulk_cancellation(
+                LOGGER, "bulk_create_meeting_agenda_items", confirm=confirm, total=len(items), completed=len(rows)
+            )
+            raise
+
+        succeeded = sum(1 for row in rows if row.success)
+        failed = len(rows) - succeeded
+        return BulkMeetingAgendaItemWriteResult(
+            action="bulk_create",
+            confirmed=confirm and failed == 0,
+            requires_confirmation=not confirm and failed == 0,
+            total=len(items),
+            succeeded=succeeded,
+            failed=failed,
+            message=bulk_summary_message(
+                confirm=confirm,
+                succeeded=succeeded,
+                failed=failed,
+                total=len(items),
+                noun="agenda items",
+                verb="create",
+                past_tense="created",
+                checked="prepared",
+                check_failed="could not be prepared",
+                check_note=" OpenProject checks each item when you confirm.",
+            ),
+            items=rows,
+        )
+
+    def _bulk_error_text(self, exc: Exception, *, sending: bool) -> str:
+        """The row's error. A transport failure says what is known about the item: before the first byte of the
+        POST left (or while only reading) it was not stored; after that it may be."""
+        if not isinstance(exc, OpenProjectError):
+            return "Internal error creating this item."
+        text = str(redacted_server_error(exc, entity="meeting_agenda_item", settings=self._settings))
+        if not isinstance(exc, TransportError):
+            return text
+        return f"{text} {_OUTCOME_UNKNOWN if sending and exc.request_sent else _NOT_STORED}"
 
     async def update(
         self,
@@ -300,6 +434,7 @@ class MeetingAgendaItemService:
         item_type: str | None = None,
         work_package_id: int | str | None = None,
         meeting_section_id: int | None = None,
+        position: int | None = None,
         expect_display_id: str | None = None,
         confirm: bool = False,
     ) -> MeetingAgendaItemWriteResult:
@@ -334,6 +469,7 @@ class MeetingAgendaItemService:
             item_type=item_type,
             work_package_id=resolved_work_package_id,
             meeting_section_id=meeting_section_id,
+            position=position,
         )
 
         async def _commit(p: dict[str, Any]) -> MeetingAgendaItemSummary:
@@ -356,7 +492,7 @@ class MeetingAgendaItemService:
             preview_message="Ask for confirmation, then call again with confirm=true to update it.",
             success_message="Meeting agenda item updated successfully.",
         )
-        return self._to_write_result("update", outcome, target=target)
+        return self._to_write_result("update", outcome, target=target, position=_stored_position(outcome))
 
     async def delete(self, *, agenda_item_id: int, confirm: bool = False) -> MeetingAgendaItemWriteResult:
         current = await call_version_gated(
@@ -392,7 +528,7 @@ class MeetingAgendaItemService:
             preview_message="OpenProject found the agenda item. Ask for confirmation, then call again with confirm=true to delete it.",
             success_message="Meeting agenda item deleted successfully.",
         )
-        return self._to_write_result("delete", outcome)
+        return self._to_write_result("delete", outcome, position=item.position)
 
     def _to_write_result(
         self,
@@ -400,6 +536,7 @@ class MeetingAgendaItemService:
         outcome: _WriteOutcome[MeetingAgendaItemSummary],
         *,
         target: ResolvedWorkPackage | None = None,
+        position: int | None = None,
     ) -> MeetingAgendaItemWriteResult:
         return MeetingAgendaItemWriteResult(
             action=action,
@@ -410,5 +547,6 @@ class MeetingAgendaItemService:
             validation_errors=outcome.validation_errors,
             result=outcome.detail,
             target=target,
+            position=position,
             **outcome.identity,
         )

@@ -6,7 +6,7 @@ import pytest
 from _client_test_helpers import make_settings
 from _work_package_target_helpers import resolved_record
 
-from openproject_ce_mcp.app.errors import NotFoundError, PermissionDeniedError
+from openproject_ce_mcp.app.errors import InvalidInputError, NotFoundError, PermissionDeniedError
 from openproject_ce_mcp.app.ports.meeting_agenda_item_api import MeetingAgendaItemRecord
 from openproject_ce_mcp.app.ports.meeting_api import MeetingRecord
 from openproject_ce_mcp.app.ports.work_package_ref import ResolvedRecord
@@ -106,7 +106,7 @@ class _FakeMeetingAgendaItemApi:
 
     async def update(self, agenda_item_id: int, payload: dict) -> MeetingAgendaItemRecord:
         self.update_calls.append((agenda_item_id, payload))
-        return MeetingAgendaItemRecord(summary=_agenda_summary(title="Updated"))
+        return MeetingAgendaItemRecord(summary=dataclasses.replace(self._records[0].summary, title="Updated"))
 
     async def delete(self, agenda_item_id: int) -> None:
         self.delete_calls.append(agenda_item_id)
@@ -538,3 +538,99 @@ async def test_delete_denies_write_even_without_confirm() -> None:
         await service.delete(agenda_item_id=21, confirm=False)
 
     assert api.delete_calls == []
+
+
+# --- position -----------------------------------------------------------
+
+
+def _stored_at(position: int) -> list[MeetingAgendaItemRecord]:
+    return [MeetingAgendaItemRecord(summary=_agenda_summary(position=position))]
+
+
+@pytest.mark.asyncio
+async def test_create_sends_the_position_and_reports_the_stored_one() -> None:
+    api = _FakeMeetingAgendaItemApi(_stored_at(3))
+
+    result = await _service(api=api).create(meeting_id=12, title="Item", position=3, confirm=True)
+
+    assert api.create_calls[0]["position"] == 3
+    assert result.position == 3
+
+
+@pytest.mark.asyncio
+async def test_create_without_position_sends_none() -> None:
+    api = _FakeMeetingAgendaItemApi()
+
+    await _service(api=api).create(meeting_id=12, title="Item", confirm=True)
+
+    assert "position" not in api.create_calls[0]
+
+
+@pytest.mark.asyncio
+async def test_create_preview_echoes_the_position_and_reports_none_stored() -> None:
+    result = await _service().create(meeting_id=12, title="Item", position=2, confirm=False)
+
+    assert result.payload["position"] == 2
+    assert result.position is None
+
+
+@pytest.mark.asyncio
+async def test_update_with_a_position_alone_sends_it_and_reports_the_stored_one() -> None:
+    api = _FakeMeetingAgendaItemApi(_stored_at(4))
+
+    result = await _service(api=api).update(agenda_item_id=21, position=4, confirm=True)
+
+    assert api.update_calls == [(21, {"position": 4})]
+    assert result.position == 4
+
+
+@pytest.mark.asyncio
+async def test_update_preview_reports_no_stored_position() -> None:
+    result = await _service().update(agenda_item_id=21, position=2, confirm=False)
+
+    assert result.payload == {"position": 2}
+    assert result.position is None
+
+
+@pytest.mark.asyncio
+async def test_delete_reports_the_position_read_before_the_delete() -> None:
+    api = _FakeMeetingAgendaItemApi(_stored_at(5))
+
+    preview = await _service(api=api).delete(agenda_item_id=21, confirm=False)
+    confirmed = await _service(api=api).delete(agenda_item_id=21, confirm=True)
+
+    assert preview.position == 5
+    assert confirmed.position == 5
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["create", "update"])
+async def test_a_hidden_position_cannot_be_written(operation) -> None:
+    settings = dataclasses.replace(make_settings(), hidden_fields={"meeting_agenda_item": ("position",)})
+    api = _FakeMeetingAgendaItemApi()
+    service = _service(api=api, settings=settings)
+
+    with pytest.raises(InvalidInputError, match="position"):
+        if operation == "create":
+            await service.create(meeting_id=12, title="Item", position=2, confirm=True)
+        else:
+            await service.update(agenda_item_id=21, position=2, confirm=True)
+
+    assert api.create_calls == [] and api.update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_single_write_reports_the_position_of_the_servers_answer_not_the_requested_one() -> None:
+    class _Api(_FakeMeetingAgendaItemApi):
+        async def create(self, payload: dict) -> MeetingAgendaItemRecord:
+            return MeetingAgendaItemRecord(summary=_agenda_summary(position=41))
+
+        async def update(self, agenda_item_id: int, payload: dict) -> MeetingAgendaItemRecord:
+            return MeetingAgendaItemRecord(summary=_agenda_summary(position=42))
+
+    service = _service(api=_Api())
+
+    created = await service.create(meeting_id=12, title="A", position=3, confirm=True)
+    updated = await service.update(agenda_item_id=21, position=3, confirm=True)
+
+    assert (created.position, updated.position) == (41, 42)

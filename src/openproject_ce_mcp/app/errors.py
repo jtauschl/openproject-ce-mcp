@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import Any, ClassVar
 
 GENERIC_REJECTION = "OpenProject rejected the request."
 GENERIC_HIDDEN_FIELD = "A field hidden by the hide settings is invalid."
@@ -187,7 +187,17 @@ class OpenProjectServerError(OpenProjectError):
 
 
 class TransportError(OpenProjectError):
-    """The request could not reach OpenProject safely."""
+    """The request could not reach OpenProject safely.
+
+    `request_sent` is False only when the failure came before the first byte of the call's first request left (the
+    connection was never made), so a write that raised it cannot have been applied; any other failure, a later
+    redirect hop included, leaves that open. A request the retry layer re-sends (GET, HEAD, OPTIONS, PUT) can
+    report False after an earlier attempt was sent, so only a caller of a method that is never retried (POST,
+    PATCH, DELETE) may read it."""
+
+    def __init__(self, *args: object, request_sent: bool = True, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.request_sent = request_sent
 
     code: ClassVar[str] = "NETWORK_ERROR"
     layer: ClassVar[str] = "transport"

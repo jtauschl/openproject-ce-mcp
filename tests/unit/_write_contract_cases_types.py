@@ -36,6 +36,10 @@ class WriteToolCase:
     handler: Callable[[httpx.Request], httpx.Response]
     write_request: tuple[str, str]
     denial_mode: Literal["raises", "bulk_result"] = "raises"
+    # A bulk whose items all target one fixed record (the meeting) is refused by the project allowlist once,
+    # before any item, while its per-item gates refuse row by row; a bulk whose items choose their own
+    # project is refused row by row for both.
+    project_denial_mode: Literal["raises", "bulk_result"] | None = None
     materialize: Callable[[Path], MaterializedWriteToolCase] | None = field(default=None)
 
 

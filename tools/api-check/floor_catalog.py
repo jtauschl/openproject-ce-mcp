@@ -237,6 +237,7 @@ FLOORS: tuple[Floor, ...] = (
         (
             "get_meeting_agenda_item",
             "create_meeting_agenda_item",
+            "bulk_create_meeting_agenda_items",
             "update_meeting_agenda_item",
             "delete_meeting_agenda_item",
         ),

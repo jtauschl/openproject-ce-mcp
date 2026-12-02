@@ -116,7 +116,7 @@ def _decorated(node: ast.ClassDef) -> bool:
 def test_every_service_that_returns_a_write_result_stamps_it() -> None:
     """A public async method whose return annotation names a write result class (also inside a union or an
     optional) puts its class under `stamped_results`; a result class the tables do not know fails here."""
-    returned = set(IDENTITY_FIELDS) | {"BulkWorkPackageWriteResult"}
+    returned = set(IDENTITY_FIELDS) | set(NOT_AN_IDENTITY)
     undecorated: list[str] = []
     unknown: list[str] = []
     for path in sorted(SERVICES.glob("*.py")):
@@ -142,7 +142,7 @@ def test_every_service_that_returns_a_write_result_stamps_it() -> None:
 def test_no_service_class_builds_a_write_result_without_stamping_it() -> None:
     """The constructor call is the other way in: a method without an annotation, a sync method or a helper of a
     class that is not decorated still builds the result inside the class."""
-    stamped = set(IDENTITY_FIELDS) | {"BulkWorkPackageWriteResult"}
+    stamped = set(IDENTITY_FIELDS) | set(NOT_AN_IDENTITY)
     unstamped: list[str] = []
     for path in sorted(SERVICES.glob("*.py")):
         for node in ast.walk(ast.parse(path.read_text())):

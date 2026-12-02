@@ -494,3 +494,62 @@ async def test_get_binary_through_retry_transport_maps_a_persistent_transient_st
             )
 
     assert len(attempts) == 4
+
+
+# --- the phase of a transport failure (a write that raised before the first byte cannot have been applied) --------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("failure", "request_sent"),
+    [
+        (httpx.ConnectError("refused"), False),
+        (httpx.ConnectTimeout("connect timed out"), False),
+        (httpx.PoolTimeout("no free connection"), False),
+        (httpx.ReadTimeout("read timed out"), True),
+        (httpx.ReadError("connection reset"), True),
+        (httpx.WriteError("broken pipe"), True),
+        (httpx.RemoteProtocolError("server disconnected"), True),
+    ],
+)
+@pytest.mark.parametrize("call", ["request_raw", "post_text", "get_binary"])
+async def test_a_transport_error_says_whether_the_request_was_sent(call, failure, request_sent) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        raise failure
+
+    async with _client(handler) as http_client:
+        transport = HttpxTransport(http_client, redact_server_text=False)
+        attempt = {
+            "request_raw": lambda: transport.request_raw("POST", "meeting_agenda_items", json_body={}),
+            "post_text": lambda: transport.post_text("render/markdown", content=b"x", headers={}),
+            "get_binary": lambda: transport.get_binary("attachments/5/content", max_bytes=1024),
+        }[call]
+        with pytest.raises(TransportError) as raised:
+            await attempt()
+
+    assert raised.value.request_sent is request_sent
+    assert raised.value.__cause__ is failure
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("call", ["request_raw", "get_binary"])
+async def test_a_connect_failure_on_a_later_redirect_hop_leaves_the_request_sent(call) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/jobs/1"):
+            raise httpx.ConnectError("refused")
+        return httpx.Response(303, headers={"Location": "/api/v3/jobs/1"}, request=request)
+
+    async with _client(handler) as http_client:
+        transport = HttpxTransport(http_client, redact_server_text=False)
+        attempt = {
+            "request_raw": lambda: transport.request_raw("POST", "meeting_agenda_items", json_body={}),
+            "get_binary": lambda: transport.get_binary("attachments/5/content", max_bytes=1024),
+        }[call]
+        with pytest.raises(TransportError) as raised:
+            await attempt()
+
+    assert raised.value.request_sent is True
+
+
+def test_a_transport_error_built_without_a_phase_leaves_the_request_possibly_sent() -> None:
+    assert TransportError("down").request_sent is True

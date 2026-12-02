@@ -62,6 +62,7 @@ EXEMPT: dict[tuple[str, str], str] = {
 }
 # What a tool needs besides the parameter under test when its generic arguments are not enough.
 BASE: dict[str, dict[str, Any]] = {
+    "bulk_create_meeting_agenda_items": {"items": [{"title": "Discuss roadmap"}]},
     "create_time_entry": {"project": "demo", "activity": 5},
     "create_time_entry_until": {"project": "demo", "activity": 5},
 }

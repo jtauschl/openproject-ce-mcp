@@ -17,7 +17,12 @@ import pytest
 from openproject_ce_mcp import tool_params
 from openproject_ce_mcp.app.errors import OpenProjectError
 from openproject_ce_mcp.config import TOOL_GROUPS, Settings
-from openproject_ce_mcp.models import VersionSummary, WorkPackageDetail, WorkPackageWriteResult
+from openproject_ce_mcp.models import (
+    MeetingAgendaItemWriteResult,
+    VersionSummary,
+    WorkPackageDetail,
+    WorkPackageWriteResult,
+)
 from openproject_ce_mcp.server import create_app
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "openproject_ce_mcp"
@@ -27,6 +32,18 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "openproject_ce_mcp"
 PER_ITEM_WRITES = {
     "bulk_create_work_packages",  # tools_work_packages.py: items are created one by one
     "bulk_update_work_packages",  # tools_work_packages.py: items are updated one by one
+    "bulk_create_meeting_agenda_items",  # tools_meetings.py: items are created one by one
+}
+# The write result each per-item write nests in its rows, and the fields of it that no item fills.
+PER_ITEM_RESULT: dict[str, tuple[type, set[str]]] = {
+    "bulk_create_work_packages": (WorkPackageWriteResult, {"parent_target"}),
+    "bulk_update_work_packages": (WorkPackageWriteResult, set()),
+    "bulk_create_meeting_agenda_items": (MeetingAgendaItemWriteResult, set()),
+}
+# The dotted `result.<field>` paths a per-item write offers, with the record they select from.
+NESTED_DETAIL: dict[str, type] = {
+    "bulk_create_work_packages": WorkPackageDetail,
+    "bulk_update_work_packages": WorkPackageDetail,
 }
 
 # Tools whose limit does not page: it bounds a single listing, so it has its
@@ -481,10 +498,14 @@ def test_select_description_lists_the_complete_allowed_set(catalog: dict[str, di
 
 @pytest.mark.parametrize("tool", sorted(PER_ITEM_WRITES))
 def test_bulk_select_description_lists_top_level_and_nested_fields(catalog: dict[str, dict], tool: str) -> None:
-    top_level, nested = _allowed_lists(_properties(catalog[tool])["select"]["description"])
-    prefix, nested_fields = nested.split(" for ", 1)
+    top_level, *nested = _allowed_lists(_properties(catalog[tool])["select"]["description"])
 
-    unfilled = {"parent_target"} if tool == "bulk_create_work_packages" else set()
-    assert set(top_level.split(", ")) == _field_names(WorkPackageWriteResult) - unfilled | {"index", "success", "error"}
+    entity, unfilled = PER_ITEM_RESULT[tool]
+    assert set(top_level.split(", ")) == _field_names(entity) - unfilled | {"index", "success", "error"}
+    if tool not in NESTED_DETAIL:
+        assert nested == []
+        return
+    (nested_list,) = nested
+    prefix, nested_fields = nested_list.split(" for ", 1)
     assert prefix == "result.<field>"
-    assert set(nested_fields.split(", ")) == _field_names(WorkPackageDetail) - {"allowed_statuses"}
+    assert set(nested_fields.split(", ")) == _field_names(NESTED_DETAIL[tool]) - {"allowed_statuses"}

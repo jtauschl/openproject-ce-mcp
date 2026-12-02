@@ -45,6 +45,9 @@ WRAPPED = {
     BULK_CREATE: (m.BulkWorkPackageItemResult, "result"),
     BULK_UPDATE: (m.BulkWorkPackageItemResult, "result"),
 }
+# Wrapped tools whose behaviour is tested over their own fixtures (tests/unit/test_bulk_create_meeting_agenda_items.py);
+# the discovery and the sentence census below must still find them.
+WRAPPED_ELSEWHERE = {"bulk_create_meeting_agenda_items": (m.BulkMeetingAgendaItemRow, "result")}
 ALWAYS = {BATCH: {"id", "index", "success"}, BULK_CREATE: {"index", "success"}, BULK_UPDATE: {"index", "success"}}
 NO_OP_NAMES = ["index", "success", "error"]
 
@@ -195,10 +198,10 @@ def test_the_wrapped_tools_are_found_by_their_row_type_and_match_the_serializer_
     _registered(_settings())
     found_types, found_tools = _row_types_found()
 
-    assert found_tools == set(TOOLS)
+    assert found_tools == set(TOOLS) | set(WRAPPED_ELSEWHERE)
     assert found_types == set(presentation._SELECT_NESTED_FIELD)
-    for tool in TOOLS:
-        row_type, key = WRAPPED[tool]
+    for tool in (*TOOLS, *WRAPPED_ELSEWHERE):
+        row_type, key = {**WRAPPED, **WRAPPED_ELSEWHERE}[tool]
         assert presentation._SELECT_NESTED_FIELD[row_type] == key
         hints = typing.get_type_hints(row_type)
         optional = [
@@ -216,7 +219,7 @@ def test_exactly_the_wrapped_tools_carry_the_wrapper_sentence_in_their_select_de
         if SENTENCE_MARKER in tool.parameters.get("properties", {}).get("select", {}).get("description", "")
     }
 
-    assert carrying == set(TOOLS)
+    assert carrying == set(TOOLS) | set(WRAPPED_ELSEWHERE)
 
 
 @pytest.mark.parametrize("tool", TOOLS)

@@ -190,7 +190,7 @@ async def test_write_tool_denies_when_target_project_outside_write_projects_allo
     fn = _TOOL_FUNCTIONS[case.tool]
     client = await started_client(denied_settings, _handler_rejecting_the_write_request(case), _CASE_PROJECTS)
     try:
-        if case.denial_mode == "raises":
+        if (case.project_denial_mode or case.denial_mode) == "raises":
             with pytest.raises(RuntimeError, match=r"\[PROJECT_SCOPE_DENIED\]"):
                 await fn(FakeContext(client), **materialized.kwargs, confirm=True)
         else:

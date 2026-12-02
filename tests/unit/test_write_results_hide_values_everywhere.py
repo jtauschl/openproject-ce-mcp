@@ -51,9 +51,9 @@ SKIPS: dict[tuple[str, str, bool], str] = {}
 # (tool, field, confirm) -> the hide setting of that skipped run.
 SKIPPED_HIDES: dict[tuple[str, str, bool], dict[str, tuple[str, ...]]] = {}
 LACKS_UNIT = "the hidden run lacks the unit the plain run had"
-# The refusal a tool raises when the hide setting hides a field the call needs.
+# The refusal a tool raises, or a batch item reports as its error, when the hide setting hides a field the call needs.
 REFUSAL = re.compile(
-    r"ToolInputError: \[VALIDATION_FAILED\] OpenProject field '(?P<field>[^']+)' is hidden by "
+    r"(?:ToolInputError: \[VALIDATION_FAILED\] )?OpenProject field '(?P<field>[^']+)' is hidden by "
     r"OPENPROJECT_HIDE_[A-Z_]+ and cannot be written\."
 )
 # (tool, confirm, hide) -> the failure of a hidden run, for the kind of a skip
@@ -85,6 +85,7 @@ NO_COPIES: dict[tuple[str, bool], str] = {
 # run answers but lacks the unit the plain run had, `LACKS_UNIT`) fails the test until it has a kind of its own.
 SKIPPED_RUNS: dict[tuple[str, bool], tuple[str, ...]] = {
     ("add_work_package_comment", True): ("comment",),
+    ("bulk_create_meeting_agenda_items", True): ("title",),
     ("copy_project", False): ("source_project",),
     ("copy_project", True): ("source_project",),
     ("create_board", True): ("name", "project"),
@@ -314,6 +315,15 @@ def _units(raw: Any, plain: dict[str, Any]) -> list[tuple[Any, dict[str, Any], t
     return [(raw, plain, ())]
 
 
+def _item_error(output: dict[str, Any], route: tuple[Any, ...]) -> str | None:
+    """The error of the batch item that holds the unit, for a hidden run whose item was refused and so has no result."""
+    items = output.get("items")
+    if route[:1] != ("items",) or not isinstance(items, list) or route[1] >= len(items):
+        return None
+    error = items[route[1]].get("error")
+    return error if isinstance(error, str) else None
+
+
 def _dig(output: Any, route: tuple[Any, ...]) -> Any:
     for step in route:
         output = output[step]
@@ -342,7 +352,7 @@ async def _scan(
                         unit_hidden = _dig(hidden_run[1], route)
                     except (KeyError, IndexError):
                         unit_hidden = {}
-                        SKIPS[(tool, label, confirm)] = LACKS_UNIT
+                        SKIPS[(tool, label, confirm)] = _item_error(hidden_run[1], route) or LACKS_UNIT
                         SKIPPED_HIDES[(tool, label, confirm)] = hide
                 if kind == "payload":
                     copies[confirm] += 1

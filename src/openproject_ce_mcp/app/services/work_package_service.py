@@ -163,6 +163,7 @@ from ..ports.work_package_resolution import WorkPackageAllowedContext
 from ..resource_href import ResourceLinks
 from ..version_gate import call_query_version_gated
 from . import _stored_text_edit
+from ._bulk_results import bulk_item_result, bulk_summary_message, log_bulk_cancellation
 from ._custom_field_filters import append_custom_field_filters
 from ._custom_field_masking import custom_field_names
 from ._custom_field_writes import FieldOptionsReader, apply_custom_fields, ensure_custom_fields_input_writable
@@ -398,67 +399,6 @@ def _trim_text(value: Any, *, limit: int = SUBJECT_LIMIT) -> str | None:
 # id_from_href is NOT duplicated here -- it lives in app/policies/scope.py
 # (imported below as _id_from_href), shared with project_service.py's own
 # equivalent comment.
-
-
-def _bulk_item_result(*, index: int, result: WorkPackageWriteResult) -> BulkWorkPackageItemResult:
-    """ "success" is defined purely by `result.ready` (i.e. no OpenProject
-    validation errors), not by whether the result was already confirmed -- a
-    `confirm=False` preview call that validates cleanly is intentionally
-    reported as `success=True`."""
-    if not result.ready:
-        return BulkWorkPackageItemResult(index=index, success=False, error=result.message, result=result)
-    return BulkWorkPackageItemResult(index=index, success=True, error=None, result=result)
-
-
-def _bulk_summary_message(*, confirm: bool, succeeded: int, failed: int, total: int, verb: str, past_tense: str) -> str:
-    if confirm:
-        return (
-            f"{succeeded} of {total} work packages {past_tense} successfully."
-            if failed == 0
-            else f"{succeeded} {past_tense}, {failed} failed."
-        )
-    return (
-        f"Validated {succeeded} of {total} work packages. Call again with confirm=true to {verb} them."
-        if failed == 0
-        else f"{succeeded} validated, {failed} failed validation."
-    )
-
-
-def _log_bulk_cancellation(
-    operation: str, *, confirm: bool, total: int, item_results: builtins.list[BulkWorkPackageItemResult]
-) -> None:
-    """Diagnostic logging only -- does not close the gap that the MCP caller
-    receives no result on cancellation; must not overclaim whether an
-    in-flight request reached OpenProject."""
-    completed = len(item_results)
-    completed_range = f"0-{completed - 1}" if completed else "none"
-    if completed < total:
-        if confirm:
-            in_flight_desc = (
-                f"item at index {completed} has an unknown outcome (may have been in flight when "
-                "cancelled; not necessarily written to OpenProject)"
-            )
-        else:
-            in_flight_desc = (
-                f"item at index {completed} has an unknown validation outcome (was in flight when "
-                "cancelled); confirm=false means no item in this call could have been written to "
-                "OpenProject regardless"
-            )
-        not_started = max(0, total - completed - 1)
-    else:
-        in_flight_desc = "no item was in flight (all items already had a known outcome)"
-        not_started = 0
-    LOGGER.warning(
-        "%s cancelled (confirm=%s): %d/%d item(s) completed before cancellation (indices %s); "
-        "%s; %d item(s) were not yet attempted.",
-        operation,
-        confirm,
-        completed,
-        total,
-        completed_range,
-        in_flight_desc,
-        not_started,
-    )
 
 
 def _requested(**parameters: Any) -> list[str]:
@@ -2066,7 +2006,7 @@ class WorkPackageService:
                         confirm=confirm,
                         wp_context=wp_context,
                     )
-                    item_results.append(_bulk_item_result(index=i, result=result))
+                    item_results.append(bulk_item_result(BulkWorkPackageItemResult, index=i, result=result))
                 except Exception as exc:
                     # Broad on purpose: unlike fetch_one's concurrent gather
                     # (where one item's failure would abort ALL items), this
@@ -2084,16 +2024,24 @@ class WorkPackageService:
                     message = str(exc) if isinstance(exc, OpenProjectError) else "Internal error creating this item."
                     item_results.append(BulkWorkPackageItemResult(index=i, success=False, error=message, result=None))
         except asyncio.CancelledError:
-            _log_bulk_cancellation(
-                "bulk_create_work_packages", confirm=confirm, total=len(items), item_results=item_results
+            log_bulk_cancellation(
+                LOGGER, "bulk_create_work_packages", confirm=confirm, total=len(items), completed=len(item_results)
             )
             raise
 
         succeeded = sum(1 for r in item_results if r.success)
         failed = len(item_results) - succeeded
         requires_confirmation = not confirm and failed == 0
-        message = _bulk_summary_message(
-            confirm=confirm, succeeded=succeeded, failed=failed, total=len(items), verb="create", past_tense="created"
+        message = bulk_summary_message(
+            confirm=confirm,
+            succeeded=succeeded,
+            failed=failed,
+            total=len(items),
+            noun="work packages",
+            verb="create",
+            past_tense="created",
+            checked="validated",
+            check_failed="failed validation",
         )
         return BulkWorkPackageWriteResult(
             action="bulk_create",
@@ -2382,7 +2330,7 @@ class WorkPackageService:
                         confirm=confirm,
                         wp_context=wp_context,
                     )
-                    item_results.append(_bulk_item_result(index=i, result=result))
+                    item_results.append(bulk_item_result(BulkWorkPackageItemResult, index=i, result=result))
                 except Exception as exc:
                     # Broad on purpose: unlike fetch_one's concurrent gather
                     # (where one item's failure would abort ALL items), this
@@ -2400,16 +2348,24 @@ class WorkPackageService:
                     message = str(exc) if isinstance(exc, OpenProjectError) else "Internal error updating this item."
                     item_results.append(BulkWorkPackageItemResult(index=i, success=False, error=message, result=None))
         except asyncio.CancelledError:
-            _log_bulk_cancellation(
-                "bulk_update_work_packages", confirm=confirm, total=len(items), item_results=item_results
+            log_bulk_cancellation(
+                LOGGER, "bulk_update_work_packages", confirm=confirm, total=len(items), completed=len(item_results)
             )
             raise
 
         succeeded = sum(1 for r in item_results if r.success)
         failed = len(item_results) - succeeded
         requires_confirmation = not confirm and failed == 0
-        message = _bulk_summary_message(
-            confirm=confirm, succeeded=succeeded, failed=failed, total=len(items), verb="update", past_tense="updated"
+        message = bulk_summary_message(
+            confirm=confirm,
+            succeeded=succeeded,
+            failed=failed,
+            total=len(items),
+            noun="work packages",
+            verb="update",
+            past_tense="updated",
+            checked="validated",
+            check_failed="failed validation",
         )
         return BulkWorkPackageWriteResult(
             action="bulk_update",

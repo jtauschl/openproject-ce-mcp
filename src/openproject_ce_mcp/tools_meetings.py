@@ -21,12 +21,14 @@ existing tests (`tests/test_trimming.py`) import them directly from
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from mcp.server.mcpserver import Context
 from pydantic import Field
 
 from .models import (
+    BulkMeetingAgendaItemRow,
+    BulkMeetingAgendaItemWriteResult,
     MeetingAgendaItemListResult,
     MeetingAgendaItemSummary,
     MeetingAgendaItemWriteResult,
@@ -46,6 +48,8 @@ from .models import (
     RecurringMeetingWriteResult,
 )
 from .tool_params import (
+    BulkConfirm,
+    BulkCreateMeetingAgendaItem,
     Confirm,
     ExpectDisplayId,
     Limit,
@@ -108,6 +112,16 @@ _AGENDA_ITEM_ID = "Agenda item id, from list_meeting_agenda_items."
 _AGENDA_TITLE = "Item title, at most 255 characters."
 _AGENDA_NOTES = "Notes in Markdown, at most 50,000 characters."
 _AGENDA_DURATION = "Planned duration in minutes, 0 to 1440."
+_AGENDA_POSITION = (
+    "Place in the section, 1 = first; the items from there on move down by one. Left out, the item goes last. "
+    "A place beyond the last item stays as given and leaves a gap, so positions need not be consecutive."
+)
+_AGENDA_POSITION_UPDATE = (
+    "New place, 1 = first. In the item's section a held place shifts the items between by one and a free place leaves "
+    "a gap where the item was. Together with meeting_section_id the item is inserted at that place of the other "
+    "section and the items from there on move down; without a position it goes last there. Left out otherwise, the "
+    "place stays."
+)
 _AGENDA_ITEM_TYPE = (
     '"simple" (a titled item) or "work_package" (an item for the work package given in work_package_id, which it '
     "then requires)."
@@ -404,6 +418,7 @@ async def create_meeting_agenda_item(
         int | None,
         Field(description="Section of this meeting to add the item to, from list_meeting_sections; default: the last."),
     ] = None,
+    position: Annotated[int | None, Field(description=_AGENDA_POSITION)] = None,
     expect_display_id: ExpectDisplayId = None,
     confirm: Confirm = False,
 ) -> MeetingAgendaItemWriteResult:
@@ -423,6 +438,7 @@ async def create_meeting_agenda_item(
         if meeting_section_id is not None
         else None
     )
+    safe_position = _validate_positive_int(position, field_name="position") if position is not None else None
     return await _run_tool(
         client.meeting_agenda_item.create(
             meeting_id=safe_meeting_id,
@@ -432,8 +448,103 @@ async def create_meeting_agenda_item(
             item_type=item_type,
             work_package_id=safe_work_package_id,
             meeting_section_id=safe_section_id,
+            position=safe_position,
             expect_display_id=safe_expect,
             confirm=confirm,
+        )
+    )
+
+
+_BULK_CREATE_AGENDA_ITEM_FIELDS = frozenset(BulkCreateMeetingAgendaItem.__annotations__)
+
+
+@register_tool
+async def bulk_create_meeting_agenda_items(
+    ctx: Context,
+    meeting_id: Annotated[int, Field(description=_MEETING_ID)],
+    items: list[BulkCreateMeetingAgendaItem],
+    meeting_section_id: Annotated[
+        int | None,
+        Field(
+            description="Section of this meeting for every item that names none, from list_meeting_sections; "
+            "default: the last."
+        ),
+    ] = None,
+    select: Annotated[
+        list[str] | None, select_field(MeetingAgendaItemWriteResult, wrapper_row=BulkMeetingAgendaItemRow)
+    ] = None,
+    confirm: BulkConfirm = False,
+) -> BulkMeetingAgendaItemWriteResult:
+    """Add several items to one meeting's agenda in one call, in list order.
+
+    Requires OpenProject 17.6+. Rejected while the meeting is closed. Each item in `items` needs a `title`;
+    optional: `notes`, `duration_in_minutes`, `item_type`, `work_package_id`, `meeting_section_id` (this item's
+    section; the call's `meeting_section_id` otherwise), `position`, `expect_display_id`. They mean what they do in
+    create_meeting_agenda_item; an item with any other key is rejected with its index before anything is sent.
+
+    Items are created strictly one after the other in list order, so an item without `position` goes after the
+    last item stored in its section, and one with `position` is inserted there. The call is not atomic: a rejected
+    item is skipped and the rest go on. Each result item carries its `index`, `success`, an `error` for a failed
+    one, and the write result of that item (`agenda_item_id`, `position`, `ready`, `state`, ...). The `position`
+    of an item is the place it was stored at; a later item inserted before it moves it down, so list the agenda
+    for the final order.
+
+    Without `confirm` nothing is written: the meeting and any work package are read, each item is prepared one
+    after the other, and OpenProject does not validate it, so a closed meeting, a section of another meeting or an
+    unknown `item_type` shows up when the call is confirmed. A transport failure of an item says "not stored" when
+    the create request never left; once the create POST was sent the outcome is unknown and the agenda should be
+    listed before the item is sent again.
+
+    select restricts each item's write result to the given fields (e.g. ["agenda_item_id", "position", "ready"]);
+    an invalid name returns the allowed set. Per item, index and success are always included; a failed item
+    also shows its error. A confirmed result never echoes its payload. If the call is cancelled, items already
+    created remain on the server and no summary is returned; use list_meeting_agenda_items to see what was written.
+    """
+    client = _client_from_context(ctx)
+    safe_meeting_id = _validate_positive_int(meeting_id, field_name="meeting_id")
+    safe_section_id = (
+        _validate_positive_int(meeting_section_id, field_name="meeting_section_id")
+        if meeting_section_id is not None
+        else None
+    )
+    if not items:
+        raise ValueError("items must not be empty.")
+    _validate_select(select, row_type=MeetingAgendaItemWriteResult, wrapper_row=BulkMeetingAgendaItemRow)
+    safe_items: list[dict[str, Any]] = []
+    for i, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise ValueError(f"items[{i}] must be an object.")
+        unknown_keys = set(item) - _BULK_CREATE_AGENDA_ITEM_FIELDS
+        if unknown_keys:
+            raise ValueError(f"items[{i}] has unsupported field(s): {', '.join(sorted(unknown_keys))}.")
+        item_section_id = item.get("meeting_section_id")
+        item_position = item.get("position")
+        safe_expect = _validate_expect_display_id(
+            item.get("expect_display_id"), field_name=f"items[{i}].expect_display_id"
+        )
+        safe_items.append(
+            {
+                "title": _validate_required_text(item.get("title"), field_name=f"items[{i}].title", max_length=255),
+                "notes": _validate_optional_text(item.get("notes"), field_name=f"items[{i}].notes", max_length=50_000),
+                "duration_in_minutes": item.get("duration_in_minutes"),
+                "item_type": item.get("item_type"),
+                "work_package_id": _validate_optional_work_package_ref(
+                    item.get("work_package_id"), field_name=f"items[{i}].work_package_id"
+                ),
+                "meeting_section_id": _validate_positive_int(
+                    item_section_id, field_name=f"items[{i}].meeting_section_id"
+                )
+                if item_section_id is not None
+                else None,
+                "position": _validate_positive_int(item_position, field_name=f"items[{i}].position")
+                if item_position is not None
+                else None,
+                "expect_display_id": safe_expect,
+            }
+        )
+    return await _run_tool(
+        client.meeting_agenda_item.bulk_create(
+            meeting_id=safe_meeting_id, items=safe_items, meeting_section_id=safe_section_id, confirm=confirm
         )
     )
 
@@ -456,6 +567,7 @@ async def update_meeting_agenda_item(
             )
         ),
     ] = None,
+    position: Annotated[int | None, Field(description=_AGENDA_POSITION_UPDATE)] = None,
     expect_display_id: ExpectDisplayId = None,
     confirm: Confirm = False,
 ) -> MeetingAgendaItemWriteResult:
@@ -475,6 +587,7 @@ async def update_meeting_agenda_item(
         if meeting_section_id is not None
         else None
     )
+    safe_position = _validate_positive_int(position, field_name="position") if position is not None else None
     _require_at_least_one(
         safe_title,
         safe_notes,
@@ -482,6 +595,7 @@ async def update_meeting_agenda_item(
         item_type,
         safe_work_package_id,
         safe_section_id,
+        safe_position,
         message="At least one field to update is required.",
     )
     return await _run_tool(
@@ -493,6 +607,7 @@ async def update_meeting_agenda_item(
             item_type=item_type,
             work_package_id=safe_work_package_id,
             meeting_section_id=safe_section_id,
+            position=safe_position,
             expect_display_id=safe_expect,
             confirm=confirm,
         )
@@ -505,7 +620,8 @@ async def delete_meeting_agenda_item(
 ) -> MeetingAgendaItemWriteResult:
     """Delete a meeting agenda item with its outcomes.
 
-    Requires OpenProject 17.6+. Rejected while the meeting is closed. This cannot be undone.
+    Requires OpenProject 17.6+. Rejected while the meeting is closed. This cannot be undone. The result's
+    `position` is the one read just before the delete; a reorder in between can outdate it.
     """
     client = _client_from_context(ctx)
     safe_id = _validate_positive_int(agenda_item_id, field_name="agenda_item_id")
@@ -685,7 +801,9 @@ async def create_meeting_section(
     ctx: Context,
     meeting_id: int,
     title: str,
-    position: int | None = None,
+    position: Annotated[
+        int | None, Field(description="Place among the meeting's sections, 1 = first; the others shift.")
+    ] = None,
     backlog: bool | None = None,
     confirm: Confirm = False,
 ) -> MeetingSectionWriteResult:

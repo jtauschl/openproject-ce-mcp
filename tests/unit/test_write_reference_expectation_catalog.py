@@ -40,6 +40,7 @@ EXPECTED_PAIRS: dict[tuple[str, str], str] = {
     ("create_subtask", "parent_work_package_id"): "expect_parent_display_id",
     ("BulkCreateWorkPackageItem", "parent"): "expect_parent_display_id",
     ("BulkCreateWorkPackageItem", "parent_work_package_id"): "expect_parent_display_id",
+    ("BulkCreateMeetingAgendaItem", "work_package_id"): "expect_display_id",
     ("BulkUpdateWorkPackageItem", "work_package_id"): "expect_display_id",
     ("BulkUpdateWorkPackageItem", "parent"): "expect_parent_display_id",
     ("BulkUpdateWorkPackageItem", "parent_work_package_id"): "expect_parent_display_id",
@@ -126,7 +127,7 @@ def test_every_write_reference_has_the_sibling_that_names_the_ticket() -> None:
 
 def test_the_scan_finds_the_listed_pairs_and_so_cannot_match_nothing() -> None:
     assert set(_live_inventory()) == set(EXPECTED_PAIRS)
-    assert len(EXPECTED_PAIRS) == 24
+    assert len(EXPECTED_PAIRS) == 25
 
 
 def test_the_listed_sibling_of_each_pair_is_the_one_its_role_names() -> None:

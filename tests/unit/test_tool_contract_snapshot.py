@@ -247,6 +247,126 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "capability_env_vars": ("OPENPROJECT_ENABLE_WORK_PACKAGE_WRITE", "OPENPROJECT_ENABLE_WORK_PACKAGE_READ"),
         "profiles": ("full", "core"),
     },
+    "bulk_create_meeting_agenda_items": {
+        "description_hash": "9511185994a147792f31515a479fa67cc8e9689f9af900cfa44dd471c07d8079",
+        "input_schema": {
+            "$defs": {
+                "BulkCreateMeetingAgendaItem": {
+                    "additionalProperties": False,
+                    "description": "One agenda item of "
+                    "`bulk_create_meeting_agenda_items`; a key "
+                    "outside this list is rejected, and so is "
+                    "a\n"
+                    "value of the wrong JSON type.",
+                    "properties": {
+                        "title": {"title": "Title", "type": "string"},
+                        "notes": {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Notes"},
+                        "duration_in_minutes": {
+                            "anyOf": [{"type": "integer"}, {"type": "null"}],
+                            "title": "Duration In Minutes",
+                        },
+                        "item_type": {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Item Type"},
+                        "work_package_id": {
+                            "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
+                            "description": "Work "
+                            "package "
+                            "id "
+                            "(e.g. "
+                            "952) or "
+                            "display "
+                            "id "
+                            "(e.g. "
+                            '"PROJ-51"), '
+                            "not the "
+                            "bare "
+                            "number "
+                            "51.",
+                            "title": "Work Package Id",
+                        },
+                        "meeting_section_id": {
+                            "anyOf": [{"type": "integer"}, {"type": "null"}],
+                            "title": "Meeting Section Id",
+                        },
+                        "position": {"anyOf": [{"type": "integer"}, {"type": "null"}], "title": "Position"},
+                        "expect_display_id": {
+                            "anyOf": [{"type": "string"}, {"type": "null"}],
+                            "description": "Display "
+                            "id of "
+                            "the "
+                            "work "
+                            "package "
+                            "you "
+                            "mean, "
+                            "e.g. "
+                            '"PROJ-51"; '
+                            "see "
+                            "the "
+                            "server "
+                            "instructions.",
+                            "title": "Expect Display Id",
+                        },
+                    },
+                    "required": ["title"],
+                    "title": "BulkCreateMeetingAgendaItem",
+                    "type": "object",
+                }
+            },
+            "properties": {
+                "meeting_id": {
+                    "description": "Meeting id, from list_meetings.",
+                    "title": "Meeting Id",
+                    "type": "integer",
+                },
+                "items": {"items": {"$ref": "#/$defs/BulkCreateMeetingAgendaItem"}, "title": "Items", "type": "array"},
+                "meeting_section_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Section of this meeting for every item that "
+                    "names none, from list_meeting_sections; "
+                    "default: the last.",
+                    "title": "Meeting Section Id",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields of each item's `result` to return; a requested "
+                    "unset field comes back as null. The item fields index, "
+                    "success come back whatever is selected; naming index, "
+                    "success, error changes nothing; with select, an item that "
+                    "has no result shows `result: null`, read `error`; `error` "
+                    "is there only when the item failed. Allowed: action, "
+                    "agenda_item_id, error, index, meeting_id, message, "
+                    "payload, position, ready, result, state, success, target, "
+                    "validation_errors.",
+                    "title": "Select",
+                },
+                "confirm": {
+                    "default": False,
+                    "description": "false: preview of every item, nothing changes. true: "
+                    "attempts every item; get the user's approval of the "
+                    "preview first. Failed items are reported per item; items "
+                    "already written are not undone.",
+                    "title": "Confirm",
+                    "type": "boolean",
+                },
+            },
+            "required": ["meeting_id", "items"],
+            "title": "bulk_create_meeting_agenda_itemsArguments",
+            "type": "object",
+            "additionalProperties": False,
+        },
+        "output_schema": None,
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
+            "openWorldHint": True,
+        },
+        "classification": "write",
+        "scope": "meeting",
+        "capability_env_vars": ("OPENPROJECT_ENABLE_MEETING_WRITE", "OPENPROJECT_ENABLE_MEETING_READ"),
+        "profiles": ("full",),
+    },
     "bulk_create_work_packages": {
         "description_hash": "24a0e40102f5a9f1b7cb6da407f3154c09ac68ee0d729eb6d683aa49e009a050",
         "input_schema": {
@@ -1120,7 +1240,9 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                 "item_type": {
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "default": None,
-                    "description": '"simple" (a titled item) or "work_package" (an item for the work package given in work_package_id, which it then requires).',
+                    "description": '"simple" (a titled item) or "work_package" (an item for '
+                    "the work package given in work_package_id, which it "
+                    "then requires).",
                     "title": "Item Type",
                 },
                 "work_package_id": {
@@ -1132,18 +1254,30 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                 "meeting_section_id": {
                     "anyOf": [{"type": "integer"}, {"type": "null"}],
                     "default": None,
-                    "description": "Section of this meeting to add the item to, from list_meeting_sections; default: the last.",
+                    "description": "Section of this meeting to add the item to, "
+                    "from list_meeting_sections; default: the last.",
                     "title": "Meeting Section Id",
+                },
+                "position": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Place in the section, 1 = first; the items from there on "
+                    "move down by one. Left out, the item goes last. A place "
+                    "beyond the last item stays as given and leaves a gap, so "
+                    "positions need not be consecutive.",
+                    "title": "Position",
                 },
                 "expect_display_id": {
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "default": None,
-                    "description": 'Display id of the work package you mean, e.g. "PROJ-51"; see the server instructions.',
+                    "description": "Display id of the work package you mean, e.g. "
+                    '"PROJ-51"; see the server instructions.',
                     "title": "Expect Display Id",
                 },
                 "confirm": {
                     "default": False,
-                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "description": "false: preview only, nothing changes. true: applies it; "
+                    "get the user's approval of the preview first.",
                     "title": "Confirm",
                     "type": "boolean",
                 },
@@ -1214,11 +1348,17 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
             "properties": {
                 "meeting_id": {"title": "Meeting Id", "type": "integer"},
                 "title": {"title": "Title", "type": "string"},
-                "position": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None, "title": "Position"},
+                "position": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Place among the meeting's sections, 1 = first; the others shift.",
+                    "title": "Position",
+                },
                 "backlog": {"anyOf": [{"type": "boolean"}, {"type": "null"}], "default": None, "title": "Backlog"},
                 "confirm": {
                     "default": False,
-                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "description": "false: preview only, nothing changes. true: applies it; "
+                    "get the user's approval of the preview first.",
                     "title": "Confirm",
                     "type": "boolean",
                 },
@@ -2479,13 +2619,14 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "delete_meeting_agenda_item": {
-        "description_hash": "c2ec40d07cb081a56fdba2e4f466793bdf823ae7d56f1c954efbfd6d97fb081e",
+        "description_hash": "8077e1be39412c5f9181af0fcda3f1cc89ab782008708a6269a436042f50efa4",
         "input_schema": {
             "properties": {
                 "agenda_item_id": {"title": "Agenda Item Id", "type": "integer"},
                 "confirm": {
                     "default": False,
-                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "description": "false: preview only, nothing changes. true: applies it; "
+                    "get the user's approval of the preview first.",
                     "title": "Confirm",
                     "type": "boolean",
                 },
@@ -6988,7 +7129,9 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                 "item_type": {
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "default": None,
-                    "description": '"simple" (a titled item) or "work_package" (an item for the work package given in work_package_id, which it then requires).',
+                    "description": '"simple" (a titled item) or "work_package" (an item for '
+                    "the work package given in work_package_id, which it "
+                    "then requires).",
                     "title": "Item Type",
                 },
                 "work_package_id": {
@@ -7000,18 +7143,35 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                 "meeting_section_id": {
                     "anyOf": [{"type": "integer"}, {"type": "null"}],
                     "default": None,
-                    "description": "Section to move the item into, from list_meeting_sections: one of the same meeting, or of another meeting in the same series.",
+                    "description": "Section to move the item into, from "
+                    "list_meeting_sections: one of the same "
+                    "meeting, or of another meeting in the same "
+                    "series.",
                     "title": "Meeting Section Id",
+                },
+                "position": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "New place, 1 = first. In the item's section a held place "
+                    "shifts the items between by one and a free place leaves "
+                    "a gap where the item was. Together with "
+                    "meeting_section_id the item is inserted at that place of "
+                    "the other section and the items from there on move down; "
+                    "without a position it goes last there. Left out "
+                    "otherwise, the place stays.",
+                    "title": "Position",
                 },
                 "expect_display_id": {
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "default": None,
-                    "description": 'Display id of the work package you mean, e.g. "PROJ-51"; see the server instructions.',
+                    "description": "Display id of the work package you mean, e.g. "
+                    '"PROJ-51"; see the server instructions.',
                     "title": "Expect Display Id",
                 },
                 "confirm": {
                     "default": False,
-                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "description": "false: preview only, nothing changes. true: applies it; "
+                    "get the user's approval of the preview first.",
                     "title": "Confirm",
                     "type": "boolean",
                 },

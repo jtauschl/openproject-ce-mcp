@@ -349,6 +349,16 @@ MEETING_CASES: dict[str, WriteToolCase] = {
         handler=_create_meeting_agenda_item_handler,
         write_request=("POST", "/api/v3/meeting_agenda_items"),
     ),
+    "bulk_create_meeting_agenda_items": WriteToolCase(
+        tool="bulk_create_meeting_agenda_items",
+        kwargs={"meeting_id": 12, "items": [{"title": "Discuss roadmap"}]},
+        settings=_settings(),
+        write_scope="meeting",
+        handler=_create_meeting_agenda_item_handler,
+        write_request=("POST", "/api/v3/meeting_agenda_items"),
+        denial_mode="bulk_result",
+        project_denial_mode="raises",
+    ),
     "update_meeting_agenda_item": WriteToolCase(
         tool="update_meeting_agenda_item",
         kwargs={"agenda_item_id": 21, "title": "Discuss roadmap v2"},

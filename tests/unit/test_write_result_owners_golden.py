@@ -55,6 +55,7 @@ EXPECTED_IDENTITY_FIELDS = {
         "agenda_item_id": [("meeting_agenda_item", "id")],
         "meeting_id": [("meeting_agenda_item", "meeting_id")],
         "target": [("meeting_agenda_item", "work_package_id")],
+        "position": [("meeting_agenda_item", "position")],
     },
     "MeetingOutcomeWriteResult": {
         "meeting_agenda_item_id": [("meeting_outcome", "meeting_agenda_item_id")],

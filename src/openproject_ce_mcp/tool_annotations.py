@@ -85,6 +85,9 @@ _EFFECT_BY_TOOL: dict[str, Effect] = {
     "update_recurring_meeting": Effect.OVERWRITE_WITH_REPEAT_EFFECT,
     # For a series template id, every update bumps the series' ical_sequence.
     "update_meeting": Effect.OVERWRITE_WITH_REPEAT_EFFECT,
+    # An item inserted at a position moves the later items of its section down, which does not make the tool
+    # destructive (see Effect.ADDITIVE); `bulk_` has no prefix rule.
+    "bulk_create_meeting_agenda_items": Effect.ADDITIVE,
     # Every update touches the parent meeting (touch_and_save_journals).
     "update_meeting_agenda_item": Effect.OVERWRITE_WITH_REPEAT_EFFECT,
     # The committed form payload's filters re-save the query on every call.

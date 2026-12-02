@@ -110,6 +110,8 @@ UNMASKED: dict[tuple[str, str, str], str] = {
         " | committed_payload['fileName'] = confirmed_file_info.file_name"
         " | committed_payload['fileSize'] = len(confirmed_file_info.file_bytes) | {}",
     ): STAMPED,
+    ("app/services/meeting_agenda_item_service.py", "create", "payload"): WRITABLE_ONLY,
+    ("app/services/meeting_agenda_item_service.py", "bulk_create", "payload"): WRITABLE_ONLY,
 }
 
 

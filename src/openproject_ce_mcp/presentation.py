@@ -17,7 +17,12 @@ from typing import Any
 from pydantic import TypeAdapter
 from pydantic_core import PydanticSerializationError
 
-from .models import BatchWorkPackageReadItemResult, BulkWorkPackageItemResult, WorkPackageWriteResult
+from .models import (
+    BatchWorkPackageReadItemResult,
+    BulkMeetingAgendaItemRow,
+    BulkWorkPackageItemResult,
+    WorkPackageWriteResult,
+)
 
 # One adapter for every tool result: building it once keeps serialisation a call into pydantic's Rust encoder.
 _RESULT_ENCODER: TypeAdapter[Any] = TypeAdapter(Any)
@@ -239,6 +244,7 @@ def _lean_item_select(write: WorkPackageWriteResult) -> frozenset[str]:
 _SELECT_NESTED_FIELD: dict[type, str] = {
     BatchWorkPackageReadItemResult: "work_package",
     BulkWorkPackageItemResult: "result",
+    BulkMeetingAgendaItemRow: "result",
 }
 
 

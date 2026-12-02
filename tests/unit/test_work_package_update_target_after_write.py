@@ -210,7 +210,7 @@ SITES: dict[tuple[str, str, str, str, str], tuple[str, str]] = {
         BEFORE_WRITE,
         _OTHER_RESOURCE,
     ),
-    ("meeting_agenda_item_service.py", "create", "(resolved, target)", "resolved_target", "work_package_id"): (
+    ("meeting_agenda_item_service.py", "_prepare_create", "(resolved, target)", "resolved_target", "work_package_id"): (
         BEFORE_WRITE,
         _OTHER_RESOURCE,
     ),

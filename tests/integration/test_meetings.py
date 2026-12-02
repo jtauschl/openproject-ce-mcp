@@ -339,6 +339,46 @@ async def test_create_get_update_delete_meeting_agenda_item(
     assert delete_result.ready and delete_result.state == "confirmed"
 
 
+async def test_agenda_item_position_orders_a_create_and_moves_an_update(
+    client: OpenProjectClient, test_project: str, meeting_ids: list[int]
+) -> None:
+    try:
+        meeting_result = await client.meeting.create(
+            project=test_project, title=f"[integration-test] {uuid.uuid4().hex[:8]}", confirm=True
+        )
+    except NotFoundError:
+        pytest.skip("Meetings module not installed/enabled, or OpenProject < 17.4, on this instance")
+    assert meeting_result.ready, meeting_result.validation_errors
+    meeting_id = meeting_result.meeting_id
+    meeting_ids.append(meeting_id)
+
+    async def titles_in_order() -> list[str]:
+        listed = await client.meeting_agenda_item.list_for_meeting(meeting_id)
+        return [item.title for item in sorted(listed.results, key=lambda item: item.position)]
+
+    created: dict[str, int] = {}
+    try:
+        for title in ("first", "second", "third"):
+            result = await client.meeting_agenda_item.create(meeting_id=meeting_id, title=title, confirm=True)
+            created[title] = result.agenda_item_id
+    except NotFoundError:
+        pytest.skip("meeting_agenda_items endpoint not available (requires OpenProject 17.6+)")
+    assert await titles_in_order() == ["first", "second", "third"]
+
+    inserted = await client.meeting_agenda_item.create(
+        meeting_id=meeting_id, title="inserted", position=1, confirm=True
+    )
+    assert inserted.ready, inserted.validation_errors
+    assert await titles_in_order() == ["inserted", "first", "second", "third"]
+    stored = await client.meeting_agenda_item.get(inserted.agenda_item_id)
+    assert inserted.position == stored.position
+
+    moved = await client.meeting_agenda_item.update(agenda_item_id=created["third"], position=1, confirm=True)
+    assert moved.ready, moved.validation_errors
+    assert await titles_in_order() == ["third", "inserted", "first", "second"]
+    assert moved.position == (await client.meeting_agenda_item.get(created["third"])).position
+
+
 async def test_list_meeting_agenda_items_text_limit_overrides_the_server_default(
     client: OpenProjectClient, test_project: str, meeting_ids: list[int]
 ) -> None:
