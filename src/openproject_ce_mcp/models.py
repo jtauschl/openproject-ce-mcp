@@ -1893,6 +1893,27 @@ class MeetingAgendaItemWriteResult(ConfirmationHeader):
     validation_errors: dict[str, str]
     result: MeetingAgendaItemSummary | None
     target: ResolvedWorkPackage | None = None
+    position: int | None = None
+
+
+@dataclass
+class BulkMeetingAgendaItemRow:
+    index: int
+    success: bool
+    error: str | None
+    result: MeetingAgendaItemWriteResult | None
+
+
+@dataclass
+class BulkMeetingAgendaItemWriteResult:
+    action: str
+    confirmed: bool
+    requires_confirmation: bool
+    total: int
+    succeeded: int
+    failed: int
+    message: str
+    items: list[BulkMeetingAgendaItemRow]
 
 
 # --- Meeting Outcomes (OpenProject 17.6+) ---

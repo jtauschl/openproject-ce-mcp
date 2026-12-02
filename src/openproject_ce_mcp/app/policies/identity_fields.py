@@ -55,6 +55,7 @@ IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
         "agenda_item_id": (("meeting_agenda_item", "id"),),
         "meeting_id": (("meeting_agenda_item", "meeting_id"),),
         "target": (("meeting_agenda_item", "work_package_id"),),
+        "position": (("meeting_agenda_item", "position"),),
     },
     "MeetingOutcomeWriteResult": {
         "outcome_id": (("meeting_outcome", "id"),),
@@ -234,13 +235,16 @@ PAYLOAD_COPIES: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
 STAMPED_BY_THEIR_OWN_ENTITY = frozenset({"result", "target", "parent_target", "related_target"})
 HEADER = frozenset({"action", "state", "ready", "message", "payload", "validation_errors"})
 
+_BATCH_MEMBERS = {
+    "confirmed": "a flag of the batch",
+    "requires_confirmation": "a flag of the batch",
+    "total": "a count",
+    "succeeded": "a count",
+    "failed": "a count",
+    "items": "each item's result is stamped like a single write result",
+}
+
 NOT_AN_IDENTITY: dict[str, dict[str, str]] = {
-    "BulkWorkPackageWriteResult": {
-        "confirmed": "a flag of the batch",
-        "requires_confirmation": "a flag of the batch",
-        "total": "a count",
-        "succeeded": "a count",
-        "failed": "a count",
-        "items": "each item's result is stamped like a single write result",
-    },
+    "BulkWorkPackageWriteResult": dict(_BATCH_MEMBERS),
+    "BulkMeetingAgendaItemWriteResult": dict(_BATCH_MEMBERS),
 }

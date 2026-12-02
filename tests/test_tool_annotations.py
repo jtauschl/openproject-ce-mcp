@@ -17,6 +17,7 @@ from openproject_ce_mcp.tool_annotations import build_tool_annotations
 # confirmation for read-only tools run it without a human.
 EXPECTED_WRITE_HINTS: dict[str, tuple[bool, bool]] = {
     "add_work_package_comment": (False, False),
+    "bulk_create_meeting_agenda_items": (False, False),
     "bulk_create_work_packages": (True, False),
     "bulk_update_work_packages": (True, True),
     "cancel_recurring_meeting_occurrence": (True, True),

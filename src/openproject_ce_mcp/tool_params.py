@@ -76,6 +76,20 @@ class BulkCreateWorkPackageItem(TypedDict, total=False):
 
 
 @with_config(ConfigDict(strict=True, extra="forbid", allow_inf_nan=False))
+class BulkCreateMeetingAgendaItem(TypedDict, total=False):
+    """One agenda item of `bulk_create_meeting_agenda_items`; a key outside this list is rejected, and so is a
+    value of the wrong JSON type."""
+
+    title: Required[str]
+    notes: str | None
+    duration_in_minutes: int | None
+    item_type: str | None
+    work_package_id: OptionalWorkPackageRef
+    meeting_section_id: int | None
+    position: int | None
+
+
+@with_config(ConfigDict(strict=True, extra="forbid", allow_inf_nan=False))
 class BulkUpdateWorkPackageItem(TypedDict, total=False):
     """One change of `bulk_update_work_packages`; a key outside this list is rejected, and so is a
     value of the wrong JSON type."""

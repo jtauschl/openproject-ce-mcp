@@ -16,7 +16,7 @@ import pytest
 
 from openproject_ce_mcp import tool_params
 from openproject_ce_mcp.config import TOOL_GROUPS, Settings
-from openproject_ce_mcp.models import VersionSummary, WorkPackageWriteResult
+from openproject_ce_mcp.models import MeetingAgendaItemWriteResult, VersionSummary, WorkPackageWriteResult
 from openproject_ce_mcp.server import create_app
 from openproject_ce_mcp.tools_runtime import _ERROR_CATEGORY
 
@@ -27,6 +27,13 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "openproject_ce_mcp"
 PER_ITEM_WRITES = {
     "bulk_create_work_packages",  # tools_work_packages.py: items are created one by one
     "bulk_update_work_packages",  # tools_work_packages.py: items are updated one by one
+    "bulk_create_meeting_agenda_items",  # tools_meetings.py: items are created one by one
+}
+# The write result each per-item write nests in its rows, and the fields of it that no item fills.
+PER_ITEM_RESULT: dict[str, tuple[type, set[str]]] = {
+    "bulk_create_work_packages": (WorkPackageWriteResult, {"parent_target"}),
+    "bulk_update_work_packages": (WorkPackageWriteResult, set()),
+    "bulk_create_meeting_agenda_items": (MeetingAgendaItemWriteResult, set()),
 }
 
 # Tools whose limit does not page: it bounds a single listing, so it has its
@@ -455,5 +462,5 @@ def test_select_description_lists_the_complete_allowed_set(catalog: dict[str, di
 def test_bulk_select_description_lists_the_write_result_and_item_fields(catalog: dict[str, dict], tool: str) -> None:
     (allowed,) = _allowed_lists(_properties(catalog[tool])["select"]["description"])
 
-    unfilled = {"parent_target"} if tool == "bulk_create_work_packages" else set()
-    assert set(allowed.split(", ")) == _field_names(WorkPackageWriteResult) - unfilled | {"index", "success", "error"}
+    entity, unfilled = PER_ITEM_RESULT[tool]
+    assert set(allowed.split(", ")) == _field_names(entity) - unfilled | {"index", "success", "error"}

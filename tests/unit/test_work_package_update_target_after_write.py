@@ -171,7 +171,7 @@ SITES: dict[tuple[str, str, str, str, str], tuple[str, str]] = {
         BEFORE_WRITE,
         _OTHER_RESOURCE,
     ),
-    ("meeting_agenda_item_service.py", "create", "target", "present_target", "resolved.payload"): (
+    ("meeting_agenda_item_service.py", "_prepare_create", "target", "present_target", "resolved.payload"): (
         BEFORE_WRITE,
         _OTHER_RESOURCE,
     ),

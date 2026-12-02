@@ -831,6 +831,12 @@ def test_create_meeting_agenda_item_schema() -> None:
                 "description": "Section of this meeting to add the item to, from list_meeting_sections; default: the last.",
                 "title": "Meeting Section Id",
             },
+            "position": {
+                "anyOf": [{"type": "integer"}, {"type": "null"}],
+                "default": None,
+                "description": "Place in the section, 1 = first; the items from there on move down by one. Left out, the item goes last. A place beyond the last item stays as given and leaves a gap, so positions need not be consecutive.",
+                "title": "Position",
+            },
             "confirm": {
                 "default": False,
                 "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
@@ -852,6 +858,7 @@ def test_create_meeting_agenda_item_schema() -> None:
         "item_type",
         "work_package_id",
         "meeting_section_id",
+        "position",
         "confirm",
     ]
 
@@ -906,6 +913,12 @@ def test_update_meeting_agenda_item_schema() -> None:
                 "description": "Section to move the item into, from list_meeting_sections: one of the same meeting, or of another meeting in the same series.",
                 "title": "Meeting Section Id",
             },
+            "position": {
+                "anyOf": [{"type": "integer"}, {"type": "null"}],
+                "default": None,
+                "description": "New place, 1 = first. In the item's section a held place shifts the items between by one and a free place leaves a gap where the item was. Together with meeting_section_id the item is inserted at that place of the other section and the items from there on move down; without a position it goes last there. Left out otherwise, the place stays.",
+                "title": "Position",
+            },
             "confirm": {
                 "default": False,
                 "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
@@ -927,6 +940,7 @@ def test_update_meeting_agenda_item_schema() -> None:
         "item_type",
         "work_package_id",
         "meeting_section_id",
+        "position",
         "confirm",
     ]
 
@@ -935,7 +949,7 @@ def test_delete_meeting_agenda_item_schema() -> None:
     tool = _tools(create_app(_make_settings()))["delete_meeting_agenda_item"]
     assert (
         tool.description
-        == "Delete a meeting agenda item with its outcomes.\n\nRequires OpenProject 17.6+. Rejected while the meeting is closed. This cannot be undone.\n"
+        == "Delete a meeting agenda item with its outcomes.\n\nRequires OpenProject 17.6+. Rejected while the meeting is closed. This cannot be undone. The result's\n`position` is the one read just before the delete; a reorder in between can outdate it.\n"
     )
     assert tool.output_schema is None
     assert tool.parameters == {
@@ -1366,7 +1380,12 @@ def test_create_meeting_section_schema() -> None:
         "properties": {
             "meeting_id": {"title": "Meeting Id", "type": "integer"},
             "title": {"title": "Title", "type": "string"},
-            "position": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None, "title": "Position"},
+            "position": {
+                "anyOf": [{"type": "integer"}, {"type": "null"}],
+                "default": None,
+                "description": "Place among the meeting's sections, 1 = first; the others shift.",
+                "title": "Position",
+            },
             "backlog": {"anyOf": [{"type": "boolean"}, {"type": "null"}], "default": None, "title": "Backlog"},
             "confirm": {
                 "default": False,

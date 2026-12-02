@@ -236,6 +236,16 @@ EXPECTED_WRITE_RESULT_FIELD_ORDER: dict[str, list[str]] = {
         "validation_errors",
         "result",
     ],
+    "BulkMeetingAgendaItemWriteResult": [
+        "action",
+        "confirmed",
+        "requires_confirmation",
+        "total",
+        "succeeded",
+        "failed",
+        "message",
+        "items",
+    ],
     "BulkWorkPackageWriteResult": [
         "action",
         "confirmed",
@@ -316,6 +326,7 @@ EXPECTED_WRITE_RESULT_FIELD_ORDER: dict[str, list[str]] = {
         "validation_errors",
         "result",
         "target",
+        "position",
     ],
     "MeetingOutcomeWriteResult": [
         "action",
@@ -587,15 +598,19 @@ def test_write_result_field_order_unchanged(name: str) -> None:
     assert actual == EXPECTED_WRITE_RESULT_FIELD_ORDER[name]
 
 
+BATCH_SHAPED_WRITE_RESULTS = ("BulkWorkPackageWriteResult", "BulkMeetingAgendaItemWriteResult")
+
+
 def test_confirmation_header_subclasses_are_registered() -> None:
     for name in sorted(EXPECTED_WRITE_RESULT_FIELD_ORDER):
-        if name == "BulkWorkPackageWriteResult":
+        if name in BATCH_SHAPED_WRITE_RESULTS:
             continue
         cls = getattr(models, name)
         assert issubclass(cls, models.ConfirmationHeader), f"{name} should subclass ConfirmationHeader"
-    assert not issubclass(models.BulkWorkPackageWriteResult, models.ConfirmationHeader), (
-        "BulkWorkPackageWriteResult is deliberately excluded (no `ready` field, batch-shaped)"
-    )
+    for name in BATCH_SHAPED_WRITE_RESULTS:
+        assert not issubclass(getattr(models, name), models.ConfirmationHeader), (
+            f"{name} is deliberately excluded (no `ready` field, batch-shaped)"
+        )
 
 
 @pytest.mark.asyncio

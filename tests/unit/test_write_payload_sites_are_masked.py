@@ -42,15 +42,12 @@ UNMASKED: dict[tuple[str, str, str], str] = {
     ("group_service.py", "create", "{'name': name, 'user_ids': user_ids or []}"): CALLER_INPUT,
     ("group_service.py", "delete", "{'id': group_id}"): CALLER_INPUT,
     ("group_service.py", "update", "{}"): CALLER_INPUT,
-    (
-        "meeting_agenda_item_service.py",
-        "create",
-        "await self._build_write_payload(meeting_id=meeting_id, title=title, notes=notes, duration_in_minutes=duration_in_minutes, item_type=item_type, work_package_id=resolved_work_package_id, meeting_section_id=meeting_section_id)",
-    ): CALLER_INPUT,
+    ("meeting_agenda_item_service.py", "_create_preview", "payload"): PARAMETER,
+    ("meeting_agenda_item_service.py", "_send_create", "payload"): PARAMETER,
     (
         "meeting_agenda_item_service.py",
         "update",
-        "await self._build_write_payload(meeting_id=None, title=title, notes=notes, duration_in_minutes=duration_in_minutes, item_type=item_type, work_package_id=resolved_work_package_id, meeting_section_id=meeting_section_id)",
+        "await self._build_write_payload(meeting_id=None, title=title, notes=notes, duration_in_minutes=duration_in_minutes, item_type=item_type, work_package_id=resolved_work_package_id, meeting_section_id=meeting_section_id, position=position)",
     ): CALLER_INPUT,
     (
         "meeting_outcome_service.py",

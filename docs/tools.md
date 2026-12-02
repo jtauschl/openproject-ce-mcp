@@ -428,14 +428,15 @@ and loses the one it had; a parent with dated children keeps its span.
 
 ### Bulk writes vs. parallel single calls
 
-`bulk_create_work_packages`/`bulk_update_work_packages` process items strictly
+`bulk_create_work_packages`/`bulk_update_work_packages` (and `bulk_create_meeting_agenda_items`, which sends the
+items of an agenda in list order) process items strictly
 sequentially, one at a time — this is deliberate, not a missing optimization:
 each item's outcome is independent (one item's rejection never blocks the
 rest of the batch), and items are processed in the order given. Neither
 guarantee holds if you instead issue N parallel `create_work_package`/
 `update_work_package` calls yourself. Note this is *processing* order, not a
 monotonic-ID guarantee, and items cannot reference each other's IDs within
-the same batch — every item's payload is built before any item is sent.
+the same batch — the tool validates the whole list before the first item is sent.
 
 **Use `bulk_*` when per-item failure isolation or a single consolidated
 result matters** — you get one report covering every item's success/failure
@@ -572,8 +573,9 @@ later still). Meeting Outcomes require 17.6+ throughout.
 | `list_meeting_agenda_items` | List a meeting's agenda items (unpaginated server-side; `offset`/`limit` applied client-side) (requires OpenProject 17.4+ — uses the meeting-nested `GET meetings/{id}/agenda_items` route) |
 | `list_work_package_meeting_agenda_items` | List meeting agenda items linked to a work package; under a restricted `OPENPROJECT_READ_PROJECTS`, only items of meetings in projects it covers (unpaginated server-side; `offset`/`limit` applied client-side) (requires OpenProject 17.7+ — the `GET work_packages/{id}/meeting_agenda_items` route does not exist server-side before 17.7) |
 | `get_meeting_agenda_item` | Fetch a single meeting agenda item by id (requires OpenProject 17.6+ — uses the top-level `meeting_agenda_items/{id}` route, which does not exist before 17.6) |
-| `create_meeting_agenda_item` | Validate and then create a meeting agenda item, optionally linked to a work package or a section; only writes when called again with `confirm=true` (requires OpenProject 17.6+, for the same reason as `get_meeting_agenda_item` above) |
-| `update_meeting_agenda_item` | Validate and then update a meeting agenda item; only writes when called again with `confirm=true` (requires OpenProject 17.6+, for the same reason as `get_meeting_agenda_item` above) |
+| `create_meeting_agenda_item` | Validate and then create a meeting agenda item, optionally linked to a work package or a section and placed at a `position` (1 = first, the later items move down); only writes when called again with `confirm=true` (requires OpenProject 17.6+, for the same reason as `get_meeting_agenda_item` above) |
+| `bulk_create_meeting_agenda_items` | Create several agenda items of one meeting in one call, strictly in list order (not atomic; a rejected item is skipped); the preview only prepares each item, OpenProject checks it on `confirm=true`; a transport failure of an item says "not stored" when the create request never left (or a preparatory read failed) and "outcome unknown" once the create POST was sent; per item `position` and `meeting_section_id` (requires OpenProject 17.6+, for the same reason as `get_meeting_agenda_item` above) |
+| `update_meeting_agenda_item` | Validate and then update a meeting agenda item, including its `position` or a move to another section; only writes when called again with `confirm=true` (requires OpenProject 17.6+, for the same reason as `get_meeting_agenda_item` above) |
 | `delete_meeting_agenda_item` | Validate and then delete a meeting agenda item; only deletes when called again with `confirm=true` (requires OpenProject 17.6+, for the same reason as `get_meeting_agenda_item` above) |
 | `list_meeting_outcomes` | List an agenda item's outcomes (unpaginated server-side; `offset`/`limit` applied client-side) (requires OpenProject 17.6+) |
 | `get_meeting_outcome` | Fetch a single meeting outcome by id (requires OpenProject 17.6+) |
@@ -582,8 +584,8 @@ later still). Meeting Outcomes require 17.6+ throughout.
 | `delete_meeting_outcome` | Validate and then delete a meeting outcome; only deletes when called again with `confirm=true` (requires OpenProject 17.6+) |
 | `list_meeting_sections` | List a meeting's sections (unpaginated server-side; `offset`/`limit` applied client-side) (requires OpenProject 17.4+) |
 | `get_meeting_section` | Fetch a single meeting section by id (requires OpenProject 17.6+) |
-| `create_meeting_section` | Validate and then create a meeting section; `backlog` may only be set here, not via `update_meeting_section`; only writes when called again with `confirm=true` (requires OpenProject 17.6+) |
-| `update_meeting_section` | Validate and then update a meeting section's title/position; only writes when called again with `confirm=true` (requires OpenProject 17.6+) |
+| `create_meeting_section` | Validate and then create a meeting section; `backlog` may only be set here, not via `update_meeting_section`; placed at a `position` (1 = first, the others shift); only writes when called again with `confirm=true` (requires OpenProject 17.6+) |
+| `update_meeting_section` | Validate and then update a meeting section's title and `position` (1 = first, the others shift); only writes when called again with `confirm=true` (requires OpenProject 17.6+) |
 | `delete_meeting_section` | Validate and then delete a meeting section; only deletes when called again with `confirm=true` (requires OpenProject 17.6+) |
 | `list_recurring_meetings` | List recurring meeting series globally or scoped to a project (requires OpenProject 17.4+) |
 | `get_recurring_meeting` | Fetch a single recurring meeting series by id (requires OpenProject 17.4+) |

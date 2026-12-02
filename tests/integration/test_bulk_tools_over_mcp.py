@@ -1,4 +1,4 @@
-"""The bulk work-package tools as an MCP client sees them.
+"""The bulk tools as an MCP client sees them.
 
 The other integration tests call the client or the tool functions directly,
 which skips the SDK layer that decides what an error looks like to the agent.
@@ -14,7 +14,7 @@ import pytest
 from mcp import types
 from mcp.client import Client
 
-from openproject_ce_mcp.client import OpenProjectClient
+from openproject_ce_mcp.client import NotFoundError, OpenProjectClient
 from openproject_ce_mcp.server import create_app
 from openproject_ce_mcp.strict_mcpserver import StrictMCPServer
 
@@ -127,3 +127,50 @@ async def test_bulk_update_with_a_work_package_field_in_select_reports_why_and_w
     assert result.is_error is True
     assert "[validation_error] select field 'status' is not a valid WorkPackageWriteResult field" in _text(result)
     assert (await client.work_package.get(created.work_package_id)).subject == subject
+
+
+async def test_bulk_create_meeting_agenda_items_stores_the_list_order_and_reports_each_position(
+    mcp_server: StrictMCPServer, client: OpenProjectClient, test_project: str, meeting_ids: list[int]
+) -> None:
+    try:
+        meeting = await client.meeting.create(
+            project=test_project, title=f"[integration-test] bulk agenda {uuid.uuid4().hex[:8]}", confirm=True
+        )
+    except NotFoundError:
+        pytest.skip("Meetings module not installed/enabled, or OpenProject < 17.4, on this instance")
+    meeting_ids.append(meeting.meeting_id)
+    try:
+        probe = await client.meeting_agenda_item.create(meeting_id=meeting.meeting_id, title="probe", confirm=True)
+    except NotFoundError:
+        pytest.skip("meeting_agenda_items endpoint not available (requires OpenProject 17.6+)")
+    await client.meeting_agenda_item.delete(agenda_item_id=probe.agenda_item_id, confirm=True)
+    titles = [f"agenda item {n}" for n in range(1, 10)]
+
+    async with _connect(mcp_server) as mcp:
+        preview = await _call_ok(
+            mcp,
+            "bulk_create_meeting_agenda_items",
+            {"meeting_id": meeting.meeting_id, "items": [{"title": title} for title in titles]},
+        )
+        assert preview["requires_confirmation"] is True
+        assert (await client.meeting_agenda_item.list_for_meeting(meeting.meeting_id)).results == []
+
+        created = await _call_ok(
+            mcp,
+            "bulk_create_meeting_agenda_items",
+            {
+                "meeting_id": meeting.meeting_id,
+                "items": [{"title": title} for title in titles],
+                "select": ["agenda_item_id", "position"],
+                "confirm": True,
+            },
+        )
+
+    assert (created["confirmed"], created["succeeded"], created["failed"]) == (True, 9, 0)
+    assert [item["index"] for item in created["items"]] == list(range(9))
+    reported = [(item["result"]["agenda_item_id"], item["result"]["position"]) for item in created["items"]]
+    listed = await client.meeting_agenda_item.list_for_meeting(meeting.meeting_id)
+    stored = {row.id: (row.position, row.title) for row in listed.results}
+    assert [stored[agenda_item_id][1] for agenda_item_id, _ in reported] == titles
+    assert [stored[agenda_item_id][0] for agenda_item_id, _ in reported] == [position for _, position in reported]
+    assert [position for _, position in reported] == sorted(position for _, position in reported)

@@ -14,7 +14,7 @@ from dataclasses import dataclass, is_dataclass
 from dataclasses import fields as dataclass_fields
 from typing import Any
 
-from .models import BatchWorkPackageReadItemResult, BulkWorkPackageItemResult
+from .models import BatchWorkPackageReadItemResult, BulkMeetingAgendaItemRow, BulkWorkPackageItemResult
 
 
 @dataclass
@@ -186,6 +186,7 @@ def _drops_payload(value: Any) -> bool:
 _SELECT_NESTED_FIELD: dict[type, str] = {
     BatchWorkPackageReadItemResult: "work_package",
     BulkWorkPackageItemResult: "result",
+    BulkMeetingAgendaItemRow: "result",
 }
 
 
