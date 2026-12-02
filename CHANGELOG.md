@@ -165,6 +165,7 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - `get_user` and `list_users` report `locked` from the account status; it was always null. Hiding `status` or `locked` hides both in user results.
 - `get_user` returns `auth_source` for a user with an LDAP auth source; it was always null.
 - `get_storage` and `list_storages` return `tenant_id` and `drive_id` of OneDrive storages, and `create_storage` sends them under the names the server reads; they were dropped before.
+- Writes read only the options of the fields they set; an update on a project with thousands of possible parents took over a minute (#66).
 
 ### Security
 

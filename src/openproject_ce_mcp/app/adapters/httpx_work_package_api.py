@@ -8,21 +8,13 @@ auto-percentage/auto-remaining-time derivation) lives here; all of that is a
 `WorkPackageService` concern (see `app/ports/work_package_api.py`'s module
 docstring).
 
-`parse_form` is the one exception with actual I/O, and only when called with
-`resolve_links=True`: fields whose candidate set is unbounded (any
-`User`-typed field, e.g. `responsible`, or a user/version reference custom
-field) never embed `allowedValues` -- OpenProject links a pre-filtered
-collection instead (`schema[field]._links.allowedValues.href`). With
-`resolve_links=True`, `parse_form` dereferences that link into
-`_embedded.allowedValues` (via `_resolve_linked_allowed_values`, which
-returns a new schema dict rather than mutating the input) before handing the
-schema to the Service, so `WorkPackageService`'s option-matching stays
-pure/no-I/O as documented, always seeing an embedded list. Mirrors
-`HttpxProjectApi.list_available_parent_projects`'s identical link-dereference
-shape for the `parent` field. Defaults to `resolve_links=False` (no I/O,
-matching every call site except the dedicated schema probe) -- see
-`app/ports/work_package_api.py`'s `parse_form` docstring for which call
-sites need which.
+`field_options` is the one method with read I/O besides the plain HTTP translations: fields whose candidate set
+is unbounded (any `User`-typed field, e.g. `responsible`, or a user/version reference custom field) never embed
+`allowedValues` -- OpenProject links a pre-filtered collection instead (`_links.allowedValues.href`). The
+Service asks for the options of exactly the field it is about to match a value against, and gets that field back
+with the collection embedded (paged, through the adapter's host guard), so its option-matching stays pure. A
+field the write does not set is never dereferenced: the `parent` collection alone can hold every work package of a
+project. `parse_form` only unwraps a form answer.
 
 No `httpx` import (depends on the `Transport` Protocol only). Owns the pure
 normalize_* HAL->model translation functions, matching the Projects/Versions
@@ -54,7 +46,7 @@ from functools import partial
 from typing import Any
 
 from ...models import SortCriterion, WorkPackageDetail, WorkPackageSummary
-from ..ports.project_resolution import WorkPackageResolutionContext
+from ..ports.project_resolution import AllowedValuesCache
 from ..ports.scoped_reference import ScopedReference, VisibleReferences
 from ..ports.work_package_api import (
     WorkPackageFormResult,
@@ -72,7 +64,7 @@ from ._custom_fields import (
     extract_custom_fields,
     links_references,
 )
-from ._linked_options import read_linked_options
+from ._linked_options import field_with_linked_options
 from ._text import FORMATTABLE_LIMIT, SUBJECT_LIMIT, link_to_api_path, unnamed
 from ._text import delimit_user_content as _delimit_user_content
 from ._text import extract_formattable_text_with_meta as _extract_formattable_text_with_meta
@@ -421,55 +413,18 @@ class HttpxWorkPackageApi:
         safe_ref = _valid_work_package_ref(work_package_ref)
         return await self._transport.post_json(f"work_packages/{safe_ref}/form", json_body=payload)
 
-    async def parse_form(
-        self,
-        form: dict[str, Any],
-        *,
-        resolve_links: bool = False,
-        allowed_values_cache: WorkPackageResolutionContext | None = None,
-    ) -> WorkPackageFormResult:
+    def parse_form(self, form: dict[str, Any]) -> WorkPackageFormResult:
         embedded = form.get("_embedded") or {}
-        schema = embedded.get("schema") or {}
-        if resolve_links:
-            schema = await self._resolve_linked_allowed_values(schema, cache=allowed_values_cache)
         return WorkPackageFormResult(
             payload=embedded.get("payload", {}),
             validation_errors=_normalize_form_validation_errors(embedded.get("validationErrors")),
-            schema=schema,
+            schema=embedded.get("schema") or {},
         )
 
-    async def _resolve_linked_allowed_values(
-        self, schema: dict[str, Any], *, cache: WorkPackageResolutionContext | None
-    ) -> dict[str, Any]:
-        """Dereference every schema field's `_links.allowedValues.href` that
-        isn't already embedded, returning a new schema dict -- the input is
-        never mutated in place, so a caller holding a reference to the
-        original `form`/schema sees it unchanged.
-
-        `cache`, when given, is consulted/populated by the resolved `href`
-        itself -- see `WorkPackageResolutionContext.get_allowed_values`'s
-        docstring for why href is the safe cache key (it already encodes
-        whether the dereferenced set is project-scoped or scoped to one
-        individual work package)."""
-        resolved: dict[str, Any] = dict(schema)
-        for key, field in schema.items():
-            if not isinstance(field, dict) or (field.get("_embedded") or {}).get("allowedValues") is not None:
-                # Either not a field dict, or already carries an embedded
-                # allowedValues list -- both cases resolve locally, no I/O.
-                continue
-            link = (field.get("_links") or {}).get("allowedValues")
-            if not isinstance(link, dict):
-                continue
-            href = link.get("href")
-            if not isinstance(href, str) or not href:
-                continue
-            elements = cache.get_allowed_values(href) if cache is not None else None
-            if elements is None:
-                elements = await read_linked_options(self._transport, self._link_to_api_path(href))
-                if cache is not None:
-                    cache.store_allowed_values(href, elements)
-            resolved[key] = {**field, "_embedded": {**(field.get("_embedded") or {}), "allowedValues": elements}}
-        return resolved
+    async def field_options(self, field: dict[str, Any], *, cache: AllowedValuesCache | None = None) -> dict[str, Any]:
+        return await field_with_linked_options(
+            field, transport=self._transport, to_api_path=self._link_to_api_path, cache=cache
+        )
 
     async def commit_create(self, payload: dict[str, Any], *, text_limit: int | None) -> WorkPackageRecord:
         response = await self._transport.post_json("work_packages", json_body=payload)

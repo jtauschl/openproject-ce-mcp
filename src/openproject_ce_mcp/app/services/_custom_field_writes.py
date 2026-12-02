@@ -1,8 +1,10 @@
 """Writing `custom_fields` into a form payload, one rule for every entity that has them.
 
 A key is `customField<N>` or the field's name; the value is resolved against the schema of the form
-that will be committed. Clearing follows the server's representer: a plain field takes `null`, a
-link field `{"href": null}` (single value) or `[]` (multi value).
+that will be committed. The options of a field that links them are read only when a value is matched
+against them (`field_options`), never for a hidden field, a clear or a value refused earlier. Clearing
+follows the server's representer: a plain field takes `null`, a link field `{"href": null}` (single value)
+or `[]` (multi value).
 
 Functions only, in an underscore-prefixed module: every public class under app/services/ must be
 named `*Service`/`*Resolver`.
@@ -10,6 +12,7 @@ named `*Service`/`*Resolver`.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from ...config import Settings
@@ -19,6 +22,8 @@ from ..ports.scoped_reference import ScopedReferencesAllowedBulkCheck
 from ..resource_href import ResourceLinks
 from ._schema_write_helpers import _trim_text, resolve_custom_field_key, resolve_custom_field_links
 from ._scoped_references import field_with_visible_options
+
+FieldOptionsReader = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
 def ensure_custom_fields_input_writable(entity: str, custom_fields: dict[str, Any], *, settings: Settings) -> None:
@@ -58,6 +63,7 @@ async def apply_custom_fields(
     settings: Settings,
     resource_links: ResourceLinks,
     check: ScopedReferencesAllowedBulkCheck,
+    field_options: FieldOptionsReader,
 ) -> None:
     for raw_key, raw_value in custom_fields.items():
         schema_key = resolve_custom_field_key(
@@ -82,7 +88,9 @@ async def apply_custom_fields(
             raise InvalidInputError(
                 f"OpenProject custom field '{schema_key}' takes values or null as a whole, not null inside a list."
             )
-        field = await field_with_visible_options(field, links=resource_links, settings=settings, check=check)
+        field = await field_with_visible_options(
+            await field_options(field), links=resource_links, settings=settings, check=check
+        )
         hrefs = resolve_custom_field_links(field, raw_value, schema_key, subject=subject)
         if _is_multi_value(field):
             links[schema_key] = [{"href": href} for href in hrefs]

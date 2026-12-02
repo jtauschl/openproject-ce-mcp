@@ -52,6 +52,7 @@ from ..policies import project_policy as project_policy_module
 from ..policies import scope as scope_policy
 from ..policies.scope import ensure_project_link_allowed, payload_allowed
 from ..ports.project_api import ProjectApi, ProjectRecord
+from ..ports.project_resolution import AllowedValuesMemo
 from ..ports.scoped_reference import ScopedReferencesAllowedBulkCheck
 from ..resolvers.project_query import fetch_project_records, project_payload_name
 from ..resolvers.project_resolver import ProjectResolver
@@ -598,9 +599,7 @@ class ProjectService:
         payload: dict[str, Any] = {}
         parent_target: ResolvedParentProject | None = None
         links: dict[str, dict[str, str | None]] = {}
-        schema_result = await self._api.get_schema(
-            project_id=project_id, draft_payload=payload, custom_field_options=bool(custom_fields) and copy_of is None
-        )
+        schema_result = await self._api.get_schema(project_id=project_id, draft_payload=payload)
         schema = schema_result.schema
 
         if name is not None:
@@ -656,6 +655,7 @@ class ProjectService:
                 settings=self._settings,
                 resource_links=self._resource_links,
                 check=self._references_allowed,
+                field_options=functools.partial(self._api.field_options, cache=AllowedValuesMemo()),
             )
         if links:
             payload["_links"] = links

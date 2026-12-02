@@ -212,12 +212,14 @@ _TRANSPORT_OWNER = "Transport"
 _WIRE_PARAMETERS = frozenset(
     {
         ("ActivityApi", "to_record.payload"),
+        ("AllowedValuesCache", "store_allowed_values.elements"),
         ("CostApi", "to_cost_entry_record.payload"),
         ("CostApi", "to_cost_type_record.payload"),
         ("CostApi", "to_costs_by_type_result.payload"),
         ("GithubGitlabLinkApi", "to_github_pull_request_record.payload"),
         ("GithubGitlabLinkApi", "to_gitlab_issue_record.payload"),
         ("GithubGitlabLinkApi", "to_gitlab_merge_request_record.payload"),
+        ("ProjectApi", "field_options.field"),
         ("ProjectApi", "list_available_parent_projects.schema"),
         ("RelationApi", "to_record.payload"),
         ("ReminderApi", "to_record.payload"),
@@ -226,6 +228,7 @@ _WIRE_PARAMETERS = frozenset(
         ("TimeEntryApi", "project_link_title_and_id.link"),
         ("TimeEntryApi", "to_activity_record.payload"),
         ("TimeEntryApi", "to_record.payload"),
+        ("WorkPackageApi", "field_options.field"),
         ("WorkPackageApi", "parse_form.form"),
         ("WorkPackageApi", "to_record.payload"),
     }

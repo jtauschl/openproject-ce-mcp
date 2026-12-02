@@ -11,6 +11,7 @@ import pytest
 
 from openproject_ce_mcp.app.adapters.httpx_project_api import HttpxProjectApi
 from openproject_ce_mcp.app.errors import OpenProjectServerError
+from openproject_ce_mcp.app.ports.project_resolution import AllowedValuesMemo
 from openproject_ce_mcp.app.ports.scoped_reference import ScopedReference, VisibleReferences
 from openproject_ce_mcp.app.transport.httpx_transport import HttpxTransport
 from openproject_ce_mcp.models import SortCriterion
@@ -262,9 +263,11 @@ async def test_a_user_field_reads_its_linked_members_so_a_name_can_be_resolved()
         )
 
     async with _client(handler) as http_client:
-        result = await _api(http_client).get_schema(project_id=6, draft_payload={}, custom_field_options=True)
+        api = _api(http_client)
+        result = await api.get_schema(project_id=6, draft_payload={})
+        field = await api.field_options(result.schema["customField10"])
 
-    assert result.schema["customField10"]["_embedded"]["allowedValues"][0]["name"] == "Jane Doe"
+    assert field["_embedded"]["allowedValues"][0]["name"] == "Jane Doe"
     assert "_embedded" not in result.schema["parent"]
     assert requested == ["/api/v3/projects/6/form", "/api/v3/principals?filters=%5B%5D&offset=1&pageSize=100"]
 
@@ -292,9 +295,11 @@ async def test_a_member_past_the_first_page_of_a_user_field_is_among_the_options
         return httpx.Response(200, json={"total": len(members), "_embedded": {"elements": elements}}, request=request)
 
     async with _client(handler) as http_client:
-        result = await _api(http_client).get_schema(project_id=6, draft_payload={}, custom_field_options=True)
+        api = _api(http_client)
+        result = await api.get_schema(project_id=6, draft_payload={})
+        field = await api.field_options(result.schema["customField10"])
 
-    options = result.schema["customField10"]["_embedded"]["allowedValues"]
+    options = field["_embedded"]["allowedValues"]
     assert [option["name"] for option in options] == [f"Member {n}" for n in range(1, 251)]
     assert [page["offset"] for page in pages] == ["1", "2", "3"]
     assert {page["filters"] for page in pages} == {"[]"}
@@ -316,8 +321,10 @@ async def test_a_linked_option_collection_without_a_total_is_an_error_not_a_shor
         return httpx.Response(200, json={"_embedded": {"elements": [{"name": "Jane"}]}}, request=request)
 
     async with _client(handler) as http_client:
+        api = _api(http_client)
+        result = await api.get_schema(project_id=6, draft_payload={})
         with pytest.raises(OpenProjectServerError, match="without a total"):
-            await _api(http_client).get_schema(project_id=6, draft_payload={}, custom_field_options=True)
+            await api.field_options(result.schema["customField10"])
 
 
 @pytest.mark.asyncio
@@ -336,11 +343,15 @@ async def test_user_attributes_that_link_the_same_members_read_them_once() -> No
         return httpx.Response(200, json={"total": 1, "_embedded": {"elements": [{"name": "Jane"}]}}, request=request)
 
     async with _client(handler) as http_client:
-        result = await _api(http_client).get_schema(project_id=6, draft_payload={}, custom_field_options=True)
+        api = _api(http_client)
+        result = await api.get_schema(project_id=6, draft_payload={})
+        cache = AllowedValuesMemo()
+        owner = await api.field_options(result.schema["customField10"], cache=cache)
+        reviewer = await api.field_options(result.schema["customField11"], cache=cache)
 
     assert len(reads) == 1
-    assert result.schema["customField10"]["_embedded"]["allowedValues"] == [{"name": "Jane"}]
-    assert result.schema["customField11"]["_embedded"]["allowedValues"] == [{"name": "Jane"}]
+    assert owner["_embedded"]["allowedValues"] == [{"name": "Jane"}]
+    assert reviewer["_embedded"]["allowedValues"] == [{"name": "Jane"}]
 
 
 @pytest.mark.asyncio
@@ -385,9 +396,12 @@ async def test_embedded_options_are_not_read_again() -> None:
         return httpx.Response(200, json=_form(schema), request=request)
 
     async with _client(handler) as http_client:
-        await _api(http_client).get_schema(project_id=None, draft_payload={}, custom_field_options=True)
+        api = _api(http_client)
+        result = await api.get_schema(project_id=None, draft_payload={})
+        field = await api.field_options(result.schema["customField8"])
 
     assert calls == ["POST"]
+    assert field == result.schema["customField8"]
 
 
 @pytest.mark.asyncio
@@ -399,8 +413,10 @@ async def test_a_linked_option_list_on_another_host_is_never_contacted() -> None
         return httpx.Response(200, json=_form(schema), request=request)
 
     async with _client(handler) as http_client:
+        api = _api(http_client)
+        result = await api.get_schema(project_id=6, draft_payload={})
         with pytest.raises(OpenProjectServerError, match="unexpected link host"):
-            await _api(http_client).get_schema(project_id=6, draft_payload={}, custom_field_options=True)
+            await api.field_options(result.schema["customField10"])
 
 
 @pytest.mark.asyncio

@@ -546,8 +546,9 @@ fields resolve by name rather than numeric ID:
 | Update, type + version + sprint by name, one custom field, closing status without explicit remaining time | `12 + L` requests | `6 + L` requests |
 
 `L` is the number of distinct, not-yet-cached `allowedValues` schema hrefs
-the batch touches (e.g. a User-typed custom field's candidate list) —
-data-dependent, no fixed upper bound. A simpler mix of optional fields costs
+of the fields the batch's items set (e.g. a User-typed custom field's candidate
+list); a field no item sets is never read. `L` is data-dependent, with no fixed
+upper bound. A simpler mix of optional fields costs
 less than the table's worked examples — e.g. update with just a type and
 version by name, no custom fields or status change, runs closer to `8 + L`
 first item / `4 + L` later items. Spreading a batch across multiple projects
@@ -556,8 +557,8 @@ per-href caches this counts on are scoped to what's already been seen in the
 batch.
 
 The two scenarios land so differently because **create batches well, update
-doesn't**: same-project/type/version lookups and dereferenced `allowedValues`
-schema fields are cached across the whole batch, so item 2+ in a uniform
+doesn't**: same-project/type/version lookups and the `allowedValues` collections of
+the fields the items set are cached across the whole batch, so item 2+ in a uniform
 create batch is cheap. `update` additionally requires one uncached
 `GET` of the current record per item (needed for its `lockVersion`), and its
 `allowedValues` hrefs are frequently work-package-specific rather than

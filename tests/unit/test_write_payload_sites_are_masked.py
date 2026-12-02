@@ -77,7 +77,8 @@ UNMASKED: dict[tuple[str, str, str], str] = {
     (
         "app/services/project_service.py",
         "_build_write_payload",
-        "apply_custom_fields(payload, links, schema, custom_fields, subject='project', settings=self._settings, resource_links=self._resource_links, check=self._references_allowed)"
+        "apply_custom_fields(payload, links, schema, custom_fields, subject='project', settings=self._settings, resource_links=self._resource_links, check=self._references_allowed,"
+        " field_options=functools.partial(self._api.field_options, cache=AllowedValuesMemo()))"
         " | links['parent'] = {'href': None}"
         " | links['parent'] = {'href': _api_href(f'projects/{parent_summary.id}', api_prefix=self._api_prefix)}"
         " | links['status'] = {'href': self._resolve_status_href(schema, status)}"
@@ -86,7 +87,7 @@ UNMASKED: dict[tuple[str, str, str], str] = {
         " | payload['identifier'] = identifier | payload['name'] = name | payload['public'] = public"
         " | payload['statusExplanation'] = {'format': 'markdown', 'raw': status_explanation}"
         " | self._api.get_copy_schema(copy_of, draft_payload=payload)"
-        " | self._api.get_schema(project_id=project_id, draft_payload=payload, custom_field_options=bool(custom_fields) and copy_of is None)"
+        " | self._api.get_schema(project_id=project_id, draft_payload=payload)"
         " | {}",
     ): REQUEST_BODY,
     (
