@@ -7,8 +7,8 @@ set -euo pipefail
 
 target_dir="${1:?usage: install-shfmt.sh <target-dir>}"
 
-version="3.14.1"
-sha256="76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf"
+version="3.15.0"
+sha256="f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41"
 
 tmp="$(mktemp "$target_dir/.shfmt.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT

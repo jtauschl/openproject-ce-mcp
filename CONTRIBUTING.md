@@ -45,7 +45,7 @@ python3 -m venv .venv
 ## Run tests
 
 Before pushing, run the full gate: `./dev ci` (lint, types, tests with the
-coverage gate, build). Besides `uv`, it needs `shellcheck`, `shfmt` 3.14.1
+coverage gate, build). Besides `uv`, it needs `shellcheck`, `shfmt` 3.15.0
 and `actionlint` on your `PATH`. `./dev test` runs the unit tests alone.
 
 **Unit tests** (no network — run against `httpx` mocks):
