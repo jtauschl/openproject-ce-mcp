@@ -13,6 +13,7 @@ from typing import Any
 
 from ...work_package_reference import is_numeric_ref
 from ..errors import InvalidInputError
+from ..policies.custom_field_keys import parse_custom_key, parse_typed_custom_key
 from ..policies.scope import id_from_href
 
 _SUBJECT_LIMIT = 255
@@ -134,19 +135,21 @@ def _resolve_custom_field_option_href(field: dict[str, Any], key: str, raw_value
 
 
 def resolve_custom_field_key(schema: dict[str, Any], raw_key: str, *, subject: str) -> str:
+    """A custom field of the schema by its key or its name, and nothing else: the schema also holds the built-in
+    properties (`subject`, `_links`, `lockVersion`), which a custom field write must never reach."""
     normalized = str(raw_key).strip()
     if not normalized:
         raise InvalidInputError("custom field keys must not be empty.")
-    if normalized in schema:
-        return normalized
-    if normalized.casefold().startswith("customfield") and normalized[11:].isdigit():
-        candidate = f"customField{normalized[11:]}"
-        if candidate in schema:
-            return candidate
+    typed = parse_typed_custom_key(normalized)
+    if typed is not None:
+        if typed.key in schema:
+            return typed.key
+        raise InvalidInputError(f"OpenProject custom field '{raw_key}' is not available for this {subject}.")
     named = [
         key
         for key, field in schema.items()
-        if key.startswith("customField")
+        if (parsed := parse_custom_key(key)) is not None
+        and not parsed.is_comment
         and isinstance(field, dict)
         and (name := _trim_text(field.get("name")))
         and name.casefold() == normalized.casefold()

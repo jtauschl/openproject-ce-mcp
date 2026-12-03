@@ -48,6 +48,7 @@ from ..pagination import clamp_limit
 from ..policies import access, hidden_fields, project_query_policy
 from ..policies import project_policy as project_policy_module
 from ..policies import scope as scope_policy
+from ..policies.custom_field_keys import is_custom_comment_key, is_typed_custom_comment_key
 from ..policies.scope import ensure_project_link_allowed, payload_allowed, project_payload_name
 from ..ports.project_api import ParentProjectCandidate, ProjectApi, ProjectRecord
 from ..ports.project_resolution import AllowedValuesMemo
@@ -57,7 +58,7 @@ from ..resolvers.project_resolver import ProjectResolver
 from ..resource_href import ResourceLinks
 from ..version_gate import call_query_version_gated, call_version_gated
 from ._custom_field_filters import append_custom_field_filters
-from ._custom_field_masking import is_custom_comment_key, mask_custom_field_values
+from ._custom_field_masking import mask_custom_field_values
 from ._custom_field_writes import apply_custom_fields, ensure_custom_fields_input_writable
 from ._error_masking import redacted_server_errors, redacted_validation_errors
 from ._payload_masking import record_payload, shown_payload, stamped_results
@@ -448,7 +449,7 @@ class ProjectService:
             settings=self._settings,
         )
         project = source_record.summary
-        if any(is_custom_comment_key(key) for key in custom_fields or ()):
+        if any(is_typed_custom_comment_key(key) for key in custom_fields or ()):
             raise InvalidInputError(
                 "copy_project cannot set a custom field comment: OpenProject answers a copy request that names one "
                 "with HTTP 500."
@@ -714,14 +715,6 @@ class ProjectAdminService:
         self._resolver = resolver
         self._references_allowed = references_allowed
 
-    def _custom_field_definition_hidden(self, field: ProjectFieldSchema) -> bool:
-        """A hidden custom field is not offered for writing either: its name would give it away."""
-        if not field.key.startswith("customField"):
-            return False
-        return hidden_fields.field_hidden("project", "custom_fields", settings=self._settings) or (
-            hidden_fields.custom_field_hidden(field.name, field.key, settings=self._settings)
-        )
-
     def _without_uncovered_options(
         self, fields: Sequence[ProjectFieldSchema], schema: Mapping[str, Any]
     ) -> list[ProjectFieldSchema]:
@@ -786,11 +779,12 @@ class ProjectAdminService:
         ]
         # Non-writable/internal schema entries (id, timestamps, lockVersion, ...)
         # aren't useful to an agent discovering what it can set here.
-        writable_fields = [
-            field
-            for field in self._without_uncovered_options(fields, schema)
-            if field.writable and not self._custom_field_definition_hidden(field)
-        ]
+        writable_fields = hidden_fields.without_hidden_custom_definitions(
+            [field for field in self._without_uncovered_options(fields, schema) if field.writable],
+            schema,
+            entity="project",
+            settings=self._settings,
+        )
         return hidden_fields.apply_hidden_fields(
             "project_admin_context",
             ProjectAdminContext(

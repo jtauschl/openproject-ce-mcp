@@ -126,10 +126,10 @@ default tool set and save context.
 | `get_sprint` | Fetch a Backlogs sprint by id (requires OpenProject 17.3+) |
 | `list_backlog_buckets` | List Backlogs backlog buckets (requires Backlogs/OpenProject 17.6+), with an optional project filter and name search filter — omit `project` to list every backlog bucket visible to the current token, or pass it to list only that project's backlog buckets |
 | `get_backlog_bucket` | Fetch a Backlogs backlog bucket by id (requires OpenProject 17.6+) |
-| `create_project` | Validate and then create a project, with `custom_fields` for project attributes; only writes when called again with `confirm=true` |
+| `create_project` | Validate and then create a project, with `custom_fields` for project attributes (`customComment<N>` sets an attribute's comment; a key that names no custom field is refused); only writes when called again with `confirm=true` |
 | `copy_project` | Validate and then copy an existing project into a new project, with `custom_fields` for project attributes (not their comments: OpenProject fails a copy that names one); only starts the copy job when called again with `confirm=true` |
 | `get_job_status` | Fetch the current status of a background job such as project copy; `project` is the new project of a finished copy |
-| `update_project` | Validate and then update a project, with `custom_fields` for project attributes; only writes when called again with `confirm=true` |
+| `update_project` | Validate and then update a project, with `custom_fields` for project attributes (`customComment<N>` sets an attribute's comment, `null` removes it; a key that names no custom field is refused); only writes when called again with `confirm=true` |
 | `delete_project` | Validate and then delete a project; only deletes when called again with `confirm=true` |
 | `set_project_favorite` | Validate and then mark or unmark a project as a favorite (OpenProject 17.0+), based on `favorite`; only writes when called again with `confirm=true` |
 | `get_instance_configuration` | Return instance-level OpenProject configuration and active feature flags |

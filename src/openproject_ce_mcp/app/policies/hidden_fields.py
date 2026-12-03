@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import fields as dataclass_fields
 from dataclasses import is_dataclass
 from fnmatch import fnmatchcase
-from typing import Any, cast
+from typing import Any, Protocol, TypeVar, cast
 
 from ...config import HIDE_FIELD_ENV_BY_ENTITY, Settings
 from ..errors import InvalidInputError
+from .custom_field_keys import looks_like_custom_key, parse_custom_key, parse_typed_custom_key
 from .identity_fields import (
     IDENTITY_BY_ACTION,
     IDENTITY_FIELDS,
@@ -134,56 +136,184 @@ def ensure_field_writable(entity: str, field_name: str, *, settings: Settings) -
     raise InvalidInputError(f"OpenProject field '{field_name}' is hidden by {source} and cannot be written.")
 
 
-_CUSTOM_KEY = re.compile(r"(customField|customComment)([1-9]\d*)")
-
-
 def custom_field_key_hidden(key: str, *, entity: str, settings: Settings) -> bool:
     """True for a `customField<N>` or `customComment<N>` key the settings hide. A comment is part of its
-    field, so it is judged by the field's key: the pairing cannot depend on the field's value being
-    present next to it."""
-    match = _CUSTOM_KEY.fullmatch(key)
-    if match is None:
+    field, so it is judged by the field's key (the pairing cannot depend on the field's value being present next
+    to it) and by its own key."""
+    parsed = parse_custom_key(key)
+    if parsed is None:
         return False
-    kind, field_id = match.groups()
     if field_hidden(entity, "custom_fields", settings=settings):
         return True
-    if kind == "customComment" and field_hidden(entity, "custom_comments", settings=settings):
+    if parsed.is_comment and field_hidden(entity, "custom_comments", settings=settings):
         return True
-    field_key = f"customField{field_id}"
-    return custom_field_hidden(field_key, field_key, settings=settings)
+    return custom_field_hidden(parsed.field_key, parsed.field_key, settings=settings) or (
+        parsed.is_comment and custom_field_hidden(key, key, settings=settings)
+    )
+
+
+_DISPLAY_NAME_LIMIT = 255
+
+
+def _display_name(name: str) -> str:
+    """The name as the tools list it: runs of spaces collapsed, cut at 255 characters."""
+    text = " ".join(name.split())
+    return text if len(text) <= _DISPLAY_NAME_LIMIT else text[: _DISPLAY_NAME_LIMIT - 1].rstrip() + "…"
 
 
 def custom_field_hidden(field_name: str, key: str, *, settings: Settings) -> bool:
-    """Matches BOTH the resolved schema field name and the raw input key against
-    `settings.hide_custom_fields` glob patterns -- a caller might supply either
-    "customField12" or the human-readable name, and either could match a
-    configured hide pattern.
-    """
+    """Matches BOTH the field's name and the key against `settings.hide_custom_fields` glob patterns -- a caller
+    might supply either "customField12" or the human-readable name, and either could match a configured hide
+    pattern. The name counts as the server sent it, stripped, with its runs of spaces collapsed, and as the tools list it
+    (collapsed and cut at 255 characters), so a pattern copied from a listing matches too."""
     patterns = tuple(settings.hide_custom_fields)
     if not patterns:
         return False
-    candidates = {normalize_hide_token(field_name), normalize_hide_token(key)}
+    candidates = {
+        normalize_hide_token(field_name),
+        normalize_hide_token(field_name.strip()),
+        normalize_hide_token(" ".join(field_name.split())),
+        normalize_hide_token(_display_name(field_name)),
+        normalize_hide_token(key),
+    }
     return any(
         fnmatchcase(candidate, normalize_hide_token(pattern)) for pattern in patterns for candidate in candidates
     )
 
 
-def ensure_custom_field_input_writable(raw_key: str, *, settings: Settings) -> None:
-    """Checked BEFORE schema resolution, using the raw caller-supplied key on
-    both sides of the match (the schema key isn't known yet at this point in
-    create/update)."""
-    normalized = normalize_hide_token(str(raw_key).strip())
-    if normalized and custom_field_hidden(raw_key, raw_key, settings=settings):
+_RAW_KEY_PATTERN = re.compile(r"custom(?:field|comment)\d+")
+_GLOB = re.compile(r"[*?\[]")
+
+
+def custom_name_patterns(settings: Settings) -> list[str]:
+    """The custom field patterns that are not a raw key (`customField5`) written out: `Secret`, `custom*`, `*`."""
+    return [
+        pattern
+        for pattern in settings.hide_custom_fields
+        if _GLOB.search(pattern) or not _RAW_KEY_PATTERN.fullmatch(normalize_hide_token(pattern))
+    ]
+
+
+def custom_owner_name_hidden(field_key: str, *, settings: Settings, names: Mapping[str, str] | None) -> bool:
+    """The name part of the owner rule: whether the name of the field `field_key` matches a hide pattern.
+    `names` maps a field key to its name; an entry with an empty name is a known field without a name (the key is
+    still judged), a missing entry is an unknown name, hidden as soon as any name pattern is configured."""
+    name = (names or {}).get(field_key)
+    if name is not None:
+        return custom_field_hidden(name, field_key, settings=settings)
+    return bool(custom_name_patterns(settings))
+
+
+def custom_entry_hidden(attribute: str, *, entity: str, settings: Settings, names: Mapping[str, str] | None) -> bool:
+    """The owner rule for a `customField<N>` or `customComment<N>` key a server named: a comment is part of its
+    field, so both are judged by the field's key, the entity settings and the field's name, and by the entry's own
+    name where `names` holds one."""
+    parsed = parse_custom_key(attribute)
+    if parsed is None:
+        return False
+    own_name = (names or {}).get(attribute)
+    return (
+        custom_field_key_hidden(attribute, entity=entity, settings=settings)
+        or custom_owner_name_hidden(parsed.field_key, settings=settings, names=names)
+        or (own_name is not None and custom_field_hidden(own_name, attribute, settings=settings))
+    )
+
+
+def custom_key_hidden(key: str, *, entity: str, settings: Settings) -> bool:
+    """`custom_field_key_hidden` for a key a server named in a result or a payload: a key that starts like a custom
+    key but is none (a padded or differently cased spelling) is hidden as soon as any hide setting is active, as an
+    unknown attribute of an error is."""
+    if parse_custom_key(key) is None:
+        return looks_like_custom_key(key) and any_hide_active(settings)
+    return custom_field_key_hidden(key, entity=entity, settings=settings)
+
+
+def custom_definition_names(definitions: Iterable[tuple[str, Any]]) -> dict[str, str]:
+    """Field key to name for the custom fields among (key, name) pairs of a schema or a listing, a nameless one as
+    a known empty name; the input is the whole schema, so a field that is not writable still names its comment."""
+    return {
+        key: str(name) if isinstance(name, str) else ""
+        for key, name in definitions
+        if (parsed := parse_custom_key(key)) is not None and not parsed.is_comment
+    }
+
+
+def custom_definition_hidden(key: str, name: str, *, entity: str, settings: Settings, names: Mapping[str, str]) -> bool:
+    """One visibility decision for a custom definition a listing offers: the owner rule on its key, plus its own
+    name. A key that starts like a custom key but is not one (`customField012`) is dropped, not shown as an
+    ordinary definition. Anything else is no custom definition and stays."""
+    if not looks_like_custom_key(key):
+        return False
+    if parse_custom_key(key) is None:
+        return True
+    return custom_entry_hidden(key, entity=entity, settings=settings, names=names) or custom_field_hidden(
+        name, key, settings=settings
+    )
+
+
+class _Definition(Protocol):
+    @property
+    def key(self) -> str: ...
+
+    @property
+    def name(self) -> str: ...
+
+
+D = TypeVar("D", bound=_Definition)
+
+
+def without_hidden_custom_definitions(
+    definitions: Iterable[D], schema: Mapping[str, Any], *, entity: str, settings: Settings
+) -> list[D]:
+    """The definitions a context tool lists, minus the custom ones the settings hide. A name pattern is judged by
+    the name the server sent, not by the trimmed one a listing shows: that is the name a write is judged by."""
+    raw_names = {key: entry.get("name") for key, entry in schema.items() if isinstance(entry, dict)}
+    owner_names = custom_definition_names(raw_names.items())
+    return [
+        definition
+        for definition in definitions
+        if not custom_definition_hidden(
+            definition.key,
+            raw if isinstance(raw := raw_names.get(definition.key), str) else definition.name,
+            entity=entity,
+            settings=settings,
+            names=owner_names,
+        )
+    ]
+
+
+def ensure_custom_field_input_writable(raw_key: str, *, entity: str, settings: Settings) -> None:
+    """Checked BEFORE schema resolution, on the key as typed (its stripped spelling is a candidate of the match) and
+    the canonical key of the field it names (the schema key isn't known yet at this point in create/update). A
+    comment is judged by its field."""
+    text = str(raw_key).strip()
+    if not normalize_hide_token(text):
+        return
+    typed = parse_typed_custom_key(text)
+    if typed is not None and typed.is_comment:
+        ensure_field_writable(entity, "custom_comments", settings=settings)
+    if custom_field_hidden(raw_key, raw_key, settings=settings) or (
+        typed is not None and custom_field_hidden(typed.field_key, typed.field_key, settings=settings)
+    ):
         raise InvalidInputError(
             f"OpenProject custom field '{raw_key}' is hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS and cannot be written."
         )
 
 
-def ensure_custom_field_writable(field_name: str, key: str, *, settings: Settings, typed: str) -> None:
-    """Checked AFTER schema resolution, using the schema's own field name plus its resolved key. The refusal
-    names what the caller typed (`typed`), never the schema's title: with a name pattern the title is the hidden
-    field's name, which the caller did not pass."""
-    if not custom_field_hidden(field_name, key, settings=settings):
+def ensure_custom_field_writable(
+    field_name: str, key: str, *, settings: Settings, typed: str, names: Mapping[str, str]
+) -> None:
+    """Checked AFTER schema resolution, using the schema's own field name plus its resolved key; a comment is also
+    judged by the name of its field (`names`: field key to name, from the whole schema). The refusal names what the
+    caller typed (`typed`), never the schema's title: with a name pattern the title is the hidden field's name,
+    which the caller did not pass."""
+    parsed = parse_custom_key(key)
+    owner_hidden = (
+        parsed is not None
+        and parsed.is_comment
+        and custom_owner_name_hidden(parsed.field_key, settings=settings, names=names)
+    )
+    if not owner_hidden and not custom_field_hidden(field_name, key, settings=settings):
         return
     raise InvalidInputError(
         f"OpenProject custom field '{typed}' is hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS and cannot be written."

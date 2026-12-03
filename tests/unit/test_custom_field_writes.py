@@ -265,3 +265,114 @@ async def test_the_matching_uses_the_field_the_reader_returns() -> None:
     )
 
     assert links == {"customField3": {"href": "/api/v3/versions/8"}}
+
+
+def _comment_schema(**extra: Any) -> dict[str, Any]:
+    return {
+        "customField12": _plain_field("Alpha"),
+        "customComment12": {"name": "Alpha comment", "type": "String", "location": "customComment12"},
+        **extra,
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hidden", ["Alpha", "alpha", "Alp*", "Alpha comment", "customComment12"])
+async def test_a_comment_is_refused_after_resolution_by_its_own_name_its_key_or_the_name_of_its_field(
+    hidden: str,
+) -> None:
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=(hidden,))
+
+    with pytest.raises(InvalidInputError, match="'customComment12' is hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS"):
+        await _apply(_comment_schema(), {"customComment12": "note"}, settings=settings)
+
+
+@pytest.mark.asyncio
+async def test_a_comment_is_written_when_neither_it_nor_its_field_is_hidden() -> None:
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=("Beta", "customField13"))
+
+    payload, _ = await _apply(
+        _comment_schema(), {"customComment12": "note", "customComment12 ": None}, settings=settings
+    )
+
+    assert payload == {"customComment12": None}
+
+
+@pytest.mark.asyncio
+async def test_the_owner_of_a_comment_is_read_from_the_whole_schema_even_when_it_is_not_writable() -> None:
+    schema = _comment_schema()
+    schema["customField12"] = {**schema["customField12"], "writable": False}
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=("Alpha",))
+
+    with pytest.raises(InvalidInputError, match="hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS"):
+        await _apply(schema, {"customComment12": "note"}, settings=settings)
+
+
+@pytest.mark.asyncio
+async def test_a_nameless_owner_is_judged_by_its_key_and_a_name_pattern_does_not_take_its_comment() -> None:
+    schema = _comment_schema()
+    del schema["customField12"]["name"]
+
+    by_name = dataclasses.replace(make_settings(), hide_custom_fields=("Alpha",))
+    by_key = dataclasses.replace(make_settings(), hide_custom_fields=("customField12",))
+
+    payload, _ = await _apply(schema, {"customComment12": "note"}, settings=by_name)
+    assert payload == {"customComment12": "note"}
+    with pytest.raises(InvalidInputError, match="hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS"):
+        await _apply(schema, {"customComment12": "note"}, settings=by_key)
+
+
+@pytest.mark.asyncio
+async def test_a_comment_without_its_field_in_the_schema_is_hidden_by_a_name_pattern_only() -> None:
+    schema = {"customComment12": {"name": "Alpha comment", "type": "String", "location": "customComment12"}}
+    by_name = dataclasses.replace(make_settings(), hide_custom_fields=("Zeta",))
+    by_key = dataclasses.replace(make_settings(), hide_custom_fields=("customField13",))
+
+    with pytest.raises(InvalidInputError, match="hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS"):
+        await _apply(schema, {"customComment12": "note"}, settings=by_name)
+    payload, _ = await _apply(schema, {"customComment12": "note"}, settings=by_key)
+    assert payload == {"customComment12": "note"}
+
+
+@pytest.mark.parametrize("hidden", ["customField12", "customfield12"])
+@pytest.mark.parametrize(
+    "raw_key",
+    ["customField12", " customField12 ", "customfield12", "CUSTOMFIELD12", "customComment12", " customComment12"],
+)
+def test_every_spelling_of_a_hidden_field_key_is_refused_before_a_schema_is_fetched(raw_key: str, hidden: str) -> None:
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=(hidden,))
+
+    with pytest.raises(InvalidInputError, match="hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS"):
+        ensure_custom_fields_input_writable("project", {raw_key: "x"}, settings=settings)
+
+
+def test_a_pattern_written_with_a_separator_still_matches_the_key_as_typed() -> None:
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=("_customfield12",))
+
+    with pytest.raises(InvalidInputError, match="hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS"):
+        ensure_custom_fields_input_writable("project", {" customField12": "x"}, settings=settings)
+
+
+def test_a_comment_is_refused_by_the_entity_setting_for_comments_and_a_field_is_not() -> None:
+    settings = dataclasses.replace(make_settings(), hidden_fields={"project": ("custom_comments",)})
+
+    with pytest.raises(InvalidInputError, match="'custom_comments' is hidden"):
+        ensure_custom_fields_input_writable("project", {" customComment12 ": "x"}, settings=settings)
+    ensure_custom_fields_input_writable("project", {"customField12": "x"}, settings=settings)
+    ensure_custom_fields_input_writable("work_package", {"customComment12": "x"}, settings=settings)
+
+
+def test_a_padded_field_name_is_refused_before_a_schema_is_fetched() -> None:
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=("Alpha",))
+
+    with pytest.raises(InvalidInputError, match="hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS"):
+        ensure_custom_fields_input_writable("project", {" Alpha ": "x"}, settings=settings)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pattern", ["Alpha__Beta", "Alpha_Beta"])
+async def test_a_label_with_a_run_of_spaces_is_hidden_by_a_pattern_in_either_spelling(pattern: str) -> None:
+    schema = {"customField12": _plain_field("Alpha  Beta")}
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=(pattern,))
+
+    with pytest.raises(InvalidInputError, match="hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS"):
+        await _apply(schema, {"customField12": "x"}, settings=settings)

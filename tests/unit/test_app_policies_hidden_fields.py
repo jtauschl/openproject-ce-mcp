@@ -78,7 +78,7 @@ def test_custom_field_hidden_false_when_no_patterns_configured() -> None:
 def test_ensure_custom_field_input_writable_raises_when_raw_key_matches() -> None:
     settings = dataclasses.replace(make_settings(), hide_custom_fields=("Story points",))
     with pytest.raises(InvalidInputError, match="OPENPROJECT_HIDE_CUSTOM_FIELDS"):
-        hidden_fields.ensure_custom_field_input_writable("Story points", settings=settings)
+        hidden_fields.ensure_custom_field_input_writable("Story points", entity="work_package", settings=settings)
 
 
 def test_ensure_custom_field_input_writable_noop_when_raw_key_does_not_match() -> None:
@@ -86,21 +86,23 @@ def test_ensure_custom_field_input_writable_noop_when_raw_key_does_not_match() -
     # configured against the human-readable name -- only the SECOND gate,
     # ensure_custom_field_writable (post schema-resolution), can catch this.
     settings = dataclasses.replace(make_settings(), hide_custom_fields=("Story points",))
-    hidden_fields.ensure_custom_field_input_writable("customField10", settings=settings)  # must not raise
+    hidden_fields.ensure_custom_field_input_writable(
+        "customField10", entity="work_package", settings=settings
+    )  # must not raise
 
 
 def test_ensure_custom_field_writable_raises_when_resolved_name_matches() -> None:
     settings = dataclasses.replace(make_settings(), hide_custom_fields=("Story points",))
     with pytest.raises(InvalidInputError, match="OPENPROJECT_HIDE_CUSTOM_FIELDS"):
         hidden_fields.ensure_custom_field_writable(
-            "Story points", "customField10", settings=settings, typed="Story points"
+            "Story points", "customField10", settings=settings, typed="Story points", names={}
         )
 
 
 def test_ensure_custom_field_writable_noop_for_visible_field() -> None:
     settings = make_settings()
     hidden_fields.ensure_custom_field_writable(
-        "Story points", "customField10", settings=settings, typed="Story points"
+        "Story points", "customField10", settings=settings, typed="Story points", names={}
     )  # must not raise
 
 
@@ -109,8 +111,26 @@ def test_the_refusal_to_write_a_hidden_custom_field_names_what_the_caller_typed_
 
     with pytest.raises(InvalidInputError) as refused:
         hidden_fields.ensure_custom_field_writable(
-            "Secret salary", "customField7", settings=settings, typed="customField7"
+            "Secret salary", "customField7", settings=settings, typed="customField7", names={}
         )
 
     assert "customField7" in str(refused.value)
     assert "Secret salary" not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "key", [" customField12", "customField12 ", "CUSTOMFIELD12", "customfield12", "customcomment12"]
+)
+def test_custom_field_key_hidden_reads_a_server_key_in_its_exact_spelling_only(key: str) -> None:
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=("customField12",))
+
+    assert hidden_fields.custom_field_key_hidden("customField12", entity="project", settings=settings) is True
+    assert hidden_fields.custom_field_key_hidden(key, entity="project", settings=settings) is False
+
+
+@pytest.mark.parametrize("pattern", ["Padded__Name", "Padded_Name", "_Padded__Name_"])
+def test_custom_field_hidden_judges_a_name_as_sent_stripped_and_collapsed(pattern: str) -> None:
+    settings = dataclasses.replace(make_settings(), hide_custom_fields=(pattern,))
+
+    assert hidden_fields.custom_field_hidden(" Padded  Name ", "customField12", settings=settings) is True
+    assert hidden_fields.custom_field_hidden("Other", "customField12", settings=settings) is False

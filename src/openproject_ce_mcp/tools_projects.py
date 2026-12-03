@@ -55,6 +55,7 @@ from .tool_params import (
     Confirm,
     CustomFieldFilters,
     CustomFieldValues,
+    CustomFieldValuesWithoutComments,
     Limit,
     Offset,
     OptionalProjectRef,
@@ -256,7 +257,7 @@ async def copy_project(
     parent: Annotated[
         IdOrName | None, Field(description="Parent project identifier, id, or name; omit for a top-level project.")
     ] = None,
-    custom_fields: CustomFieldValues = None,
+    custom_fields: CustomFieldValuesWithoutComments = None,
     confirm: Confirm = False,
 ) -> ProjectCopyResult:
     """Copy an existing project into a new project.
@@ -264,7 +265,7 @@ async def copy_project(
     name, identifier and the optional fields describe the new project. A confirmed
     copy starts a background job; poll get_job_status with the returned job_status_id.
     `parent_target` names the project `parent` resolved to.
-    `custom_fields` sets project attributes; one the token may not edit comes back in `validation_errors`.
+    `custom_fields` sets project attributes, not their comments (`customComment<N>`); one the token may not edit comes back in `validation_errors`.
     A rejected validation preview is not a tool error; inspect `ready` and
     `validation_errors` in the result rather than the MCP error envelope.
     """

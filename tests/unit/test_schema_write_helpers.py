@@ -82,3 +82,103 @@ def test_two_custom_fields_with_the_same_name_are_ambiguous_by_name_but_not_by_k
         resolve_custom_field_key(schema, "effort", subject="work package")
     assert resolve_custom_field_key(schema, "customField2", subject="work package") == "customField2"
     assert resolve_custom_field_key(schema, "risk", subject="work package") == "customField3"
+
+
+def _custom_schema() -> dict[str, Any]:
+    return {
+        "subject": {"name": "Subject", "type": "String"},
+        "description": {"name": "Description", "type": "Formattable"},
+        "assignee": {"name": "Assignee", "location": "_links"},
+        "parent": {"name": "Parent", "location": "_links"},
+        "project": {"name": "Project", "location": "_links"},
+        "type": {"name": "Type", "location": "_links"},
+        "status": {"name": "Status", "location": "_links"},
+        "startDate": {"name": "Start date", "type": "Date"},
+        "lockVersion": {"name": "Lock version", "type": "Integer"},
+        "_links": {"name": "Links"},
+        "_dependencies": [],
+        "customField12": {"name": "Alpha", "type": "String"},
+        "customComment12": {"name": "Alpha comment", "type": "String"},
+    }
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "subject",
+        "description",
+        "assignee",
+        "parent",
+        "project",
+        "type",
+        "status",
+        "startDate",
+        "lockVersion",
+        "_links",
+        "_dependencies",
+    ],
+)
+def test_a_built_in_schema_key_is_not_a_custom_field_key(key: str) -> None:
+    with pytest.raises(InvalidInputError, match=f"custom field '{key}' is not available for this work package"):
+        resolve_custom_field_key(_custom_schema(), key, subject="work package")
+
+
+def test_a_built_in_key_is_not_resolved_by_the_display_name_of_a_built_in_field() -> None:
+    with pytest.raises(InvalidInputError, match="is not available"):
+        resolve_custom_field_key(_custom_schema(), "Subject", subject="work package")
+
+
+def test_a_custom_field_named_like_a_built_in_key_resolves_to_its_own_key() -> None:
+    schema = _custom_schema() | {"customField13": {"name": "Subject", "type": "String"}}
+
+    assert resolve_custom_field_key(schema, "subject", subject="work package") == "customField13"
+    assert resolve_custom_field_key(schema, "Subject", subject="work package") == "customField13"
+
+
+def test_a_custom_field_key_keeps_its_case_insensitive_prefix_and_its_padding() -> None:
+    schema = _custom_schema()
+
+    for typed in ("customField12", "customfield12", "CUSTOMFIELD12", " CUSTOMFIELD12 "):
+        assert resolve_custom_field_key(schema, typed, subject="work package") == "customField12"
+
+
+def test_a_comment_key_resolves_in_its_canonical_spelling_only() -> None:
+    schema = _custom_schema()
+
+    assert resolve_custom_field_key(schema, "customComment12", subject="project") == "customComment12"
+    for typed in ("customcomment12", "CUSTOMCOMMENT12"):
+        with pytest.raises(InvalidInputError, match="is not available"):
+            resolve_custom_field_key(schema, typed, subject="project")
+
+
+def test_a_comment_key_the_schema_does_not_hold_is_refused() -> None:
+    with pytest.raises(InvalidInputError, match="custom field 'customComment13' is not available"):
+        resolve_custom_field_key(_custom_schema(), "customComment13", subject="project")
+
+
+def test_a_regular_field_named_like_a_comment_key_resolves_by_its_name() -> None:
+    schema = _custom_schema() | {"customField13": {"name": "CUSTOMCOMMENT99", "type": "String"}}
+
+    assert resolve_custom_field_key(schema, "customcomment99", subject="project") == "customField13"
+
+
+@pytest.mark.parametrize("key", ["customField", "customField0", "customField012", "customField1x"])
+def test_a_malformed_custom_key_is_neither_resolved_nor_taken_for_a_name(key: str) -> None:
+    schema = _custom_schema() | {key: {"name": "Gamma", "type": "String"}}
+
+    with pytest.raises(InvalidInputError, match="is not available"):
+        resolve_custom_field_key(schema, key, subject="work package")
+    with pytest.raises(InvalidInputError, match="is not available"):
+        resolve_custom_field_key(schema, "Gamma", subject="work package")
+
+
+def test_a_name_never_resolves_to_a_comment_entry() -> None:
+    with pytest.raises(InvalidInputError, match="is not available"):
+        resolve_custom_field_key(_custom_schema(), "Alpha comment", subject="project")
+
+
+def test_an_absent_canonical_key_is_not_looked_up_as_the_name_of_another_field() -> None:
+    schema = _custom_schema() | {"customField13": {"name": "customField99", "type": "String"}}
+
+    with pytest.raises(InvalidInputError, match="custom field 'customField99' is not available"):
+        resolve_custom_field_key(schema, "customField99", subject="work package")

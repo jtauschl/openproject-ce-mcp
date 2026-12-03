@@ -204,7 +204,9 @@ Project custom fields (project attributes) follow the same rules as work package
 - `OPENPROJECT_HIDE_CUSTOM_FIELDS` removes single entries by the raw `customField<N>` key, together with the
   `customComment<N>` entry: a comment is judged by its field's key, so it goes even when the value is not in
   the result.
-- `get_project_admin_context` leaves out the definitions of hidden attributes.
+- `get_project_admin_context` and `get_project_work_package_context` leave out the definition of a hidden custom field and the
+  definition of its comment: the entity setting, the raw key and a name pattern of `OPENPROJECT_HIDE_CUSTOM_FIELDS` decide, and a
+  comment follows its field even when the field itself is not writable.
 - The preview and result `payload` of every write that shows a form payload (projects, work packages,
   versions, users, time entries and the rest) leave out hidden custom field values the form echoes back, and
   the static fields too (see "Write previews" below). The text of a rejected write follows the rule in "Server
@@ -221,9 +223,10 @@ Project custom fields (project attributes) follow the same rules as work package
 `OPENPROJECT_HIDE_CUSTOM_FIELDS` behaves differently on reads than on writes:
 
 - **On writes** (`custom_fields` input of the work package and project write tools),
-  a pattern matches EITHER the raw key (e.g. `customField12`) OR the
-  custom field's resolved friendly name (e.g. `Story points`) — whichever the
-  caller happened to supply is checked against the pattern.
+  a pattern is matched against the key as typed, the field's resolved key and the
+  field's name in the form schema: a pattern written as the raw key (e.g. `customField12`)
+  and one written as the name (e.g. `Story points`) both refuse the write, whichever
+  of the two the caller typed.
 - **On reads** (the `custom_fields`/`custom_comments` response fields of the work package
   and project read tools), a pattern matches ONLY the raw
   `customField<N>` key/wildcard — never a friendly name. Response keys are
@@ -233,12 +236,23 @@ Project custom fields (project attributes) follow the same rules as work package
   friendly name.
 
 Hiding a `customField<N>` entry also hides its matching `customComment<N>` entry
-in `custom_comments` (the comment logically belongs to the same field) — there
-is no separate pattern match against the comment key itself. In practice
+in `custom_comments` (the comment logically belongs to the same field); a pattern that names
+the comment key (`customComment12`) hides that comment as well. In practice
 `custom_comments` is always empty for work packages on stock OpenProject CE:
 only Projects opt into per-custom-field comments, work packages do not (verified
 against `acts_as_customizable`'s per-model `comments:` option) — the field
 exists for forward compatibility only.
+
+On writes the comment is judged by its field as well: the typed key and the key of the field it names are matched before any
+schema is fetched, then the comment's own label and the field's name once the schema is known (a label pattern works in the
+language of the token's user only, so a key pattern is the reliable one). `custom_comments` on the entity's hide list
+refuses a comment write, `custom_fields` refuses every write of `custom_fields`.
+
+`custom_fields` takes custom fields only. A key is read as `customField<N>` (any case, padding ignored), as `customComment<N>`
+(exact case) or as the name of a custom field, so a custom field that is named `Subject` is reached by that name. Any other
+key, a built-in one such as `subject`, `parent` or `_links` included, is refused: as not available, or as hidden when a hide
+setting names it. A valid key that the schema does not hold is refused, not looked up as a name; text that is no valid key, such as `CUSTOMCOMMENT12`, is looked up as a name. A pattern judges a field name as the server sent it, stripped, with its runs
+of spaces collapsed, and as the tools list it (collapsed and cut at 255 characters).
 
 To hide a custom field from both reads and writes reliably, use its raw key
 (e.g. `OPENPROJECT_HIDE_CUSTOM_FIELDS=customField12`) rather than its friendly
@@ -304,7 +318,7 @@ delete, the `error` of a failed bulk item, the text of a rejected read.
   custom field settings, by its name too in a work package write (the form's schema names it); where no name is
   known (other entities, a delete) a name pattern hides the entry, so it never leaves a title behind. A pattern is
   a name pattern unless it is exactly a raw key without wildcards (`customField5`); `cf_5` is a name pattern
-  here, unlike in sorts and filters; a `customComment<N>` pattern counts as a raw key and hides no error, as on reads.
+  here, unlike in sorts and filters; a `customComment<N>` pattern counts as a raw key and hides the error of that comment, not the error of its field.
 - **An error the policy cannot attribute is hidden while any hide setting is active:** an attribute no table
   knows, and an error without attribute (a malformed request, a filter error). The cost: with only `user.email`
   hidden, the text of a rejected filter loses its reason, while an error about a known attribute keeps its own.
@@ -406,6 +420,11 @@ names only `attribute_caption` leaves the stored caption visible; add `caption` 
 The context entities (`project_access`, `project_admin_context`, `project_configuration`, `project_work_package_context`) hide
 each listed field of their own result as a whole, including a list of options such as `available_statuses`; the rules of
 the entity an option belongs to (for example `status`) are not applied to the options inside such a field.
+
+`project_admin_context.fields` and `project_work_package_context.fields` list the definitions of the writable fields, built-in ones
+included. A custom field definition (and the definition of its comment) follows the hiding of custom fields of the entity. The
+label, type, options and placeholder of a built-in definition such as `Subject` are schema, not a record's value, and stay listed
+under a hide of that field; the entity's own hide list names a field of the context to remove it.
 
 ## Supported entities
 

@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 from _client_test_helpers import make_settings
 
+from openproject_ce_mcp.app.policies.hidden_fields import custom_field_key_hidden
 from openproject_ce_mcp.app.services._custom_field_masking import (
-    custom_field_key_hidden,
     mask_custom_field_values,
     without_hidden_custom_fields,
 )
@@ -128,3 +128,24 @@ def test_a_preview_payload_without_hidden_fields_is_unchanged() -> None:
     payload = {"name": "Demo", "customField2": "x", "_links": {"parent": {}}}
 
     assert without_hidden_custom_fields(payload, entity="project", settings=_settings()) == payload
+
+
+def test_a_pattern_naming_a_comment_key_hides_that_comment_and_leaves_its_field() -> None:
+    carrier = _Carrier(
+        custom_fields={"customField4": "kept"}, custom_comments={"customComment4": "secret", "customComment5": "ok"}
+    )
+
+    masked = mask_custom_field_values(carrier, entity="project", settings=_settings(keys=("customComment4",)))
+
+    assert masked.custom_fields == {"customField4": "kept"}
+    assert masked.custom_comments == {"customComment5": "ok"}
+
+
+def test_a_pattern_naming_a_comment_key_removes_the_echoed_comment_from_a_preview_and_keeps_its_field() -> None:
+    shown = without_hidden_custom_fields(
+        {"customField4": "kept", "customComment4": "secret", "customComment5": "ok"},
+        entity="project",
+        settings=_settings(keys=("customComment4",)),
+    )
+
+    assert shown == {"customField4": "kept", "customComment5": "ok"}

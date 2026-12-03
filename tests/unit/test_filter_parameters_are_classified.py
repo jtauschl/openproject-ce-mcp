@@ -486,7 +486,6 @@ CLIENT_SITES: dict[tuple[str, str], dict[str, str]] = {
     },
     ("get_project_admin_context", "ProjectAdminService.get_admin_context"): {
         "field.key == 'status'": "schema",
-        "field.key.startswith('customField')": "schema",
         "value.href not in uncovered": "schema",
     },
     ("list_backlog_buckets", "BacklogBucketService.list_for_project"): {

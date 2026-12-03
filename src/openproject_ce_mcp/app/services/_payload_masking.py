@@ -17,9 +17,10 @@ from typing import Any, TypeVar, cast
 
 from ...config import Settings
 from ..policies import hidden_fields
+from ..policies.custom_field_keys import looks_like_custom_key
 from ..policies.identity_fields import ROW_KEYS
 from ..policies.scope import id_from_href
-from ._custom_field_masking import is_custom_field_key, without_hidden_custom_fields
+from ._custom_field_masking import without_hidden_custom_fields
 
 
 def shown_payload(payload: dict[str, Any], *, entity: str, settings: Settings) -> dict[str, Any]:
@@ -27,7 +28,7 @@ def shown_payload(payload: dict[str, Any], *, entity: str, settings: Settings) -
     the settings hide. `_links` itself is structural: its members are judged one by one."""
 
     def keep(key: str, *, prefix: str = "") -> bool:
-        if is_custom_field_key(key):
+        if looks_like_custom_key(key):
             return True
         return not hidden_fields.payload_key_hidden(entity, f"{prefix}{key}", settings=settings)
 

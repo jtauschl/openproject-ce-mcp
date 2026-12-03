@@ -118,12 +118,21 @@ class BulkUpdateWorkPackageItem(TypedDict, total=False):
     percentage_done: int | None
 
 
+_CUSTOM_FIELD_VALUES_TAIL = (
+    ", at most 50; a key that names no custom field is refused. Text, number or boolean as is; list, user and version "
+    "fields take an option id or title (a list for several values); null clears."
+)
+
 CustomFieldValues = Annotated[
     dict[str, Any] | None,
     Field(
-        description="Custom field values by customField<N> key or field name, at most 50. Text, number or boolean as "
-        "is; list, user and version fields take an option id or title (a list for several values); null clears."
+        description="Custom field values by customField<N> or customComment<N> key or field name"
+        + _CUSTOM_FIELD_VALUES_TAIL
     ),
+]
+CustomFieldValuesWithoutComments = Annotated[
+    dict[str, Any] | None,
+    Field(description="Custom field values by customField<N> key or field name" + _CUSTOM_FIELD_VALUES_TAIL),
 ]
 
 CustomFieldFilters = Annotated[
