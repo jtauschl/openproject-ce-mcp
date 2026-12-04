@@ -230,7 +230,7 @@ def test_create_project_schema() -> None:
             "custom_fields": {
                 "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
                 "default": None,
-                "description": "Custom field values by customField<N> key or field name, at most 50. Text, number or boolean as is; list, user and version fields take an option id or title (a list for several values); null clears.",
+                "description": "Custom field values by customField<N> or customComment<N> key or field name, at most 50; a key that names no custom field is refused. Text, number or boolean as is; list, user and version fields take an option id or title (a list for several values); null clears.",
                 "title": "Custom Fields",
             },
             "confirm": {
@@ -264,7 +264,7 @@ def test_copy_project_schema() -> None:
     tool = _tools(create_app(_make_settings()))["copy_project"]
     assert (
         tool.description
-        == "Copy an existing project into a new project.\n\nname, identifier and the optional fields describe the new project. A confirmed\ncopy starts a background job; poll get_job_status with the returned job_status_id.\n`parent_target` names the project `parent` resolved to.\n`custom_fields` sets project attributes; one the token may not edit comes back in `validation_errors`.\nA rejected validation preview is not a tool error; inspect `ready` and\n`validation_errors` in the result rather than the MCP error envelope. Each entry has a `message`\nand `error_codes` (OpenProject's error classes, the same in every language).\n"
+        == "Copy an existing project into a new project.\n\nname, identifier and the optional fields describe the new project. A confirmed\ncopy starts a background job; poll get_job_status with the returned job_status_id.\n`parent_target` names the project `parent` resolved to.\n`custom_fields` sets project attributes, not their comments (`customComment<N>`); one the token may not edit comes back in `validation_errors`.\nA rejected validation preview is not a tool error; inspect `ready` and\n`validation_errors` in the result rather than the MCP error envelope. Each entry has a `message`\nand `error_codes` (OpenProject's error classes, the same in every language).\n"
     )
     assert tool.output_schema is None
     assert tool.parameters == {
@@ -319,7 +319,7 @@ def test_copy_project_schema() -> None:
             "custom_fields": {
                 "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
                 "default": None,
-                "description": "Custom field values by customField<N> key or field name, at most 50. Text, number or boolean as is; list, user and version fields take an option id or title (a list for several values); null clears.",
+                "description": "Custom field values by customField<N> key or field name, at most 50; a key that names no custom field is refused. Text, number or boolean as is; list, user and version fields take an option id or title (a list for several values); null clears.",
                 "title": "Custom Fields",
             },
             "confirm": {
@@ -478,7 +478,7 @@ def test_update_project_schema() -> None:
             "custom_fields": {
                 "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
                 "default": None,
-                "description": "Custom field values by customField<N> key or field name, at most 50. Text, number or boolean as is; list, user and version fields take an option id or title (a list for several values); null clears.",
+                "description": "Custom field values by customField<N> or customComment<N> key or field name, at most 50; a key that names no custom field is refused. Text, number or boolean as is; list, user and version fields take an option id or title (a list for several values); null clears.",
                 "title": "Custom Fields",
             },
             "confirm": {

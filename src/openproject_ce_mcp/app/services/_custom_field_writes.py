@@ -20,7 +20,7 @@ from ..errors import InvalidInputError
 from ..policies import hidden_fields
 from ..ports.scoped_reference import ScopedReferencesAllowedBulkCheck
 from ..resource_href import ResourceLinks
-from ._schema_write_helpers import _trim_text, resolve_custom_field_key, resolve_custom_field_links
+from ._schema_write_helpers import resolve_custom_field_key, resolve_custom_field_links
 from ._scoped_references import field_with_visible_options
 
 FieldOptionsReader = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
@@ -30,7 +30,7 @@ def ensure_custom_fields_input_writable(entity: str, custom_fields: dict[str, An
     """Before any schema is fetched: a hidden entity field or a hidden key refuses the whole input."""
     hidden_fields.ensure_field_writable(entity, "custom_fields", settings=settings)
     for raw_key in custom_fields:
-        hidden_fields.ensure_custom_field_input_writable(raw_key, settings=settings)
+        hidden_fields.ensure_custom_field_input_writable(raw_key, entity=entity, settings=settings)
 
 
 def _is_multi_value(field: dict[str, Any]) -> bool:
@@ -65,6 +65,9 @@ async def apply_custom_fields(
     check: ScopedReferencesAllowedBulkCheck,
     field_options: FieldOptionsReader,
 ) -> None:
+    owner_names = hidden_fields.custom_definition_names(
+        (key, spec.get("name")) for key, spec in schema.items() if isinstance(spec, dict)
+    )
     for raw_key, raw_value in custom_fields.items():
         schema_key = resolve_custom_field_key(
             schema,
@@ -73,8 +76,13 @@ async def apply_custom_fields(
             is_hidden=lambda name, key: hidden_fields.custom_field_hidden(name, key, settings=settings),
         )
         field = schema[schema_key]
+        label = field.get("name")
         hidden_fields.ensure_custom_field_writable(
-            _trim_text(field.get("name")) or schema_key, schema_key, settings=settings, typed=raw_key
+            label if isinstance(label, str) and label.strip() else schema_key,
+            schema_key,
+            settings=settings,
+            typed=raw_key,
+            names=owner_names,
         )
         if field.get("location") != "_links":
             payload[schema_key] = (

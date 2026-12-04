@@ -101,8 +101,13 @@ SITES: dict[tuple[str, str], tuple[str, tuple[str, ...] | str]] = {
     ),
     ("services/_schema_write_helpers.py", "resolve_custom_field_key"): (
         OFFERS,
+        ("test_two_custom_fields_with_the_same_name_are_ambiguous_by_name_but_not_by_key",),
+    ),
+    ("services/_schema_write_helpers.py", "not_available"): (
+        OFFERS,
         (
             "test_a_custom_field_that_is_not_available_names_the_available_custom_fields",
+            "test_a_refusal_offers_regular_custom_fields_only_whether_the_key_or_the_name_missed",
             "test_a_hidden_custom_field_is_not_among_the_names_a_refusal_offers",
             "test_an_unknown_custom_field_does_not_offer_a_field_the_settings_hide",
         ),

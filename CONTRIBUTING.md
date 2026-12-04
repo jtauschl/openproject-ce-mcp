@@ -45,7 +45,7 @@ environment with a build backend resolved from PyPI at that moment, without a pi
 ## Run tests
 
 Before pushing, run the full gate: `./dev ci` (lint, types, tests with the
-coverage gate, the tests again on the lowest supported Python, build). Besides `uv`, it needs `shellcheck`, `shfmt` 3.14.1
+coverage gate, the tests again on the lowest supported Python, build). Besides `uv`, it needs `shellcheck`, `shfmt` 3.15.0
 and `actionlint` on your `PATH`. `./dev test` runs the unit tests alone. `./dev test-lowest`
 runs them on the Python named by `requires-python` in `pyproject.toml`, in a separate environment (`.venv-lowest`,
 created on the first run, about two minutes): a test that passes on the newest interpreter can still break on the

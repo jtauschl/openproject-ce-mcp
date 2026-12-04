@@ -138,6 +138,8 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 
 ### Fixed
 
+- A built-in key such as `subject` or `parent` in `custom_fields` is refused; a custom field comment follows its field's hide setting on writes.
+- `get_project_work_package_context` and `get_project_admin_context` no longer list the definition of a hidden custom field or of its comment.
 - Write and delete previews and rejected writes no longer show, in their `payload`, values of fields hidden by `OPENPROJECT_HIDE_<ENTITY>_FIELDS`.
 - `delete_user_working_hours` leaves out hidden fields in the schedule its preview and result show.
 - Write results no longer repeat a hidden field's value in identity fields, `target`, `payload` copies of ids or messages.

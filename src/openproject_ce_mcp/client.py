@@ -4,7 +4,6 @@ import base64
 import logging
 from collections.abc import Mapping
 from dataclasses import replace
-from fnmatch import fnmatchcase
 from typing import Any
 
 import httpx
@@ -101,6 +100,7 @@ from .app.pagination import (
 from .app.policies import access as _access_policy
 from .app.policies import hidden_fields as _hidden_fields_policy
 from .app.policies import scope as _scope_policy
+from .app.policies.custom_field_keys import parse_custom_key
 from .app.ports.action_capability_api import ActionCapabilityApi
 from .app.ports.activity_api import ActivityApi
 from .app.ports.attachment_api import AttachmentApi
@@ -1254,15 +1254,11 @@ class OpenProjectClient:
                 for key, entry in schema.items()
                 if isinstance(entry, dict) and entry.get("writable") is True
             ]
+            fields = _hidden_fields_policy.without_hidden_custom_definitions(
+                fields, schema, entity="work_package", settings=self.settings
+            )
             custom_fields = [
-                field
-                for field in fields
-                if field.key.startswith("customField") and not self._custom_field_hidden(field.name, field.key)
-            ]
-            fields = [
-                field
-                for field in fields
-                if not (field.key.startswith("customField") and self._custom_field_hidden(field.name, field.key))
+                field for field in fields if (key := parse_custom_key(field.key)) is not None and not key.is_comment
             ]
             status_field = next((field for field in fields if field.key == "status"), None)
             priority_field = next((field for field in fields if field.key == "priority"), None)
@@ -1428,23 +1424,6 @@ class OpenProjectClient:
 
     def _ensure_read_enabled(self, scope: str) -> None:
         _access_policy.ensure_read_enabled(scope, settings=self.settings)
-
-    def _normalize_hide_token(self, value: str) -> str:
-        return _hidden_fields_policy.normalize_hide_token(value)
-
-    def _custom_field_hidden(self, field_name: str, key: str) -> bool:
-        patterns = tuple(self.settings.hide_custom_fields)
-        if not patterns:
-            return False
-        candidates = {
-            self._normalize_hide_token(field_name),
-            self._normalize_hide_token(key),
-        }
-        return any(
-            fnmatchcase(candidate, self._normalize_hide_token(pattern))
-            for pattern in patterns
-            for candidate in candidates
-        )
 
     def _apply_hidden_fields(self, entity: str, value: Any) -> Any:
         """Tag a result dataclass with the field names hidden for its entity.

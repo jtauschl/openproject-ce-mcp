@@ -17,6 +17,7 @@ from ...work_package_reference import is_numeric_ref
 from ..errors import InvalidInputError
 from ..form_result import ValidationFailure
 from ..offered_values import NAME_LIMIT, candidates_clause, offered_clause, offered_names, trim_text
+from ..policies.custom_field_keys import parse_custom_key, parse_typed_custom_key
 from ..policies.scope import id_from_href
 
 _SUBJECT_LIMIT = NAME_LIMIT
@@ -196,28 +197,48 @@ def _resolve_custom_field_option_href(field: dict[str, Any], key: str, raw_value
     raise _not_allowed(raw_value, key, options)
 
 
+def _custom_fields_of(schema: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """The regular custom fields of a schema: `customField<N>` entries only, never a comment or a built-in property."""
+    return [
+        (key, field)
+        for key, field in schema.items()
+        if (parsed := parse_custom_key(key)) is not None and not parsed.is_comment and isinstance(field, dict)
+    ]
+
+
 def resolve_custom_field_key(
     schema: dict[str, Any], raw_key: str, *, subject: str, is_hidden: Callable[[str, str], bool]
 ) -> str:
-    """The schema key of a custom field named by key or name. `is_hidden(name, key)` keeps the fields the
-    settings hide out of the names a refusal offers: the hide policy is otherwise only checked after a key
-    resolves, so an offered name would reveal what the caller may not use."""
+    """A custom field of the schema by its key or its name, and nothing else: the schema also holds the built-in
+    properties (`subject`, `_links`, `lockVersion`), which a custom field write must never reach. `is_hidden(name,
+    key)` keeps the fields the settings hide out of the names a refusal offers: the hide policy is otherwise only
+    checked after a key resolves, so an offered name would reveal what the caller may not use."""
     normalized = str(raw_key).strip()
     if not normalized:
         raise InvalidInputError("custom field keys must not be empty.")
-    if normalized in schema:
-        return normalized
-    if normalized.casefold().startswith("customfield") and normalized[11:].isdigit():
-        candidate = f"customField{normalized[11:]}"
-        if candidate in schema:
-            return candidate
+
+    def not_available() -> InvalidInputError:
+        return InvalidInputError(
+            f"OpenProject custom field '{raw_key}' is not available for this {subject}."
+            + offered_clause(
+                (
+                    field.get("name")
+                    for key, field in _custom_fields_of(schema)
+                    if not is_hidden(_trim_text(field.get("name")) or key, key)
+                ),
+                plural="custom fields",
+            )
+        )
+
+    typed = parse_typed_custom_key(normalized)
+    if typed is not None:
+        if typed.key in schema:
+            return typed.key
+        raise not_available()
     named = [
         key
-        for key, field in schema.items()
-        if key.startswith("customField")
-        and isinstance(field, dict)
-        and (name := _trim_text(field.get("name")))
-        and name.casefold() == normalized.casefold()
+        for key, field in _custom_fields_of(schema)
+        if (name := _trim_text(field.get("name"))) and name.casefold() == normalized.casefold()
     ]
     if len(named) > 1:
         raise InvalidInputError(
@@ -226,19 +247,7 @@ def resolve_custom_field_key(
         )
     if named:
         return named[0]
-    raise InvalidInputError(
-        f"OpenProject custom field '{raw_key}' is not available for this {subject}."
-        + offered_clause(
-            (
-                field.get("name")
-                for key, field in schema.items()
-                if key.startswith("customField")
-                and isinstance(field, dict)
-                and not is_hidden(_trim_text(field.get("name")) or key, key)
-            ),
-            plural="custom fields",
-        )
-    )
+    raise not_available()
 
 
 def resolve_custom_field_links(field: dict[str, Any], raw_value: Any, key: str, *, subject: str) -> builtins.list[str]:

@@ -444,42 +444,16 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                         },
                         "custom_fields": {
                             "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
-                            "description": "Custom "
-                            "field "
-                            "values "
-                            "by "
-                            "customField<N> "
-                            "key "
-                            "or "
-                            "field "
-                            "name, "
-                            "at "
-                            "most "
-                            "50. "
-                            "Text, "
-                            "number "
-                            "or "
-                            "boolean "
-                            "as "
-                            "is; "
-                            "list, "
-                            "user "
-                            "and "
-                            "version "
-                            "fields "
-                            "take "
-                            "an "
-                            "option "
-                            "id "
-                            "or "
-                            "title "
-                            "(a "
-                            "list "
-                            "for "
-                            "several "
-                            "values); "
-                            "null "
-                            "clears.",
+                            "description": "Custom field values by "
+                            "customField<N> or "
+                            "customComment<N> key or field "
+                            "name, at most 50; a key that "
+                            "names no custom field is "
+                            "refused. Text, number or boolean"
+                            " as is; list, user and version "
+                            "fields take an option id or "
+                            "title (a list for several "
+                            "values); null clears.",
                             "title": "Custom Fields",
                         },
                         "parent": {
@@ -658,42 +632,16 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                         },
                         "custom_fields": {
                             "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
-                            "description": "Custom "
-                            "field "
-                            "values "
-                            "by "
-                            "customField<N> "
-                            "key "
-                            "or "
-                            "field "
-                            "name, "
-                            "at "
-                            "most "
-                            "50. "
-                            "Text, "
-                            "number "
-                            "or "
-                            "boolean "
-                            "as "
-                            "is; "
-                            "list, "
-                            "user "
-                            "and "
-                            "version "
-                            "fields "
-                            "take "
-                            "an "
-                            "option "
-                            "id "
-                            "or "
-                            "title "
-                            "(a "
-                            "list "
-                            "for "
-                            "several "
-                            "values); "
-                            "null "
-                            "clears.",
+                            "description": "Custom field values by "
+                            "customField<N> or "
+                            "customComment<N> key or field "
+                            "name, at most 50; a key that "
+                            "names no custom field is "
+                            "refused. Text, number or boolean"
+                            " as is; list, user and version "
+                            "fields take an option id or "
+                            "title (a list for several "
+                            "values); null clears.",
                             "title": "Custom Fields",
                         },
                         "parent": {
@@ -842,7 +790,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "copy_project": {
-        "description_hash": "79b1529dcfd7c102d33a5e91780bb41efc067733589bb758e40ed1e0474a1574",
+        "description_hash": "9fe92654b55a9d428e2706429c5f146f700bdae70694e6972ad11a62bd1f7385",
         "input_schema": {
             "properties": {
                 "source_project": {
@@ -901,11 +849,13 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                     "default": None,
                     "description": "Custom field values by "
                     "customField<N> key or field "
-                    "name, at most 50. Text, number "
-                    "or boolean as is; list, user "
-                    "and version fields take an "
-                    "option id or title (a list for "
-                    "several values); null clears.",
+                    "name, at most 50; a key that "
+                    "names no custom field is "
+                    "refused. Text, number or boolean"
+                    " as is; list, user and version "
+                    "fields take an option id or "
+                    "title (a list for several "
+                    "values); null clears.",
                     "title": "Custom Fields",
                 },
                 "confirm": {
@@ -1532,12 +1482,15 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                     "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
                     "default": None,
                     "description": "Custom field values by "
-                    "customField<N> key or field "
-                    "name, at most 50. Text, number "
-                    "or boolean as is; list, user "
-                    "and version fields take an "
-                    "option id or title (a list for "
-                    "several values); null clears.",
+                    "customField<N> or "
+                    "customComment<N> key or field "
+                    "name, at most 50; a key that "
+                    "names no custom field is "
+                    "refused. Text, number or boolean"
+                    " as is; list, user and version "
+                    "fields take an option id or "
+                    "title (a list for several "
+                    "values); null clears.",
                     "title": "Custom Fields",
                 },
                 "confirm": {
@@ -1756,12 +1709,15 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                     "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
                     "default": None,
                     "description": "Custom field values by "
-                    "customField<N> key or field "
-                    "name, at most 50. Text, number "
-                    "or boolean as is; list, user "
-                    "and version fields take an "
-                    "option id or title (a list for "
-                    "several values); null clears.",
+                    "customField<N> or "
+                    "customComment<N> key or field "
+                    "name, at most 50; a key that "
+                    "names no custom field is "
+                    "refused. Text, number or boolean"
+                    " as is; list, user and version "
+                    "fields take an option id or "
+                    "title (a list for several "
+                    "values); null clears.",
                     "title": "Custom Fields",
                 },
                 "start_date": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "Start Date"},
@@ -2218,12 +2174,15 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                     "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
                     "default": None,
                     "description": "Custom field values by "
-                    "customField<N> key or field "
-                    "name, at most 50. Text, number "
-                    "or boolean as is; list, user "
-                    "and version fields take an "
-                    "option id or title (a list for "
-                    "several values); null clears.",
+                    "customField<N> or "
+                    "customComment<N> key or field "
+                    "name, at most 50; a key that "
+                    "names no custom field is "
+                    "refused. Text, number or boolean"
+                    " as is; list, user and version "
+                    "fields take an option id or "
+                    "title (a list for several "
+                    "values); null clears.",
                     "title": "Custom Fields",
                 },
                 "parent": {
@@ -7524,12 +7483,15 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                     "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
                     "default": None,
                     "description": "Custom field values by "
-                    "customField<N> key or field "
-                    "name, at most 50. Text, number "
-                    "or boolean as is; list, user "
-                    "and version fields take an "
-                    "option id or title (a list for "
-                    "several values); null clears.",
+                    "customField<N> or "
+                    "customComment<N> key or field "
+                    "name, at most 50; a key that "
+                    "names no custom field is "
+                    "refused. Text, number or boolean"
+                    " as is; list, user and version "
+                    "fields take an option id or "
+                    "title (a list for several "
+                    "values); null clears.",
                     "title": "Custom Fields",
                 },
                 "confirm": {
@@ -8150,12 +8112,15 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                     "anyOf": [{"additionalProperties": True, "type": "object"}, {"type": "null"}],
                     "default": None,
                     "description": "Custom field values by "
-                    "customField<N> key or field "
-                    "name, at most 50. Text, number "
-                    "or boolean as is; list, user "
-                    "and version fields take an "
-                    "option id or title (a list for "
-                    "several values); null clears.",
+                    "customField<N> or "
+                    "customComment<N> key or field "
+                    "name, at most 50; a key that "
+                    "names no custom field is "
+                    "refused. Text, number or boolean"
+                    " as is; list, user and version "
+                    "fields take an option id or "
+                    "title (a list for several "
+                    "values); null clears.",
                     "title": "Custom Fields",
                 },
                 "parent": {

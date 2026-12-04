@@ -21,12 +21,12 @@ The rule for one entry, in this order (`error_entry_hidden`):
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 
 from ...config import Settings
 from ..errors import VERBATIM_CODES, ServerErrorEntry
 from . import hidden_fields
+from .custom_field_keys import parse_custom_key
 from .payload_fields import PAYLOAD_KEYS
 
 # Attributes an error can name that no payload key carries, with the model fields they are about.
@@ -73,10 +73,6 @@ BASE_FIELDS: dict[str, frozenset[str]] = {
     ),
 }
 
-_CUSTOM_KEY = re.compile(r"(customField|customComment)([1-9]\d*)")
-_RAW_KEY_PATTERN = re.compile(r"custom(?:field|comment)\d+")
-_GLOB = re.compile(r"[*?\[]")
-
 
 def _build_error_keys() -> dict[str, dict[str, tuple[str, ...]]]:
     keys: dict[str, dict[str, tuple[str, ...]]] = {}
@@ -90,26 +86,6 @@ def _build_error_keys() -> dict[str, dict[str, tuple[str, ...]]]:
 ERROR_KEYS: dict[str, dict[str, tuple[str, ...]]] = _build_error_keys()
 
 
-def _name_patterns(settings: Settings) -> list[str]:
-    """The custom field patterns that are not a raw key (`customField5`) written out: `Secret`, `custom*`, `*`."""
-    return [
-        pattern
-        for pattern in settings.hide_custom_fields
-        if _GLOB.search(pattern) or not _RAW_KEY_PATTERN.fullmatch(hidden_fields.normalize_hide_token(pattern))
-    ]
-
-
-def _custom_entry_hidden(attribute: str, *, entity: str, settings: Settings, names: Mapping[str, str] | None) -> bool:
-    if hidden_fields.custom_field_key_hidden(attribute, entity=entity, settings=settings):
-        return True
-    match = _CUSTOM_KEY.fullmatch(attribute)
-    field_key = f"customField{match.group(2)}" if match else attribute
-    name = (names or {}).get(field_key)
-    if name is not None:
-        return hidden_fields.custom_field_hidden(name, field_key, settings=settings)
-    return bool(_name_patterns(settings))
-
-
 def error_entry_hidden(
     entry: ServerErrorEntry, *, entity: str, settings: Settings, names: Mapping[str, str] | None = None
 ) -> bool:
@@ -119,8 +95,8 @@ def error_entry_hidden(
     attribute = entry.attribute
     if attribute is None:
         return hidden_fields.any_hide_active(settings)
-    if _CUSTOM_KEY.fullmatch(attribute):
-        return _custom_entry_hidden(attribute, entity=entity, settings=settings, names=names)
+    if parse_custom_key(attribute) is not None:
+        return hidden_fields.custom_entry_hidden(attribute, entity=entity, settings=settings, names=names)
     if attribute == "base":
         base_fields = BASE_FIELDS.get(entity)
         if base_fields is None:

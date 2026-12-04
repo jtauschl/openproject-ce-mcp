@@ -81,7 +81,7 @@ EXEMPT.update(
             "_option_title",
             "item.get('_links', {}).get('self', {}).get('title')",
         ): _OTHER_TEXT,
-        ("app/services/_schema_write_helpers.py", "resolve_custom_field_key", "key"): _NOT_AN_ID,
+        ("app/services/_schema_write_helpers.py", "not_available", "key"): _NOT_AN_ID,
         ("app/adapters/httpx_action_capability_api.py", "normalize_capability", "_slug_from_href(href)"): (
             "the fallback of the `id` member itself, a string id, not a label that repeats an id"
         ),
