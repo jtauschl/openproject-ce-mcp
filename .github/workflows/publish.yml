@@ -414,7 +414,7 @@ jobs:
           if ! output="$(gh pr create --title "openproject-ce-mcp ${version}" \
             --head "$branch" \
             --body "Automated bump after the openproject-ce-mcp ${version} PyPI release." 2>&1)"; then
-            if echo "$output" | grep -qi "already exists"; then
+            if grep -qi "already exists" <<<"$output"; then
               echo "PR for $branch already exists (a prior run already opened it) -- treating as success."
               echo "$output"
             else
