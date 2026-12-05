@@ -167,7 +167,7 @@ NOT_IN_PAYLOAD: dict[str, dict[str, str]] = {
     "project": {
         "id": _READ_ONLY,
         "updated_at": _READ_ONLY,
-        "favorited": "user specific, read-only",
+        "favorited": "user specific; the favorite action writes it (`write_keys`), no payload key does",
         "can_update": _COMPUTED,
         "can_delete": _COMPUTED,
         "ancestors": "read-only link",

@@ -306,37 +306,49 @@ async def test_a_server_error_of_the_post_is_not_a_transport_failure_and_adds_no
     assert "stored" not in result["items"][1]["error"]
 
 
+def _duration_conflict(request: httpx.Request) -> httpx.Response:
+    errors = [
+        {
+            "_type": "Error",
+            "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+            "message": "ZQSECRET is invalid",
+            "_embedded": {"details": {"attribute": "durationInMinutes"}},
+        },
+        {
+            "_type": "Error",
+            "errorIdentifier": "urn:openproject-org:api:v3:errors:UpdateConflict",
+            "message": "ZQVISIBLE the agenda changed meanwhile",
+        },
+    ]
+    body = {
+        "_type": "Error",
+        "errorIdentifier": "urn:openproject-org:api:v3:errors:MultipleErrors",
+        "message": "Multiple field constraints have been violated.",
+        "_embedded": {"errors": errors},
+    }
+    return httpx.Response(422, json=body, request=request)
+
+
 @pytest.mark.asyncio
 async def test_a_hidden_value_of_a_server_error_stays_out_of_the_row_and_the_visible_reason_stays() -> None:
-    def conflict(request: httpx.Request) -> httpx.Response:
-        errors = [
-            {
-                "_type": "Error",
-                "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
-                "message": "ZQSECRET is invalid",
-                "_embedded": {"details": {"attribute": "title"}},
-            },
-            {
-                "_type": "Error",
-                "errorIdentifier": "urn:openproject-org:api:v3:errors:UpdateConflict",
-                "message": "ZQVISIBLE the agenda changed meanwhile",
-            },
-        ]
-        body = {
-            "_type": "Error",
-            "errorIdentifier": "urn:openproject-org:api:v3:errors:MultipleErrors",
-            "message": "Multiple field constraints have been violated.",
-            "_embedded": {"errors": errors},
-        }
-        return httpx.Response(422, json=body, request=request)
+    settings = _tool_settings(hidden_fields={"meeting_agenda_item": ("duration_in_minutes",)})
 
-    settings = _tool_settings(hidden_fields={"meeting_agenda_item": ("notes",)})
-
-    result = await _call(_Server(post={"Status": conflict}), settings, items=THREE, confirm=True)
+    result = await _call(_Server(post={"Status": _duration_conflict}), settings, items=THREE, confirm=True)
 
     error = result["items"][1]["error"]
     assert "ZQVISIBLE" in error
     assert "ZQSECRET" not in error
+
+
+@pytest.mark.asyncio
+async def test_a_server_error_of_a_visible_field_shows_under_the_hide_of_another_field() -> None:
+    settings = _tool_settings(hidden_fields={"meeting_agenda_item": ("notes",)})
+
+    result = await _call(_Server(post={"Status": _duration_conflict}), settings, items=THREE, confirm=True)
+
+    error = result["items"][1]["error"]
+    assert "ZQVISIBLE" in error
+    assert "ZQSECRET" in error
 
 
 # --- select and the payload --------------------------------------------------------------------------------------
