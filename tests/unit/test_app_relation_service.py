@@ -966,3 +966,96 @@ async def test_update_and_delete_raise_when_target_link_missing_even_under_open_
     assert api.update_calls == []
     assert api.delete_calls == []
     assert lookup.get_by_href_calls == []
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key before either work package is read
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key, parameter the refusal names). Both ends of a relation share the
+# owners `from_id` and `to_id`, so the source end, guarded first, is the one a hide of either field names.
+_RELATION_CREATE_KEYS: list[tuple[str, object, str, str]] = [
+    ("relation_type", "follows", "type", "relation_type"),
+    ("description", "Text", "description", "description"),
+    ("related_to_work_package_id", 56, "to_id", "work_package_id"),
+    ("related_to_work_package_id", 56, "from_id", "work_package_id"),
+    ("work_package_id", 43, "from_id", "work_package_id"),
+    ("work_package_id", 43, "to_id", "work_package_id"),
+]
+
+
+def _hiding_relation(field: str):
+    return dataclasses.replace(make_settings(), hidden_fields={"relation": (field,)})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field", "named"), _RELATION_CREATE_KEYS)
+async def test_a_relation_create_refuses_a_hidden_owner_before_any_work_package_is_read(
+    parameter: str, value: object, field: str, named: str
+) -> None:
+    api = _FakeRelationApi()
+    lookup = _FakeWorkPackageLookupApi()
+    resolve = _resolve_work_package_record_ok(55)
+    service = _service(
+        api=api, work_package_lookup_api=lookup, resolve_work_package_record=resolve, settings=_hiding_relation(field)
+    )
+    arguments = {"work_package_id": 42, "related_to_work_package_id": 55, "relation_type": "blocks", parameter: value}
+
+    with pytest.raises(InvalidInputError, match=f"'{named}' is hidden"):
+        await service.create(**arguments, confirm=False)
+
+    assert resolve.calls == []
+    assert lookup.get_calls == []
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_relation_create_with_a_lag_refuses_nothing_while_no_field_owns_the_lag() -> None:
+    api = _FakeRelationApi()
+    service = _service(api=api, settings=_hiding_relation("type"))
+
+    with pytest.raises(InvalidInputError, match="'relation_type' is hidden"):
+        await service.create(work_package_id=42, related_to_work_package_id=55, relation_type="blocks", lag=2)
+
+    ok = _service(api=api, settings=_hiding_relation("description"))
+    result = await ok.create(work_package_id=42, related_to_work_package_id=55, relation_type="blocks", lag=2)
+    assert result.payload["lag"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("parameter", "value", "field"), [("relation_type", "follows", "type"), ("description", "Text", "description")]
+)
+async def test_a_relation_update_refuses_a_hidden_owner_after_the_scope_read(
+    parameter: str, value: object, field: str
+) -> None:
+    api = _FakeRelationApi()
+    service = _service(api=api, settings=_hiding_relation(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(relation_id=7, **{parameter: value}, confirm=False)
+
+    assert api.get_calls == [7]
+    assert api.update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_relation_update_outside_the_write_scope_is_refused_before_the_hide() -> None:
+    api = _FakeRelationApi()
+    settings = dataclasses.replace(make_settings(), write_projects=("other",), hidden_fields={"relation": ("type",)})
+    service = _service(api=api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.update(relation_id=7, relation_type="follows", confirm=False)
+
+    assert api.update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_relation_write() -> None:
+    api = _FakeRelationApi()
+    service = _service(api=api, settings=_hiding_relation("description"))
+
+    result = await service.update(relation_id=7, relation_type="follows", confirm=False)
+
+    assert result.ready is True

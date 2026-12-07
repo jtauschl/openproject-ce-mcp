@@ -810,7 +810,7 @@ async def test_create_time_entry_until_rejects_end_time_before_start_time() -> N
 
 
 @pytest.mark.asyncio
-async def test_update_time_entry_until_computes_hours_and_always_sets_ongoing_false() -> None:
+async def test_update_time_entry_until_computes_hours_and_names_its_origin_instead_of_ongoing() -> None:
     class StubClient:
         @property
         def time_entry(self):
@@ -830,7 +830,8 @@ async def test_update_time_entry_until_computes_hours_and_always_sets_ongoing_fa
     assert result["hours"] == "PT1H30M"
     assert result["start_time"] == "2026-03-20T09:00:00Z"
     assert "end_time" not in result
-    assert result["ongoing"] is False
+    assert result["until"] is True
+    assert "ongoing" not in result
 
 
 @pytest.mark.asyncio

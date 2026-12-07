@@ -27,7 +27,7 @@ from openproject_ce_mcp.app.ports.project_api import (
 )
 from openproject_ce_mcp.app.ports.scoped_reference import ScopedReference, VisibleReferences
 from openproject_ce_mcp.app.resolvers.project_resolver import ProjectResolver
-from openproject_ce_mcp.app.services.project_service import ProjectAdminService, ProjectService
+from openproject_ce_mcp.app.services.project_service import CLEAR_PARENT, ProjectAdminService, ProjectService
 from openproject_ce_mcp.app.transport.httpx_transport import HttpxTransport
 from openproject_ce_mcp.models import ProjectPhase, ProjectSummary, SortCriterion
 from openproject_ce_mcp.presentation import _to_payload
@@ -1911,3 +1911,153 @@ async def test_a_project_write_reads_only_the_options_of_the_custom_field_it_set
         "POST /api/v3/projects/form?",
     ]
     await client.aclose()
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key before the schema probe and before the parent is resolved
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key)
+_PROJECT_KEYS: list[tuple[str, object, str]] = [
+    ("name", "Other", "name"),
+    ("identifier", "other-id", "identifier"),
+    ("description", "Text", "description"),
+    ("public", True, "public"),
+    ("active", True, "active"),
+    ("status_explanation", "on track", "status_explanation"),
+    ("status", "on_track", "status"),
+    ("parent", "other", "parent_id"),
+    ("parent", "other", "parent_name"),
+    ("parent", "other", "parent"),
+]
+
+
+def _hiding_project(*fields: str):
+    return dataclasses.replace(make_settings(), enable_project_write=True, hidden_fields={"project": fields})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _PROJECT_KEYS)
+async def test_project_create_refuses_a_hidden_owner_before_any_request(parameter, value, field) -> None:
+    api = _FakeProjectApi()
+    service = _service(api, settings=_hiding_project(field))
+    arguments = {"name": "New", "identifier": "new", parameter: value}
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(**arguments, confirm=False)
+
+    assert api.schema_drafts == []
+    assert api.get_calls == []
+    assert api.commit_create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _PROJECT_KEYS)
+async def test_project_update_refuses_a_hidden_owner_after_the_target_read_and_before_the_schema_probe(
+    parameter, value, field
+) -> None:
+    api = _FakeProjectApi()
+    service = _service(api, settings=_hiding_project(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(project_ref="demo", **{parameter: value}, confirm=False)
+
+    assert api.get_calls == ["demo"]
+    assert api.schema_drafts == []
+    assert api.update_form_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _PROJECT_KEYS)
+async def test_project_copy_refuses_a_hidden_owner_before_the_schema_probe(parameter, value, field) -> None:
+    api = _FakeProjectApi()
+    service = _service(api, settings=_hiding_project(field))
+    arguments = {"name": "New", "identifier": "new", parameter: value}
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.copy(source_project="demo", **arguments, confirm=False)
+
+    assert api.get_calls == ["demo"]
+    assert api.schema_drafts == []
+    assert api.copy_form_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["parent_id", "parent_name", "parent"])
+async def test_a_cleared_parent_is_a_named_key_too(field: str) -> None:
+    api = _FakeProjectApi()
+    service = _service(api, settings=_hiding_project(field))
+
+    with pytest.raises(InvalidInputError, match="'parent' is hidden"):
+        await service.update(project_ref="demo", parent=CLEAR_PARENT, confirm=False)
+
+    assert api.update_form_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_project_write() -> None:
+    api = _FakeProjectApi()
+    service = _service(api, settings=_hiding_project("description"))
+
+    result = await service.update(project_ref="demo", name="Renamed", confirm=False)
+
+    assert result.ready is True
+    assert api.update_form_calls != []
+
+
+@pytest.mark.asyncio
+async def test_a_project_outside_the_write_scope_is_refused_before_the_hide() -> None:
+    settings = dataclasses.replace(
+        make_settings(),
+        enable_project_write=True,
+        read_projects=("*",),
+        write_projects=("other",),
+        hidden_fields={"project": ("name",)},
+    )
+    api = _FakeProjectApi()
+    service = _service(api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_WRITE_PROJECTS"):
+        await service.update(project_ref="demo", name="Renamed", confirm=False)
+
+    assert api.schema_drafts == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_a_favorite_is_refused_under_a_hidden_favorited_field_before_anything_is_sent(confirm: bool) -> None:
+    api = _FakeProjectApi()
+    service = _service(api, settings=_hiding_project("favorited"))
+
+    with pytest.raises(InvalidInputError, match="'favorite' is hidden"):
+        await service.set_favorite("demo", favorite=True, confirm=confirm)
+
+    assert api.favorite_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_favorite_is_sent_when_another_field_is_hidden() -> None:
+    api = _FakeProjectApi()
+    service = _service(api, settings=_hiding_project("name"))
+
+    await service.set_favorite("demo", favorite=True, confirm=True)
+
+    assert api.favorite_calls == [(6, True)]
+
+
+@pytest.mark.asyncio
+async def test_a_favorite_outside_the_write_scope_is_refused_before_the_hide() -> None:
+    settings = dataclasses.replace(
+        make_settings(),
+        enable_project_write=True,
+        read_projects=("*",),
+        write_projects=("other",),
+        hidden_fields={"project": ("favorited",)},
+    )
+    api = _FakeProjectApi()
+    service = _service(api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_WRITE_PROJECTS"):
+        await service.set_favorite("demo", favorite=True, confirm=False)
+
+    assert api.favorite_calls == []

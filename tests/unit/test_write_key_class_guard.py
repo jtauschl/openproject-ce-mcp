@@ -82,7 +82,11 @@ MIGRATED_FILES: frozenset[str] = frozenset(
         "meeting_outcome_service.py",
         "meeting_section_service.py",
         "meeting_service.py",
+        "membership_service.py",
+        "project_service.py",
         "recurring_meeting_service.py",
+        "relation_service.py",
+        "time_entry_service.py",
         "work_package_service.py",
     }
 )
@@ -93,7 +97,11 @@ NO_PREFLIGHT: dict[str, str] = {
     "meeting_outcome_service.py:MeetingOutcomeService.delete": "the target's own id in the path is the only value",
     "meeting_section_service.py:MeetingSectionService.delete": "the target's own id in the path is the only value",
     "meeting_service.py:MeetingService.delete": "the target's own id in the path is the only value",
+    "membership_service.py:MembershipService.delete": "the target's own id in the path is the only value",
+    "project_service.py:ProjectService.delete": "the target's own id in the path is the only value",
     "recurring_meeting_service.py:RecurringMeetingService.delete": "the target's own id in the path is the only value",
+    "relation_service.py:RelationService.delete": "the target's own id in the path is the only value",
+    "time_entry_service.py:TimeEntryService.delete": "the target's own id in the path is the only value",
     "work_package_service.py:WorkPackageService.delete": "the target's own id in the path is the only value",
 }
 

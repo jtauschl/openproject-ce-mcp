@@ -194,6 +194,7 @@ NEW_REFUSALS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
     ("relation", "_links.to", (("relation", "from_id"), ("relation", "to_id"))),
     ("relation", "path.work_package", (("relation", "from_id"), ("relation", "to_id"))),
     ("reminder", "path.work_package", (("reminder", "work_package_id"),)),
+    ("time_entry", "_links.user", (("time_entry", "user_id"),)),
     (
         "time_entry",
         "_links.workPackage",

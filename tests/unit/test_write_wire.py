@@ -66,6 +66,18 @@ MIGRATED_TOOLS: frozenset[str] = frozenset(
         "bulk_create_work_packages",
         "bulk_update_work_packages",
         "add_work_package_comment",
+        "create_project",
+        "update_project",
+        "copy_project",
+        "set_project_favorite",
+        "create_time_entry",
+        "create_time_entry_until",
+        "update_time_entry",
+        "update_time_entry_until",
+        "create_work_package_relation",
+        "update_relation",
+        "create_membership",
+        "update_membership",
     }
 )
 

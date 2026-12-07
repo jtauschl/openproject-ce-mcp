@@ -607,3 +607,99 @@ async def test_the_label_of_a_nameless_role_resolves_nothing() -> None:
 
     with pytest.raises(InvalidInputError, match="was not found"):
         await service.create(project="demo", principal="me", roles=["Unnamed role"], confirm=False)
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key before the principal and the roles are resolved
+# ----------------------------------------------------------------------
+
+# (field whose hide owns the key, parameter the refusal names)
+_MEMBERSHIP_KEYS: list[tuple[str, str]] = [
+    ("project_id", "project"),
+    ("project_name", "project"),
+    ("principal_id", "principal"),
+    ("principal_name", "principal"),
+    ("role_ids", "roles"),
+    ("role_names", "roles"),
+]
+
+
+def _hiding_membership(field: str):
+    return dataclasses.replace(make_settings(), hidden_fields={"membership": (field,)})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("field", "parameter"), _MEMBERSHIP_KEYS)
+async def test_a_membership_create_refuses_a_hidden_owner_after_the_project_scope_read(
+    field: str, parameter: str
+) -> None:
+    api = _FakeMembershipApi()
+    role_api = _FakeRoleApi()
+    principal_refs: list[str] = []
+    project_calls: list[bool] = []
+
+    async def resolve_principal(principal_ref: str) -> str:
+        principal_refs.append(principal_ref)
+        return "9"
+
+    async def resolve_project(project_ref: str, *, write: bool = False, context=None) -> dict:
+        project_calls.append(write)
+        return await _resolve_project_ref(project_ref, write=write, context=context)
+
+    service = _service(
+        api,
+        settings=_hiding_membership(field),
+        resolve_project_ref=resolve_project,
+        resolve_principal_ref=resolve_principal,
+        role_api=role_api,
+    )
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(project="demo", principal="me", roles=["Member"], confirm=False)
+
+    assert project_calls == [True]
+    assert principal_refs == []
+    assert role_api.list_calls == []
+    assert api.create_form_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["role_ids", "role_names"])
+async def test_a_membership_update_refuses_hidden_roles_after_the_scope_read_and_before_the_role_lookup(
+    field: str,
+) -> None:
+    api = _FakeMembershipApi()
+    role_api = _FakeRoleApi()
+    service = _service(api, settings=_hiding_membership(field), role_api=role_api)
+
+    with pytest.raises(InvalidInputError, match="'roles' is hidden"):
+        await service.update(membership_id=1, roles=["Member"], confirm=False)
+
+    assert api.get_calls == [1]
+    assert role_api.list_calls == []
+    assert api.update_form_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_membership_outside_the_write_scope_is_refused_before_the_hide() -> None:
+    settings = dataclasses.replace(
+        make_settings(), read_projects=("*",), write_projects=("other",), hidden_fields={"membership": ("role_ids",)}
+    )
+    api = _FakeMembershipApi()
+    service = _service(api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_WRITE_PROJECTS"):
+        await service.update(membership_id=1, roles=["Member"], confirm=False)
+
+    assert api.update_form_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_membership_write() -> None:
+    api = _FakeMembershipApi()
+    service = _service(api, settings=_hiding_membership("created_at"))
+
+    result = await service.create(project="demo", principal="me", roles=["Member"], confirm=False)
+
+    assert result.ready is True
+    assert api.create_form_calls != []

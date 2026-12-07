@@ -343,7 +343,7 @@ def test_the_new_refusals_are_what_the_declaration_adds_to_the_old_guards() -> N
             effective = _expanded(_declared_owner_names(entity, key)) | _expanded(
                 set(WRITE_ALIASES.get((entity, key), ()))
             )
-            added = effective - _expanded(census.get((entity, key), set()))
+            added = effective - census.get((entity, key), set())
             if added:
                 recomputed.append((entity, key, tuple(sorted(added))))
     assert tuple(sorted(recomputed)) == NEW_REFUSALS

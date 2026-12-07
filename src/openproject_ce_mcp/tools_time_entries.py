@@ -285,6 +285,7 @@ async def create_time_entry_until(
             spent_on=safe_spent_on,
             start_time=safe_start_time,
             comment=safe_comment,
+            until=True,
             confirm=confirm,
         )
     )
@@ -328,7 +329,7 @@ async def update_time_entry_until(
             spent_on=safe_spent_on,
             start_time=safe_start_time,
             comment=safe_comment,
-            ongoing=False,
+            until=True,
             confirm=confirm,
         )
     )

@@ -530,6 +530,7 @@ class ProjectService:
     async def set_favorite(self, project_ref: str, *, favorite: bool, confirm: bool) -> FavoriteWriteResult:
         # Use the workspaces endpoint (the project-favorite path is deprecated).
         payload = await self._resolver.resolve(project_ref, write=True)
+        hidden_fields.ensure_payload_key_writable("project", "action.favorite", settings=self._settings)
         project_id = int(payload["id"])
         project_name = _trim_text(payload.get("name"), limit=SUBJECT_LIMIT)
         action = "favorite" if favorite else "unfavorite"
@@ -561,6 +562,38 @@ class ProjectService:
             project=project_name,
         )
 
+    def _guard_write_keys(
+        self,
+        *,
+        name: str | None,
+        identifier: str | None,
+        description: str | None,
+        public: bool | None,
+        active: bool | None,
+        status: str | None,
+        status_explanation: str | None,
+        parent: str | object | None,
+    ) -> None:
+        """Refuses a write that sends a key whose owner is hidden, before the schema probe and before the parent is
+        resolved. A cleared parent (a sentinel) is a named key like any other, so `is not None` covers it. The builder
+        `_build_write_payload` calls it first, so create, update and copy share one guard."""
+        if name is not None:
+            hidden_fields.ensure_payload_key_writable("project", "name", settings=self._settings)
+        if identifier is not None:
+            hidden_fields.ensure_payload_key_writable("project", "identifier", settings=self._settings)
+        if description is not None:
+            hidden_fields.ensure_payload_key_writable("project", "description", settings=self._settings)
+        if public is not None:
+            hidden_fields.ensure_payload_key_writable("project", "public", settings=self._settings)
+        if active is not None:
+            hidden_fields.ensure_payload_key_writable("project", "active", settings=self._settings)
+        if status_explanation is not None:
+            hidden_fields.ensure_payload_key_writable("project", "statusExplanation", settings=self._settings)
+        if status is not None:
+            hidden_fields.ensure_payload_key_writable("project", "_links.status", settings=self._settings)
+        if parent is not None:
+            hidden_fields.ensure_payload_key_writable("project", "_links.parent", settings=self._settings)
+
     async def _build_write_payload(
         self,
         *,
@@ -578,6 +611,16 @@ class ProjectService:
     ) -> _ProjectWritePayload:
         if custom_fields:
             ensure_custom_fields_input_writable("project", custom_fields, settings=self._settings)
+        self._guard_write_keys(
+            name=name,
+            identifier=identifier,
+            description=description,
+            public=public,
+            active=active,
+            status=status,
+            status_explanation=status_explanation,
+            parent=parent,
+        )
         payload: dict[str, Any] = {}
         parent_target: ResolvedParentProject | None = None
         links: dict[str, dict[str, str | None]] = {}
@@ -585,31 +628,22 @@ class ProjectService:
         schema = schema_result.schema
 
         if name is not None:
-            hidden_fields.ensure_field_writable("project", "name", settings=self._settings)
             payload["name"] = name
         if identifier is not None:
-            hidden_fields.ensure_field_writable("project", "identifier", settings=self._settings)
             payload["identifier"] = identifier
         if description is not None:
-            hidden_fields.ensure_field_writable("project", "description", settings=self._settings)
             payload["description"] = {"format": "markdown", "raw": description}
         if public is not None:
-            hidden_fields.ensure_field_writable("project", "public", settings=self._settings)
             payload["public"] = public
         if active is not None:
-            hidden_fields.ensure_field_writable("project", "active", settings=self._settings)
             payload["active"] = active
         if status_explanation is not None:
-            hidden_fields.ensure_field_writable("project", "status_explanation", settings=self._settings)
             payload["statusExplanation"] = {"format": "markdown", "raw": status_explanation}
         if status is not None:
-            hidden_fields.ensure_field_writable("project", "status", settings=self._settings)
             links["status"] = {"href": self._resolve_status_href(schema, status)}
         if parent is CLEAR_PARENT:
-            hidden_fields.ensure_field_writable("project", "parent", settings=self._settings)
             links["parent"] = {"href": None}
         elif parent is not None:
-            hidden_fields.ensure_field_writable("project", "parent", settings=self._settings)
             assert isinstance(parent, str)
             # write=True: reparenting must be authorized on the new parent
             # too, not just on the project being updated -- otherwise a
