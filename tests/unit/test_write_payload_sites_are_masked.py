@@ -109,7 +109,7 @@ UNMASKED: dict[tuple[str, str, str], str] = {
     (
         "work_package_service.py",
         "add_comment",
-        "{'comment': {'raw': comment}, 'internal': internal, 'notify': notify}",
+        "{'comment': {'raw': comment}, 'notify': notify}",
     ): CALLER_INPUT,
     (
         "work_package_service.py",

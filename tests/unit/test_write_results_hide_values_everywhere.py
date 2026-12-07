@@ -338,9 +338,16 @@ async def test_no_coincidence_row_is_stale(tmp_path: pathlib.Path) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("confirm", [False, True])
-@pytest.mark.parametrize("tool", ["bulk_create_work_packages", "bulk_update_work_packages"])
+@pytest.mark.parametrize(
+    ("tool", "field", "member"),
+    [
+        # A create sends the `project` key, so hiding `project` refuses it: the batch stamps the work package id instead.
+        ("bulk_create_work_packages", "id", "work_package_id"),
+        ("bulk_update_work_packages", "project", "project"),
+    ],
+)
 async def test_select_over_a_batch_keeps_the_hidden_members_out(
-    tool: str, confirm: bool, tmp_path: pathlib.Path
+    tool: str, field: str, member: str, confirm: bool, tmp_path: pathlib.Path
 ) -> None:
     """`select` takes its own path through the serializer: a stamped member stays out even when it is asked for,
     in the preview and in the confirmed result."""
@@ -351,12 +358,12 @@ async def test_select_over_a_batch_keeps_the_hidden_members_out(
     state = "confirmed" if confirm else "preview"
     assert shown["items"] and all(item["success"] for item in shown["items"])
     results = [item["result"] for item in shown["items"] if item.get("result")]
-    assert results and all(result["state"] == state and "project" in result for result in results), "no baseline"
+    assert results and all(result["state"] == state and member in result for result in results), "no baseline"
 
-    hidden = await _run(tool, {"work_package": ("project",)}, confirm, tmp_path)
+    hidden = await _run(tool, {"work_package": (field,)}, confirm, tmp_path)
     assert hidden is not None
     hidden_shown = _to_payload(hidden[0], select=select, elide_none=False)
     assert hidden_shown["items"] and all(item["success"] for item in hidden_shown["items"])
     hidden_results = [item["result"] for item in hidden_shown["items"] if item.get("result")]
     assert hidden_results and all(result["state"] == state for result in hidden_results)
-    assert all("project" not in result for result in hidden_results)
+    assert all(member not in result for result in hidden_results)

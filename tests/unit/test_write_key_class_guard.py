@@ -83,6 +83,7 @@ MIGRATED_FILES: frozenset[str] = frozenset(
         "meeting_section_service.py",
         "meeting_service.py",
         "recurring_meeting_service.py",
+        "work_package_service.py",
     }
 )
 
@@ -93,6 +94,7 @@ NO_PREFLIGHT: dict[str, str] = {
     "meeting_section_service.py:MeetingSectionService.delete": "the target's own id in the path is the only value",
     "meeting_service.py:MeetingService.delete": "the target's own id in the path is the only value",
     "recurring_meeting_service.py:RecurringMeetingService.delete": "the target's own id in the path is the only value",
+    "work_package_service.py:WorkPackageService.delete": "the target's own id in the path is the only value",
 }
 
 _PREFLIGHT = "ensure_payload_key_writable"

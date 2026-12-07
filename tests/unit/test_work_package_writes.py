@@ -13,7 +13,9 @@ from _client_test_helpers import (
     _write_enabled_settings,
     make_settings,
 )
+from _tools_test_helpers import FakeContext
 
+from openproject_ce_mcp import tools_work_packages
 from openproject_ce_mcp.client import (
     CLEAR,
     CLEAR_PARENT,
@@ -1171,10 +1173,7 @@ async def test_add_work_package_comment_writes_after_confirmation_when_enabled()
         if request.url.path == "/api/v3/work_packages/42/activities" and request.method == "POST":
             assert request.url.params["notify"] == "false"
             body = json.loads(request.content)
-            assert body == {
-                "comment": {"raw": "Please verify on staging."},
-                "internal": False,
-            }
+            assert body == {"comment": {"raw": "Please verify on staging."}}
             return httpx.Response(
                 201,
                 json={
@@ -1221,6 +1220,38 @@ async def test_add_work_package_comment_writes_after_confirmation_when_enabled()
     # deliberately sacrifices a correct timestamp in the common case too.
     assert result.result.created_at is None
 
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_the_comment_tool_leaves_internal_out_of_the_body_until_it_is_named() -> None:
+    bodies: list[dict] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v3/work_packages/42" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={"id": 42, "_links": {"project": {"href": "/api/v3/projects/1", "title": "Demo"}}},
+                request=request,
+            )
+        if request.url.path == "/api/v3/work_packages/42/activities" and request.method == "POST":
+            bodies.append(json.loads(request.content))
+            return httpx.Response(
+                201,
+                json={"id": 77, "_type": "Activity", "comment": {"raw": "Hi"}, "_links": {"user": {"title": "Bot"}}},
+                request=request,
+            )
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    client = OpenProjectClient(_write_enabled_settings(), transport=httpx.MockTransport(handler))
+    ctx = FakeContext(client)
+
+    await tools_work_packages.add_work_package_comment(ctx, work_package_id=42, comment="Hi", confirm=True)
+    await tools_work_packages.add_work_package_comment(
+        ctx, work_package_id=42, comment="Hi", internal=False, confirm=True
+    )
+
+    assert bodies == [{"comment": {"raw": "Hi"}}, {"comment": {"raw": "Hi"}, "internal": False}]
     await client.aclose()
 
 

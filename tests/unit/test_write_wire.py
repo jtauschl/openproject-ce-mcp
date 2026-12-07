@@ -60,6 +60,12 @@ MIGRATED_TOOLS: frozenset[str] = frozenset(
         "update_recurring_meeting",
         "init_recurring_meeting_occurrence",
         "cancel_recurring_meeting_occurrence",
+        "create_work_package",
+        "create_subtask",
+        "update_work_package",
+        "bulk_create_work_packages",
+        "bulk_update_work_packages",
+        "add_work_package_comment",
     }
 )
 
@@ -334,9 +340,17 @@ def _item_window_start(run: Run, index: int, items: int) -> int:
     return -1 if chunk == 0 else writes[chunk * size - 1][0]
 
 
+def _guards_needed_at(route: str, instance: int) -> int:
+    """The instance a guard call must cover: the later requests of a form route only validate the draft that the
+    operation built once, so one preflight guards every one of them (the draft grows by the server's answers and by
+    the keys of other preflights, never by a key of its own); the requests of any other route each need a guard call."""
+    return 0 if route.rsplit("/", 1)[-1] == "form" else instance
+
+
 def _guarded(run: Run, entity: str, key: str, send: Send, *, index: int, instance: int, items: int) -> bool:
     """A guard call of the declaration with this entity, key and exact send precedes the landing: once for each
-    earlier request of the route (so one preflight cannot guard two requests); in a bulk (`items` > 0) the guard call
+    earlier request of the route, as `instance` counts them (`_guards_needed_at` relaxes a `/form` route to one
+    call for all its validations); in a bulk (`items` > 0) the guard call
     lies between the last request of the previous item and the landing, so each item has a guard call of its own."""
     befores = _guard_befores(run, entity, key, send)
     if items:
@@ -374,7 +388,15 @@ async def test_guards_precede_the_guarded_sends(case: WireCase, tmp_path: Path) 
             landing_b = next((item for item in found_b if _key(item) == wanted), None)
             obligations += 1
             if all(
-                _guarded(run, row.entity, row.key, send, index=landing.index, instance=landing.instance, items=items)
+                _guarded(
+                    run,
+                    row.entity,
+                    row.key,
+                    send,
+                    index=landing.index,
+                    instance=_guards_needed_at(row.route, landing.instance),
+                    items=items,
+                )
                 for run, landing in ((run_a, landing_a), (run_b, landing_b))
                 if landing is not None
             ):
@@ -423,6 +445,20 @@ def test_a_fixed_route_matches_another_id_but_not_another_endpoint() -> None:
     assert _requests_of(run, "POST", _shape("/api/v3/time_entries/8/form")) == [0]
     assert _requests_of(run, "POST", _shape("/api/v3/time_entries/8/stale_form")) == []
     assert _shape("/api/v3/users/5/lock") == "/api/v3/users/{}/lock"
+
+
+def test_one_preflight_guards_every_validation_of_a_form_route_but_not_a_second_write() -> None:
+    # The forms of one operation validate the draft it built once; a second request of any other route is a write
+    # that needs a guard call of its own.
+    assert _guards_needed_at("/api/v3/projects/1/work_packages/form", 2) == 0
+    assert _guards_needed_at("/api/v3/work_packages/42/form", 1) == 0
+    assert _guards_needed_at("/api/v3/work_packages", 1) == 1
+    assert _guards_needed_at("/api/v3/work_packages/42/stale_form", 1) == 1
+    send = Send("caller", "subject")
+    one = _run_with_guards(GuardCall("declared", "work_package", "subject", None, 1))
+    assert _guarded(one, "work_package", "subject", send, index=5, instance=0, items=0)
+    assert not _guarded(one, "work_package", "subject", send, index=5, instance=1, items=0)
+    assert not _guarded(Run(), "work_package", "subject", send, index=5, instance=0, items=0)
 
 
 def test_a_guard_call_counts_only_for_the_send_it_names() -> None:

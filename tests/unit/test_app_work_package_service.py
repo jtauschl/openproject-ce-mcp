@@ -4366,3 +4366,312 @@ async def test_every_built_in_option_field_is_matched_against_the_options_it_lin
     assert result.payload["_links"][schema_key] == {"href": "/api/v3/users/3"}
     assert [read.split("&")[0] for read in seam.reads()] == ["GET /api/v3/principals?filters=wanted"]
     await seam.client.aclose()
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key before anything that only serves that key
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key). A create always names a type and a subject.
+_PLAIN_KEYS: list[tuple[str, Any, str]] = [
+    ("description", "Text", "description"),
+    ("start_date", "2026-01-01", "start_date"),
+    ("due_date", "2026-01-02", "due_date"),
+    ("estimated_time", "PT8H", "estimated_time"),
+    ("remaining_time", "PT4H", "remaining_time"),
+    ("duration", "P1D", "duration"),
+    ("version", "1.0", "version"),
+    ("target_versions", ["1.0"], "target_versions"),
+    ("assignee", 5, "assignee"),
+    ("project_phase", "Initiation", "project_phase"),
+    ("responsible", 5, "responsible"),
+    ("priority", "High", "priority"),
+    ("category", "Dev", "category"),
+]
+_CREATE_ONLY_KEYS: list[tuple[str, Any, str]] = [("subject", "Other", "subject"), ("type", "Bug", "type")]
+_UPDATE_ONLY_KEYS: list[tuple[str, Any, str]] = [
+    ("subject", "Other", "subject"),
+    ("type", "Bug", "type"),
+    ("sprint", "Sprint 1", "sprint"),
+    ("status", "Closed", "status"),
+    ("percentage_done", 20, "percentage_done"),
+]
+
+
+def _nothing_was_sent(api: _FakeWorkPackageApi) -> None:
+    assert api.validate_create_calls == []
+    assert api.validate_update_calls == []
+    assert api.commit_create_calls == []
+    assert api.commit_update_calls == []
+    assert api.field_options_calls == []
+
+
+def _hiding(*fields: str, entity: str = "work_package"):
+    return dataclasses.replace(make_settings(), hidden_fields={entity: fields})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), [*_PLAIN_KEYS, *_CREATE_ONLY_KEYS])
+async def test_create_refuses_a_hidden_owner_before_any_request(parameter: str, value: Any, field: str) -> None:
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api, settings=_hiding(field))
+    arguments = {"project": "demo", "type": "Task", "subject": "New WP", parameter: value}
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden by OPENPROJECT_HIDE_WORK_PACKAGE_FIELDS"):
+        await service.create(**arguments, confirm=False)
+
+    _nothing_was_sent(api)
+    assert api.get_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), [*_PLAIN_KEYS, *_UPDATE_ONLY_KEYS])
+async def test_update_refuses_a_hidden_owner_after_the_target_is_read_and_before_any_form(
+    parameter: str, value: Any, field: str
+) -> None:
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api, settings=_hiding(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden by OPENPROJECT_HIDE_WORK_PACKAGE_FIELDS"):
+        await service.update(work_package_id=6, **{parameter: value}, confirm=False)
+
+    _nothing_was_sent(api)
+    assert api.get_calls == ["6"]
+
+
+@pytest.mark.asyncio
+async def test_a_cleared_value_is_a_named_key_too() -> None:
+    from openproject_ce_mcp.app.services.work_package_service import CLEAR
+
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api, settings=_hiding("responsible", "start_date"))
+
+    for parameter in ("responsible", "start_date"):
+        with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+            await service.update(work_package_id=6, **{parameter: CLEAR}, confirm=False)
+
+    _nothing_was_sent(api)
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_refuses_nothing_and_a_hidden_field_that_is_not_named_is_not_a_write() -> None:
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api, settings=_hiding("assignee", "priority", "parent_id", "project"))
+
+    result = await service.update(work_package_id=6, subject="Renamed", confirm=False)
+
+    assert result.ready is True
+    assert len(api.validate_update_calls) >= 1
+
+
+@pytest.mark.asyncio
+async def test_update_checks_the_write_scope_of_the_target_before_the_hide() -> None:
+    api = _FakeWorkPackageApi()
+    api._records_by_id[6] = _record(6, payload=_payload(6, project_href="/api/v3/projects/20", project_title="Other"))
+    settings = dataclasses.replace(
+        _hiding("subject"), read_projects=("*",), write_projects=("demo",), hidden_fields={"work_package": ("subject",)}
+    )
+    service, _ = _service(api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.update(work_package_id=6, subject="Renamed", confirm=False)
+
+    _nothing_was_sent(api)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["parent_id", "parent_display_id", "parent"])
+async def test_a_parent_is_refused_under_each_owner_and_under_the_old_name_before_the_parent_is_fetched(
+    field: str,
+) -> None:
+    fetched: list[object] = []
+
+    async def record_fetch(ref, *, write=False):
+        fetched.append(ref)
+        return ResolvedRecord(id=int(ref), payload=_payload(int(ref)))
+
+    for operation, arguments in (
+        ("create", {"project": "demo", "type": "Task", "subject": "New WP", "parent_work_package_id": 7}),
+        ("update", {"work_package_id": 6, "parent_work_package_id": 7}),
+    ):
+        api = _FakeWorkPackageApi()
+        service, _ = _service(api, settings=_hiding(field), resolve_work_package_record=record_fetch)
+
+        with pytest.raises(InvalidInputError, match="'parent_work_package_id' is hidden"):
+            await getattr(service, operation)(**arguments, confirm=False)
+
+        assert fetched == []
+        _nothing_was_sent(api)
+        assert api.get_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_names_the_parameter_the_caller_used_for_the_parent() -> None:
+    from openproject_ce_mcp.app.services.work_package_service import CLEAR_PARENT
+
+    service, _ = _service(settings=_hiding("parent_id"))
+
+    with pytest.raises(InvalidInputError, match="'parent' is hidden"):
+        await service.update(
+            work_package_id=6, parent_work_package_id=CLEAR_PARENT, parent_param="parent", confirm=False
+        )
+    with pytest.raises(InvalidInputError, match="'parent' is hidden"):
+        await service.create(
+            project="demo", type="Task", subject="S", parent_work_package_id=7, parent_param="parent", confirm=False
+        )
+    with pytest.raises(InvalidInputError, match="'parent_work_package_id' is hidden"):
+        await service.create_subtask(parent_work_package_id=6, type="Task", subject="S", confirm=False)
+
+
+@pytest.mark.asyncio
+async def test_create_refuses_a_hidden_project_after_the_scope_read_and_before_the_form() -> None:
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api, settings=_hiding("project"))
+    resolved: list[tuple[str, bool]] = []
+
+    async def resolve(project_ref, *, write=False, context=None):
+        resolved.append((project_ref, write))
+        return {"id": 1, "identifier": "demo", "name": "Demo"}
+
+    service._resolve_project_ref = resolve  # type: ignore[method-assign]
+
+    with pytest.raises(InvalidInputError, match="'project' is hidden by OPENPROJECT_HIDE_WORK_PACKAGE_FIELDS"):
+        await service.create(project="demo", type="Task", subject="New WP", confirm=False)
+
+    assert resolved == [("demo", True)]
+    _nothing_was_sent(api)
+
+
+@pytest.mark.asyncio
+async def test_a_subtask_refuses_a_hidden_project_after_the_parent_is_read_and_before_the_form() -> None:
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api, settings=_hiding("project"))
+
+    # The subtask lands in the project of its parent: the derived project key refuses, named by the parent parameter.
+    with pytest.raises(InvalidInputError, match="'parent_work_package_id' is hidden"):
+        await service.create_subtask(parent_work_package_id=6, type="Task", subject="Child", confirm=False)
+
+    assert api.get_calls == ["6"]
+    _nothing_was_sent(api)
+
+
+@pytest.mark.asyncio
+async def test_a_bulk_refuses_per_item_and_the_next_item_still_runs() -> None:
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api, settings=_hiding("description"))
+
+    result = await service.bulk_create(
+        items=[
+            {"project": "demo", "type": "Task", "subject": "A", "description": "named"},
+            {"project": "demo", "type": "Task", "subject": "B"},
+        ],
+        confirm=False,
+    )
+
+    assert [(item.success, item.error is None) for item in result.items] == [(False, False), (True, True)]
+    assert "'description' is hidden" in (result.items[0].error or "")
+    result = await service.bulk_update(
+        items=[
+            {"work_package_id": 6, "description": "named"},
+            {"work_package_id": 6, "subject": "B"},
+        ],
+        confirm=False,
+    )
+    assert [item.success for item in result.items] == [False, True]
+
+
+@pytest.mark.asyncio
+async def test_a_bulk_item_names_the_parent_key_it_used() -> None:
+    service, _ = _service(settings=_hiding("parent_id"))
+
+    result = await service.bulk_create(
+        items=[
+            {"project": "demo", "type": "Task", "subject": "A", "parent_work_package_id": 7},
+            {"project": "demo", "type": "Task", "subject": "B", "parent_work_package_id": 7, "parent_param": "parent"},
+        ],
+        confirm=False,
+    )
+
+    assert [item.error and item.error.split("'")[1] for item in result.items] == [
+        "parent_work_package_id",
+        "parent",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("hidden", "named"), [("version", "target_versions"), ("target_versions", "version")])
+async def test_the_coupled_version_pair_refuses_under_either_name(hidden: str, named: str) -> None:
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api, settings=_hiding(hidden))
+    value: Any = ["1.0"] if named == "target_versions" else "1.0"
+
+    with pytest.raises(InvalidInputError, match=f"'{named}' is hidden"):
+        await service.update(work_package_id=6, **{named: value}, confirm=False)
+
+    assert api.validate_update_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hidden", ["version", "target_versions"])
+async def test_a_hidden_version_field_refuses_before_the_count_of_target_versions_is_named(hidden: str) -> None:
+    api = _FakeWorkPackageApi()
+    api._records_by_id[6] = _record(
+        6,
+        payload={
+            **_payload(6),
+            "_links": {
+                **_payload(6)["_links"],
+                "targetVersions": [
+                    {"href": "/api/v3/versions/10", "title": "1.0"},
+                    {"href": "/api/v3/versions/20", "title": "2.0"},
+                ],
+            },
+        },
+    )
+    service, _ = _service(api, settings=_hiding(hidden))
+
+    with pytest.raises(InvalidInputError, match="is hidden"):
+        await service.update(work_package_id=6, version="1.0", confirm=False)
+
+    assert api.validate_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_closing_update_skips_a_hidden_derived_value_and_still_sends_the_other() -> None:
+    api = _FakeWorkPackageApi()
+    api.next_schema = {"percentageDone": {"writable": True}, "remainingTime": {"writable": True}}
+    service, _ = _service(api, status_api=_FakeStatusApi(is_closed=True), settings=_hiding("percentage_done"))
+
+    result = await service.update(work_package_id=6, status="Closed", confirm=False)
+
+    assert result.ready is True
+    sent = api.validate_update_calls[-1][1]
+    assert "percentageDone" not in sent
+    assert "remainingTime" in sent
+
+
+@pytest.mark.asyncio
+async def test_a_comment_refuses_a_hidden_comment_before_any_read() -> None:
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api, settings=_hiding("comment", entity="activity"))
+
+    with pytest.raises(InvalidInputError, match="'comment' is hidden"):
+        await service.add_comment(work_package_id=6, comment="Hello", confirm=False)
+
+    assert api.get_calls == []
+    assert api.post_comment_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_comment_sends_internal_only_when_it_is_named() -> None:
+    api = _FakeWorkPackageApi()
+    service, _ = _service(api)
+
+    preview = await service.add_comment(work_package_id=6, comment="Hello", confirm=False)
+    await service.add_comment(work_package_id=6, comment="Hello", confirm=True)
+    named = await service.add_comment(work_package_id=6, comment="Hello", internal=False, confirm=False)
+    await service.add_comment(work_package_id=6, comment="Hello", internal=True, confirm=True)
+
+    assert preview.payload == {"comment": {"raw": "Hello"}, "notify": False}
+    assert named.payload == {"comment": {"raw": "Hello"}, "internal": False, "notify": False}
+    assert [call["internal"] for call in api.post_comment_calls] == [None, True]

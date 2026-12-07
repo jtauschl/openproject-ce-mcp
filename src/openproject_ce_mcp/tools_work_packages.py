@@ -670,6 +670,7 @@ async def create_work_package(
             category=common["category"],
             custom_fields=common["custom_fields"],
             parent_work_package_id=safe_parent,
+            parent_param="parent",
             start_date=common["start_date"],
             due_date=common["due_date"],
             estimated_time=common["estimated_time"],
@@ -867,6 +868,7 @@ async def update_work_package(
             category=common["category"],
             custom_fields=common["custom_fields"],
             parent_work_package_id=common["parent"],
+            parent_param="parent",
             start_date=common["start_date"],
             due_date=common["due_date"],
             estimated_time=common["estimated_time"],
@@ -1012,6 +1014,7 @@ async def bulk_create_work_packages(
                 "category": common["category"],
                 "custom_fields": common["custom_fields"],
                 "parent_work_package_id": safe_parent_work_package_id,
+                "parent_param": parent_field_name.rsplit(".", 1)[-1],
                 "start_date": common["start_date"],
                 "due_date": common["due_date"],
                 "estimated_time": common["estimated_time"],
@@ -1134,6 +1137,7 @@ async def bulk_update_work_packages(
                 "category": common["category"],
                 "custom_fields": common["custom_fields"],
                 "parent_work_package_id": common["parent"],
+                "parent_param": parent_field_name.rsplit(".", 1)[-1],
                 "start_date": common["start_date"],
                 "due_date": common["due_date"],
                 "estimated_time": common["estimated_time"],
@@ -1234,13 +1238,14 @@ async def add_work_package_comment(
     ctx: Context,
     work_package_id: WorkPackageRef,
     comment: str,
-    internal: bool = False,
+    internal: bool | None = None,
     notify: bool = False,
     confirm: Confirm = False,
 ) -> ActivityWriteResult:
     """Add a comment to a work package.
 
-    notify=false avoids change emails by default.
+    notify=false avoids change emails by default. internal is sent only when you name it; OpenProject
+    posts a public comment otherwise.
     The result never includes `details`/`created_at`, even on an ordinary,
     non-aggregated comment: OpenProject can aggregate a new comment into an
     existing, more recent journal entry (e.g. a prior status change) instead

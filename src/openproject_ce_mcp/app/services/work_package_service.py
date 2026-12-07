@@ -1338,6 +1338,89 @@ class WorkPackageService:
         form = await self._api.validate_create(project, schema_payload)
         return self._api.parse_form(form).schema
 
+    def _guard_write_keys(
+        self,
+        *,
+        project_send: str | None = None,
+        subject: str | None = None,
+        description: str | None = None,
+        type: str | None = None,
+        version: Any = None,
+        target_versions: builtins.list[str] | None = None,
+        sprint: Any = None,
+        project_phase: Any = None,
+        status: str | None = None,
+        assignee: Any = None,
+        responsible: Any = None,
+        priority: str | None = None,
+        category: Any = None,
+        parent_work_package_id: Any = None,
+        parent_param: str = "parent_work_package_id",
+        start_date: Any = None,
+        due_date: Any = None,
+        estimated_time: Any = None,
+        remaining_time: Any = None,
+        duration: Any = None,
+        percentage_done: int | None = None,
+    ) -> None:
+        """Refuses a write that sends a key whose owner is hidden, before any request or resolution that only serves
+        that key. A cleared value (a sentinel) is a named key like any other, so `is not None` covers both. The
+        builder `_build_write_payload` guards only the custom fields."""
+        if project_send is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "work_package", "_links.project", send=project_send, settings=self._settings
+            )
+        if subject is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "subject", settings=self._settings)
+        if description is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "description", settings=self._settings)
+        if start_date is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "startDate", settings=self._settings)
+        if due_date is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "dueDate", settings=self._settings)
+        if estimated_time is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "estimatedTime", settings=self._settings)
+        if remaining_time is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "work_package", "remainingTime", send="caller", settings=self._settings
+            )
+        if percentage_done is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "work_package", "percentageDone", send="caller", settings=self._settings
+            )
+        if duration is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "duration", settings=self._settings)
+        if type is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "_links.type", settings=self._settings)
+        if version is not None:
+            # A form that has no `version` field takes it as the one-element `targetVersions` it stands for.
+            hidden_fields.ensure_payload_key_writable("work_package", "_links.version", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable(
+                "work_package", "_links.targetVersions", send="version", settings=self._settings
+            )
+        if target_versions is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "work_package", "_links.targetVersions", send="target_versions", settings=self._settings
+            )
+        if sprint is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "_links.sprint", settings=self._settings)
+        if status is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "_links.status", settings=self._settings)
+        if assignee is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "_links.assignee", settings=self._settings)
+        if parent_work_package_id is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "work_package", "_links.parent", send=parent_param, settings=self._settings
+            )
+        if responsible is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "_links.responsible", settings=self._settings)
+        if category is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "_links.category", settings=self._settings)
+        if project_phase is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "_links.projectPhase", settings=self._settings)
+        if priority is not None:
+            hidden_fields.ensure_payload_key_writable("work_package", "_links.priority", settings=self._settings)
+
     async def _build_write_payload(
         self,
         *,
@@ -1377,47 +1460,33 @@ class WorkPackageService:
             ensure_custom_fields_input_writable("work_package", custom_fields, settings=self._settings)
 
         if subject is not None:
-            hidden_fields.ensure_field_writable("work_package", "subject", settings=self._settings)
             payload["subject"] = subject
         if description is not None:
-            hidden_fields.ensure_field_writable("work_package", "description", settings=self._settings)
             payload["description"] = {"format": "markdown", "raw": description}
         if start_date is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "start_date", settings=self._settings)
             payload["startDate"] = None
         elif start_date is not None:
-            hidden_fields.ensure_field_writable("work_package", "start_date", settings=self._settings)
             payload["startDate"] = start_date
         if due_date is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "due_date", settings=self._settings)
             payload["dueDate"] = None
         elif due_date is not None:
-            hidden_fields.ensure_field_writable("work_package", "due_date", settings=self._settings)
             payload["dueDate"] = due_date
         if estimated_time is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "estimated_time", settings=self._settings)
             payload["estimatedTime"] = None
         elif estimated_time is not None:
-            hidden_fields.ensure_field_writable("work_package", "estimated_time", settings=self._settings)
             payload["estimatedTime"] = estimated_time
         if remaining_time is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "remaining_time", settings=self._settings)
             payload["remainingTime"] = None
         elif remaining_time is not None:
-            hidden_fields.ensure_field_writable("work_package", "remaining_time", settings=self._settings)
             payload["remainingTime"] = remaining_time
         if percentage_done is not None:
-            hidden_fields.ensure_field_writable("work_package", "percentage_done", settings=self._settings)
             payload["percentageDone"] = percentage_done
         if duration is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "duration", settings=self._settings)
             payload["duration"] = None
         elif duration is not None:
-            hidden_fields.ensure_field_writable("work_package", "duration", settings=self._settings)
             payload["duration"] = duration
 
         if type is not None:
-            hidden_fields.ensure_field_writable("work_package", "type", settings=self._settings)
             type_id = await resolve_wp_ref_id(
                 "type",
                 type,
@@ -1427,12 +1496,8 @@ class WorkPackageService:
             )
             links["type"] = {"href": _api_href(f"types/{type_id}", api_prefix=self._api_prefix)}
         if version is CLEAR_VERSION:
-            hidden_fields.ensure_field_writable("work_package", "version", settings=self._settings)
-            hidden_fields.ensure_field_writable("work_package", "target_versions", settings=self._settings)
             links["version"] = {"href": None}
         elif version is not None:
-            hidden_fields.ensure_field_writable("work_package", "version", settings=self._settings)
-            hidden_fields.ensure_field_writable("work_package", "target_versions", settings=self._settings)
             version_ref = _narrow_cleared(version, sentinel=CLEAR_VERSION)
             version_id = await resolve_wp_ref_id(
                 "version",
@@ -1449,8 +1514,6 @@ class WorkPackageService:
                 "set in the same call -- they write the same underlying data; pass only one."
             )
         elif target_versions is not None:
-            hidden_fields.ensure_field_writable("work_package", "version", settings=self._settings)
-            hidden_fields.ensure_field_writable("work_package", "target_versions", settings=self._settings)
             if not target_versions:
                 links["targetVersions"] = []
             else:
@@ -1472,10 +1535,8 @@ class WorkPackageService:
                 ]
 
         if sprint is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "sprint", settings=self._settings)
             links["sprint"] = {"href": None}
         elif sprint is not None:
-            hidden_fields.ensure_field_writable("work_package", "sprint", settings=self._settings)
             sprint_ref = _narrow_cleared(sprint, sentinel=CLEAR)
             sprint_id = await resolve_wp_ref_id(
                 "sprint",
@@ -1486,34 +1547,26 @@ class WorkPackageService:
             )
             links["sprint"] = {"href": _api_href(f"sprints/{sprint_id}", api_prefix=self._api_prefix)}
         if status is not None:
-            hidden_fields.ensure_field_writable("work_package", "status", settings=self._settings)
             status_id = await self._resolve_status_id(status)
             links["status"] = {"href": _api_href(f"statuses/{status_id}", api_prefix=self._api_prefix)}
         if assignee is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "assignee", settings=self._settings)
             links["assignee"] = {"href": None}
         elif assignee is not None:
-            hidden_fields.ensure_field_writable("work_package", "assignee", settings=self._settings)
             assignee_ref = _narrow_cleared(assignee, sentinel=CLEAR)
             assignee_id = await self._resolve_assignee_id(assignee_ref)
             links["assignee"] = {"href": _api_href(f"users/{assignee_id}", api_prefix=self._api_prefix)}
         if parent_work_package_id is CLEAR_PARENT:
-            hidden_fields.ensure_field_writable("work_package", "parent", settings=self._settings)
             links["parent"] = {"href": None}
         elif parent_work_package_id is not None:
-            hidden_fields.ensure_field_writable("work_package", "parent", settings=self._settings)
             links["parent"] = {
                 "href": _api_href(f"work_packages/{parent_work_package_id}", api_prefix=self._api_prefix)
             }
 
         if responsible is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "responsible", settings=self._settings)
             links["responsible"] = {"href": None}
         if category is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "category", settings=self._settings)
             links["category"] = {"href": None}
         if project_phase is CLEAR:
-            hidden_fields.ensure_field_writable("work_package", "project_phase", settings=self._settings)
             links["projectPhase"] = {"href": None}
 
         schema_needs = any(
@@ -1533,16 +1586,12 @@ class WorkPackageService:
             )
             read_options = functools.partial(self._api.field_options, cache=resolution_context)
             if responsible is not None and responsible is not CLEAR:
-                hidden_fields.ensure_field_writable("work_package", "responsible", settings=self._settings)
                 links["responsible"] = {"href": await _option_href(schema, "responsible", responsible, read_options)}
             if priority is not None:
-                hidden_fields.ensure_field_writable("work_package", "priority", settings=self._settings)
                 links["priority"] = {"href": await _option_href(schema, "priority", priority, read_options)}
             if category is not None and category is not CLEAR:
-                hidden_fields.ensure_field_writable("work_package", "category", settings=self._settings)
                 links["category"] = {"href": await _option_href(schema, "category", category, read_options)}
             if project_phase is not None and project_phase is not CLEAR:
-                hidden_fields.ensure_field_writable("work_package", "project_phase", settings=self._settings)
                 links["projectPhase"] = {
                     "href": await _option_href(schema, "projectPhase", project_phase, read_options)
                 }
@@ -1639,6 +1688,7 @@ class WorkPackageService:
         estimated_time: str | None = None,
         remaining_time: str | None = None,
         duration: str | None = None,
+        parent_param: str = "parent_work_package_id",
         confirm: bool = False,
         wp_context: WorkPackageResolutionContext | None = None,
     ) -> WorkPackageWriteResult:
@@ -1655,6 +1705,26 @@ class WorkPackageService:
             project, write=True, context=wp_context.project_context if wp_context is not None else None
         )
         project_id = str(project_payload["id"])
+        self._guard_write_keys(
+            project_send="caller",
+            subject=subject,
+            description=description,
+            type=type,
+            version=version,
+            target_versions=target_versions,
+            project_phase=project_phase,
+            assignee=assignee,
+            responsible=responsible,
+            priority=priority,
+            category=category,
+            parent_work_package_id=parent_work_package_id,
+            parent_param=parent_param,
+            start_date=start_date,
+            due_date=due_date,
+            estimated_time=estimated_time,
+            remaining_time=remaining_time,
+            duration=duration,
+        )
         target = None
         # Default: a fresh context per call. A bulk caller (bulk_create)
         # passes one shared across all its items instead.
@@ -1761,6 +1831,22 @@ class WorkPackageService:
             # no id to create in.
             raise OpenProjectServerError("OpenProject work package is missing a project link.")
 
+        self._guard_write_keys(
+            project_send="derived",
+            subject=subject,
+            description=description,
+            type=type,
+            version=version,
+            target_versions=target_versions,
+            project_phase=project_phase,
+            assignee=assignee,
+            responsible=responsible,
+            priority=priority,
+            category=category,
+            parent_work_package_id=parent_numeric_id,
+            start_date=start_date,
+            due_date=due_date,
+        )
         wp_context = self._new_wp_context()
         payload = await self._build_write_payload(
             project=str(project_id),
@@ -1835,6 +1921,7 @@ class WorkPackageService:
                         estimated_time=item.get("estimated_time"),
                         remaining_time=item.get("remaining_time"),
                         duration=item.get("duration"),
+                        parent_param=item.get("parent_param", "parent_work_package_id"),
                         confirm=confirm,
                         wp_context=wp_context,
                     )
@@ -1956,6 +2043,7 @@ class WorkPackageService:
         remaining_time: Any = None,
         duration: Any = None,
         percentage_done: int | None = None,
+        parent_param: str = "parent_work_package_id",
         confirm: bool = False,
         wp_context: WorkPackageResolutionContext | None = None,
     ) -> WorkPackageWriteResult:
@@ -1964,6 +2052,7 @@ class WorkPackageService:
         # status via self._status_api directly rather than
         # StatusPriorityTypeService, which WOULD gate on read-enablement.
         ref = work_package_ref(work_package_id)
+        self._guard_write_keys(parent_work_package_id=parent_work_package_id, parent_param=parent_param)
         parent_target = None
         if parent_work_package_id is not None and parent_work_package_id is not CLEAR_PARENT:
             # parent goes into a HAL link href, which resolves only by
@@ -1979,14 +2068,6 @@ class WorkPackageService:
             parent_target = self._present_target(parent_record.payload)
         current_record = await self._api.get(ref)
         current = current_record.payload
-        if version is not None and target_versions is None:
-            existing_target_version_links = current.get("_links", {}).get("targetVersions", [])
-            if isinstance(existing_target_version_links, list) and len(existing_target_version_links) > 1:
-                raise InvalidInputError(
-                    f"Work package {ref} already has multiple target versions assigned; the legacy "
-                    "'version' parameter (including clearing it) can only be used on a single-valued "
-                    "assignment. Use 'target_versions' instead to explicitly set or clear the full list."
-                )
         current_project_link = current.get("_links", {}).get("project")
         if not isinstance(current_project_link, dict) or current_project_link.get("href") is None:
             # A server-data anomaly (an unexpected/malformed OpenProject
@@ -2002,6 +2083,38 @@ class WorkPackageService:
             # An undisclosed project passes under a wide-open scope but names
             # no id to write to.
             raise OpenProjectServerError("OpenProject work package is missing a project link.")
+
+        self._guard_write_keys(
+            subject=subject,
+            description=description,
+            type=type,
+            version=version,
+            target_versions=target_versions,
+            sprint=sprint,
+            project_phase=project_phase,
+            status=status,
+            assignee=assignee,
+            responsible=responsible,
+            priority=priority,
+            category=category,
+            start_date=start_date,
+            due_date=due_date,
+            estimated_time=estimated_time,
+            remaining_time=remaining_time,
+            duration=duration,
+            percentage_done=percentage_done,
+        )
+
+        # After the write-key guard: the count of target versions would
+        # otherwise reach a caller who may not touch a hidden version field.
+        if version is not None and target_versions is None:
+            existing_target_version_links = current.get("_links", {}).get("targetVersions", [])
+            if isinstance(existing_target_version_links, list) and len(existing_target_version_links) > 1:
+                raise InvalidInputError(
+                    f"Work package {ref} already has multiple target versions assigned; the legacy "
+                    "'version' parameter (including clearing it) can only be used on a single-valued "
+                    "assignment. Use 'target_versions' instead to explicitly set or clear the full list."
+                )
 
         # Default: a fresh context per call. A bulk caller (bulk_update)
         # passes one shared across all its items instead.
@@ -2065,6 +2178,11 @@ class WorkPackageService:
                 and schema.get("percentageDone", {}).get("writable") is True
                 and not hidden_fields.field_hidden("work_package", "percentage_done", settings=self._settings)
             ):
+                # Cannot refuse while the skip above holds; the call declares the derived send so a later
+                # alias or coupled partner of the key refuses here instead of being sent.
+                hidden_fields.ensure_payload_key_writable(
+                    "work_package", "percentageDone", send="derived", settings=self._settings
+                )
                 payload["percentageDone"] = auto_percentage
                 changed = True
             if (
@@ -2072,6 +2190,9 @@ class WorkPackageService:
                 and schema.get("remainingTime", {}).get("writable") is True
                 and not hidden_fields.field_hidden("work_package", "remaining_time", settings=self._settings)
             ):
+                hidden_fields.ensure_payload_key_writable(
+                    "work_package", "remainingTime", send="derived", settings=self._settings
+                )
                 payload["remainingTime"] = None if auto_remaining is CLEAR else auto_remaining
                 changed = True
             if changed:
@@ -2141,6 +2262,7 @@ class WorkPackageService:
                         remaining_time=item.get("remaining_time"),
                         duration=item.get("duration"),
                         percentage_done=item.get("percentage_done"),
+                        parent_param=item.get("parent_param", "parent_work_package_id"),
                         confirm=confirm,
                         wp_context=wp_context,
                     )
@@ -2242,12 +2364,13 @@ class WorkPackageService:
         *,
         work_package_id: int | str,
         comment: str,
-        internal: bool = False,
+        internal: bool | None = None,
         notify: bool = False,
         confirm: bool = False,
     ) -> ActivityWriteResult:
-        if comment is not None:
-            hidden_fields.ensure_field_writable("activity", "comment", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("activity", "comment", settings=self._settings)
+        if internal is not None:
+            hidden_fields.ensure_payload_key_writable("activity", "internal", settings=self._settings)
         ref = work_package_ref(work_package_id)
         record = await self._api.get(ref)
         ensure_project_write_link_allowed(
@@ -2256,7 +2379,9 @@ class WorkPackageService:
             project_id_to_identifier=self._project_id_to_identifier,
         )
         target = self._present_target(record.payload)
-        payload = {"comment": {"raw": comment}, "internal": internal, "notify": notify}
+        payload: dict[str, Any] = {"comment": {"raw": comment}, "notify": notify}
+        if internal is not None:
+            payload["internal"] = internal
 
         if not confirm:
             return ActivityWriteResult(
