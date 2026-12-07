@@ -6,7 +6,7 @@ import pytest
 from _client_test_helpers import make_settings
 from _work_package_target_helpers import resolved_record
 
-from openproject_ce_mcp.app.errors import NotFoundError, PermissionDeniedError
+from openproject_ce_mcp.app.errors import InvalidInputError, NotFoundError, PermissionDeniedError
 from openproject_ce_mcp.app.ports.meeting_agenda_item_api import MeetingAgendaItemRecord
 from openproject_ce_mcp.app.ports.meeting_api import MeetingRecord
 from openproject_ce_mcp.app.ports.meeting_outcome_api import MeetingOutcomeRecord
@@ -404,3 +404,72 @@ async def test_delete_fails_closed_when_outcome_has_no_agenda_item() -> None:
         await service.delete(outcome_id=31, confirm=True)
 
     assert api.delete_calls == []
+
+
+def _hiding(*names: str):
+    return dataclasses.replace(make_settings(), hidden_fields={"meeting_outcome": names})
+
+
+# (parameter, public name in the refusal, hide names that must refuse it): the field name the result carries is the
+# new refusal, the guard name of earlier releases stays an alias.
+_LINK_REFUSALS = [
+    ("agenda_item_id", "agenda_item_id", ("meeting_agenda_item_id", "meeting_agenda_item")),
+    ("work_package_id", "work_package_id", ("work_package_id", "work_package")),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+@pytest.mark.parametrize("operation", ["create", "update"])
+@pytest.mark.parametrize(("parameter", "public", "hide_names"), _LINK_REFUSALS)
+async def test_a_hidden_link_field_or_its_old_guard_name_refuses_the_link_before_any_write(
+    parameter: str, public: str, hide_names: tuple[str, ...], operation: str, confirm: bool
+) -> None:
+    if operation == "update" and parameter == "agenda_item_id":
+        pytest.skip("an update does not take the agenda item")
+    resolved: list[object] = []
+
+    async def resolve(ref, *, write: bool = False) -> ResolvedRecord:
+        resolved.append(ref)
+        return resolved_record(99)
+
+    for hidden in hide_names:
+        api = _FakeMeetingOutcomeApi()
+        resolved.clear()
+        service = _service(api=api, settings=_hiding(hidden), resolve_work_package_record=resolve)
+        with pytest.raises(InvalidInputError, match=f"'{public}'") as refusal:
+            if operation == "create":
+                kwargs = {"agenda_item_id": 21, "kind": "information"}
+                kwargs[parameter] = 21 if parameter == "agenda_item_id" else 7
+                await service.create(confirm=confirm, **kwargs)
+            else:
+                await service.update(outcome_id=31, confirm=confirm, **{parameter: 7})
+        assert f"'{hidden}'" not in str(refusal.value) or hidden == public
+        assert (api.create_calls, api.update_calls) == ([], [])
+        assert resolved == [], "the work package is not resolved for a link that the caller may not write"
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_link_field_does_not_refuse_a_write_that_does_not_name_it() -> None:
+    api = _FakeMeetingOutcomeApi()
+    service = _service(api=api, settings=_hiding("work_package_id"))
+
+    await service.update(outcome_id=31, kind="action", confirm=True)
+
+    assert len(api.update_calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["kind", "notes"])
+@pytest.mark.parametrize("operation", ["create", "update"])
+async def test_each_hidden_plain_field_refuses_the_write_already_in_the_preview(field: str, operation: str) -> None:
+    api = _FakeMeetingOutcomeApi()
+    service = _service(api=api, settings=_hiding(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{field}'"):
+        if operation == "create":
+            await service.create(agenda_item_id=21, kind="information", notes="n", confirm=False)
+        else:
+            await service.update(outcome_id=31, kind="action", notes="n", confirm=False)
+
+    assert (api.create_calls, api.update_calls) == ([], [])

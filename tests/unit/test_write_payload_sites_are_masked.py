@@ -47,17 +47,17 @@ UNMASKED: dict[tuple[str, str, str], str] = {
     (
         "meeting_agenda_item_service.py",
         "update",
-        "await self._build_write_payload(meeting_id=None, title=title, notes=notes, duration_in_minutes=duration_in_minutes, item_type=item_type, work_package_id=resolved_work_package_id, meeting_section_id=meeting_section_id, position=position)",
+        "self._build_write_payload(meeting_id=None, title=title, notes=notes, duration_in_minutes=duration_in_minutes, item_type=item_type, work_package_id=resolved_work_package_id, meeting_section_id=meeting_section_id, position=position)",
     ): CALLER_INPUT,
     (
         "meeting_outcome_service.py",
         "create",
-        "await self._build_write_payload(agenda_item_id=agenda_item_id, kind=kind, notes=notes, work_package_id=resolved_work_package_id)",
+        "self._build_write_payload(agenda_item_id=agenda_item_id, kind=kind, notes=notes, work_package_id=resolved_work_package_id)",
     ): CALLER_INPUT,
     (
         "meeting_outcome_service.py",
         "update",
-        "await self._build_write_payload(agenda_item_id=None, kind=kind, notes=notes, work_package_id=resolved_work_package_id)",
+        "self._build_write_payload(agenda_item_id=None, kind=kind, notes=notes, work_package_id=resolved_work_package_id)",
     ): CALLER_INPUT,
     ("meeting_section_service.py", "create", "{}"): CALLER_INPUT,
     ("meeting_section_service.py", "update", "{}"): CALLER_INPUT,

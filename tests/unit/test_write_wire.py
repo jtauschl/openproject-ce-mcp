@@ -13,6 +13,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from _client_test_helpers import make_settings
 from _wire_branches import WIRE_BRANCHES
 from _wire_cases import WIRE_CASES
 from _wire_not_written import NOT_WRITTEN
@@ -23,6 +24,7 @@ from _wire_trace import (
     Req,
     Run,
     SequenceChanged,
+    _spied,
     body_leaf_keys,
     declared_form,
     is_optional,
@@ -34,6 +36,7 @@ from _wire_trace import (
 from _wire_types import ANY, Lands, WireCase
 
 import openproject_ce_mcp.tools  # noqa: F401
+from openproject_ce_mcp.app.policies import hidden_fields
 from openproject_ce_mcp.app.policies.write_key_types import GUARDED_SOURCES, Send
 from openproject_ce_mcp.app.policies.write_keys import WRITE_KEYS
 from openproject_ce_mcp.tool_errors import ToolInputError
@@ -42,7 +45,17 @@ from openproject_ce_mcp.tools_runtime import _TOOL_FUNCTIONS
 # Tools whose every guarded landing is preceded by a guard call of the declaration in the run. A tool joins this list
 # in the commit that migrates its service and must then satisfy the check; a tool not in the list must still fail it,
 # so the list cannot go stale.
-MIGRATED_TOOLS: frozenset[str] = frozenset()
+MIGRATED_TOOLS: frozenset[str] = frozenset(
+    {
+        "create_meeting_agenda_item",
+        "update_meeting_agenda_item",
+        "bulk_create_meeting_agenda_items",
+        "create_meeting_outcome",
+        "update_meeting_outcome",
+        "create_meeting_section",
+        "update_meeting_section",
+    }
+)
 
 # Parameters that are no input of a write: the confirmation, the field selection and the display-id expectations.
 EXCLUDED_PARAMETERS = frozenset({"ctx", "confirm", "select"})
@@ -443,6 +456,52 @@ def test_a_guard_call_of_another_entity_key_or_the_old_guard_does_not_count() ->
         GuardCall("declared", "work_package", "hours", "hours", 0),
     )
     assert _matching_guards(_run_with_guards(*calls), "time_entry", "hours", _HOURS_CALLER, 1) == 0
+
+
+def test_a_guard_call_of_the_walk_is_no_preflight() -> None:
+    walked = GuardCall("walk", "time_entry", "hours", "hours", 0)
+    assert _matching_guards(_run_with_guards(walked), "time_entry", "hours", _HOURS_CALLER, 1) == 0
+
+
+def test_the_spy_records_the_calls_of_a_walk_as_walk_calls_and_the_others_as_preflights() -> None:
+    settings = make_settings()
+    run = Run()
+    with _spied(run):
+        hidden_fields.ensure_payload_key_writable("meeting_section", "title", settings=settings)
+        hidden_fields.guard_built_payload("meeting_section", {"title": "T", "position": 1}, settings=settings)
+        hidden_fields.ensure_payload_key_writable("meeting_section", "position", settings=settings)
+    assert [(call.kind, call.key) for call in run.guards] == [
+        ("declared", "title"),
+        ("walk", "title"),
+        ("walk", "position"),
+        ("declared", "position"),
+    ]
+
+
+def test_the_spy_classifies_a_walk_held_by_a_pre_bound_reference_as_a_walk() -> None:
+    pre_bound = hidden_fields.guard_built_payload
+    run = Run()
+    with _spied(run):
+        pre_bound("meeting_section", {"title": "T"}, settings=make_settings())
+    assert [(call.kind, call.key) for call in run.guards] == [("walk", "title")]
+
+
+def test_the_spy_classifies_a_walk_that_delegates_each_key_to_a_helper_as_a_walk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def helper(entity: str, key: str, settings: object) -> None:
+        hidden_fields.ensure_payload_key_writable(entity, key, settings=settings)  # type: ignore[arg-type]
+
+    def delegating_walk(entity: str, payload: dict[str, object], *, settings: object) -> None:
+        for key in payload:
+            helper(entity, key, settings)
+
+    monkeypatch.setattr(hidden_fields, "guard_built_payload", delegating_walk)
+    run = Run()
+    with _spied(run):
+        hidden_fields.guard_built_payload("meeting_section", {"title": "T"}, settings=make_settings())  # type: ignore[arg-type]
+        hidden_fields.ensure_payload_key_writable("meeting_section", "position", settings=make_settings())
+    assert [(call.kind, call.key) for call in run.guards] == [("walk", "title"), ("declared", "position")]
 
 
 def test_a_guard_call_after_the_request_does_not_count() -> None:

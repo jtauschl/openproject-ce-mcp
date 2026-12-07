@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 from _client_test_helpers import make_settings
 
-from openproject_ce_mcp.app.errors import NotFoundError, PermissionDeniedError
+from openproject_ce_mcp.app.errors import InvalidInputError, NotFoundError, PermissionDeniedError
 from openproject_ce_mcp.app.ports.meeting_api import MeetingRecord
 from openproject_ce_mcp.app.ports.meeting_section_api import MeetingSectionRecord
 from openproject_ce_mcp.app.services.meeting_section_service import MeetingSectionService
@@ -289,3 +289,55 @@ async def test_delete_fails_closed_when_section_has_no_meeting() -> None:
         await service.delete(section_id=41, confirm=True)
 
     assert api.delete_calls == []
+
+
+def _hiding(*names: str):
+    return dataclasses.replace(make_settings(), hidden_fields={"meeting_section": names})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+@pytest.mark.parametrize("hidden", ["meeting_id", "meeting"])
+async def test_a_hidden_meeting_field_or_its_old_guard_name_refuses_the_create(hidden: str, confirm: bool) -> None:
+    api = _FakeMeetingSectionApi()
+    service = _service(api=api, settings=_hiding(hidden))
+
+    with pytest.raises(InvalidInputError, match="'meeting_id'") as refusal:
+        await service.create(meeting_id=12, title="S", confirm=confirm)
+
+    assert f"'{hidden}'" not in str(refusal.value) or hidden == "meeting_id"
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_meeting_field_does_not_refuse_an_update_that_does_not_send_it() -> None:
+    api = _FakeMeetingSectionApi()
+    service = _service(api=api, settings=_hiding("meeting_id"))
+
+    await service.update(section_id=41, title="New", confirm=True)
+
+    assert len(api.update_calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["title", "position", "backlog"])
+async def test_each_hidden_plain_field_refuses_the_create_already_in_the_preview(field: str) -> None:
+    api = _FakeMeetingSectionApi()
+    service = _service(api=api, settings=_hiding(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{field}'"):
+        await service.create(meeting_id=12, title="S", position=1, backlog=False, confirm=False)
+
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["title", "position"])
+async def test_each_hidden_plain_field_refuses_the_update_already_in_the_preview(field: str) -> None:
+    api = _FakeMeetingSectionApi()
+    service = _service(api=api, settings=_hiding(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{field}'"):
+        await service.update(section_id=41, title="S", position=1, confirm=False)
+
+    assert api.update_calls == []

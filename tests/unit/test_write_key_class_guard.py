@@ -76,10 +76,16 @@ FILE_EXTRA_ENTITIES: dict[str, frozenset[str]] = {
 }
 
 # Service files migrated to the declaration: each must be clean. A file not listed must still violate the rule.
-MIGRATED_FILES: frozenset[str] = frozenset()
+MIGRATED_FILES: frozenset[str] = frozenset(
+    {"meeting_agenda_item_service.py", "meeting_outcome_service.py", "meeting_section_service.py"}
+)
 
 # Operations that send no key of their own (the target's own id is no key): no preflight is required.
-NO_PREFLIGHT: dict[str, str] = {}
+NO_PREFLIGHT: dict[str, str] = {
+    "meeting_agenda_item_service.py:MeetingAgendaItemService.delete": "the target's own id in the path is the only value",
+    "meeting_outcome_service.py:MeetingOutcomeService.delete": "the target's own id in the path is the only value",
+    "meeting_section_service.py:MeetingSectionService.delete": "the target's own id in the path is the only value",
+}
 
 _PREFLIGHT = "ensure_payload_key_writable"
 _WALK = "guard_built_payload"
@@ -178,6 +184,37 @@ def _operations(body: str) -> dict[str, scan.Operation]:
 
 
 _DECLARED = {"note": {"title": object()}}
+
+
+_GUARD_FUNCTIONS = frozenset(
+    {"ensure_payload_key_writable", "guard_built_payload", "ensure_field_writable", "key_hidden"}
+)
+
+
+def guard_imports_by_name(text: str) -> list[str]:
+    """The guard functions a module imports by name from `hidden_fields`. The wire test's recorder patches the module
+    attributes, so a service reaches a guard only as `hidden_fields.<function>(...)`: a name bound at import time
+    would hold the unpatched function and its calls would not be recorded. The rule sees the direct import only; an
+    alias bound elsewhere, a `partial`, or an import in a module outside the services is not found by it, and its
+    calls are missing from the trace, so the wire test fails for the tool that relies on them."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[-1] == "hidden_fields":
+            found.extend(alias.name for alias in node.names if alias.name in _GUARD_FUNCTIONS)
+    return found
+
+
+class TestTheGuardImportRule:
+    def test_a_guard_function_imported_by_name_is_found(self) -> None:
+        text = "from ..policies.hidden_fields import ensure_payload_key_writable as guard, custom_key_hidden\n"
+        assert guard_imports_by_name(text) == ["ensure_payload_key_writable"]
+        assert guard_imports_by_name("from ..policies.hidden_fields import guard_built_payload\n") == [
+            "guard_built_payload"
+        ]
+
+    def test_the_module_import_and_other_functions_are_clean(self) -> None:
+        assert guard_imports_by_name("from ..policies import hidden_fields\n") == []
+        assert guard_imports_by_name("from ..policies.hidden_fields import custom_key_hidden\n") == []
 
 
 class TestTheAnalyser:
@@ -468,6 +505,9 @@ def found(sources: tuple[dict[str, str], dict[str, str]]) -> dict[str, scan.Oper
 
 
 class TestTheRealTree:
+    def test_no_service_imports_a_guard_function_by_name(self, sources: tuple[dict[str, str], dict[str, str]]) -> None:
+        assert {file: names for file, text in sources[0].items() if (names := guard_imports_by_name(text))} == {}
+
     def test_every_form_post_is_classified(self, sources: tuple[dict[str, str], dict[str, str]]) -> None:
         assert scan.unclassified_form_posts(sources[1]) == {}
 

@@ -9,6 +9,7 @@ import email
 import email.policy
 import inspect
 import json
+import sys
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,7 +37,7 @@ class Req:
 class GuardCall:
     """One call of a guard of the policy layer. `before` is the number of requests (reads included) sent so far."""
 
-    kind: str  # "declared" (ensure_payload_key_writable) or "old" (ensure_field_writable)
+    kind: str  # "declared" (a preflight), "walk" (the backstop at a hand-over) or "old" (ensure_field_writable)
     entity: str
     key: str
     send: str | None
@@ -101,13 +102,23 @@ def record_request(request: httpx.Request) -> Req:
 def _spied(run: Run) -> Iterator[None]:
     real_old = hidden_fields.ensure_field_writable
     real_declared = hidden_fields.ensure_payload_key_writable
+    walk_code = hidden_fields.guard_built_payload.__code__
 
     def old(entity: str, field_name: str, **kwargs: Any) -> Any:
         run.guards.append(GuardCall("old", entity, field_name, None, len(run.requests)))
         return real_old(entity, field_name, **kwargs)
 
     def declared(entity: str, key: str, *, send: str | None = None, **kwargs: Any) -> Any:
-        run.guards.append(GuardCall("declared", entity, key, send, len(run.requests)))
+        # The stack, not the way the service reached the walk, decides: a walk held by a pre-bound reference, or one
+        # that delegates each key to a helper, is a walk. No service frame runs inside a walk.
+        frame = sys._getframe(1)
+        kind = "declared"
+        while frame is not None:
+            if frame.f_code is walk_code:
+                kind = "walk"
+                break
+            frame = frame.f_back  # type: ignore[assignment]
+        run.guards.append(GuardCall(kind, entity, key, send, len(run.requests)))
         return real_declared(entity, key, send=send, **kwargs)
 
     hidden_fields.ensure_field_writable = old  # type: ignore[assignment]

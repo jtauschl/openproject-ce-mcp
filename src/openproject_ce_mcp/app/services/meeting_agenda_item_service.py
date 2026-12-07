@@ -189,7 +189,41 @@ class MeetingAgendaItemService:
         await self._ensure_meeting_allowed(meeting_id, write=False)
         return self._stamp(record.summary)
 
-    async def _build_write_payload(
+    def _guard_write_keys(
+        self,
+        *,
+        meeting_id: int | None,
+        title: str | None,
+        notes: str | None,
+        duration_in_minutes: int | None,
+        item_type: str | None,
+        work_package_id: int | str | None,
+        meeting_section_id: int | None,
+        position: int | None,
+    ) -> None:
+        """Refuse before anything is resolved or read for a key that the caller names while its field is hidden."""
+        if title is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_agenda_item", "title", settings=self._settings)
+        if notes is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_agenda_item", "notes", settings=self._settings)
+        if duration_in_minutes is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "meeting_agenda_item", "durationInMinutes", settings=self._settings
+            )
+        if item_type is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_agenda_item", "itemType", settings=self._settings)
+        if position is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_agenda_item", "position", settings=self._settings)
+        if meeting_id is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_agenda_item", "_links.meeting", settings=self._settings)
+        if work_package_id is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "meeting_agenda_item", "_links.workPackage", settings=self._settings
+            )
+        if meeting_section_id is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_agenda_item", "_links.section", settings=self._settings)
+
+    def _build_write_payload(
         self,
         *,
         meeting_id: int | None,
@@ -205,29 +239,21 @@ class MeetingAgendaItemService:
         links: dict[str, Any] = {}
 
         if title is not None:
-            hidden_fields.ensure_field_writable("meeting_agenda_item", "title", settings=self._settings)
             payload["title"] = title
         if notes is not None:
-            hidden_fields.ensure_field_writable("meeting_agenda_item", "notes", settings=self._settings)
             payload["notes"] = {"format": "markdown", "raw": notes}
         if duration_in_minutes is not None:
-            hidden_fields.ensure_field_writable("meeting_agenda_item", "duration_in_minutes", settings=self._settings)
             payload["durationInMinutes"] = duration_in_minutes
         if item_type is not None:
-            hidden_fields.ensure_field_writable("meeting_agenda_item", "item_type", settings=self._settings)
             payload["itemType"] = item_type
         if position is not None:
-            hidden_fields.ensure_field_writable("meeting_agenda_item", "position", settings=self._settings)
             payload["position"] = position
 
         if meeting_id is not None:
-            hidden_fields.ensure_field_writable("meeting_agenda_item", "meeting", settings=self._settings)
             links["meeting"] = {"href": _api_href(f"meetings/{meeting_id}", api_prefix=self._api_prefix)}
         if work_package_id is not None:
-            hidden_fields.ensure_field_writable("meeting_agenda_item", "work_package", settings=self._settings)
             links["workPackage"] = {"href": _api_href(f"work_packages/{work_package_id}", api_prefix=self._api_prefix)}
         if meeting_section_id is not None:
-            hidden_fields.ensure_field_writable("meeting_agenda_item", "meeting_section", settings=self._settings)
             links["section"] = {
                 "href": _api_href(f"meeting_sections/{meeting_section_id}", api_prefix=self._api_prefix)
             }
@@ -248,6 +274,16 @@ class MeetingAgendaItemService:
         meeting_section_id: int | None,
         position: int | None,
     ) -> tuple[dict[str, Any], ResolvedWorkPackage | None]:
+        self._guard_write_keys(
+            meeting_id=meeting_id,
+            title=title,
+            notes=notes,
+            duration_in_minutes=duration_in_minutes,
+            item_type=item_type,
+            work_package_id=work_package_id,
+            meeting_section_id=meeting_section_id,
+            position=position,
+        )
         resolved_work_package_id: int | None = None
         target = None
         if work_package_id is not None:
@@ -261,7 +297,7 @@ class MeetingAgendaItemService:
             resolved = await self._resolve_work_package_record(work_package_id, write=True)
             resolved_work_package_id = resolved.id
             target = present_target(resolved.payload, settings=self._settings)
-        payload = await self._build_write_payload(
+        payload = self._build_write_payload(
             meeting_id=meeting_id,
             title=title,
             notes=notes,
@@ -299,6 +335,7 @@ class MeetingAgendaItemService:
         self, payload: dict[str, Any], target: ResolvedWorkPackage | None
     ) -> MeetingAgendaItemWriteResult:
         access.ensure_write_enabled("meeting", settings=self._settings)
+        hidden_fields.guard_built_payload("meeting_agenda_item", payload, settings=self._settings)
         record = await call_version_gated(
             lambda: self._api.create(payload), feature="Meeting agenda items", floor="17.6"
         )
@@ -447,6 +484,16 @@ class MeetingAgendaItemService:
             # allowlist check if this were ever None.
             raise NotFoundError(f"OpenProject meeting agenda item {agenda_item_id} has no parent meeting.")
         await self._ensure_meeting_allowed(meeting_id, write=True)
+        self._guard_write_keys(
+            meeting_id=None,
+            title=title,
+            notes=notes,
+            duration_in_minutes=duration_in_minutes,
+            item_type=item_type,
+            work_package_id=work_package_id,
+            meeting_section_id=meeting_section_id,
+            position=position,
+        )
         resolved_work_package_id: int | None = None
         target = None
         if work_package_id is not None:
@@ -454,7 +501,7 @@ class MeetingAgendaItemService:
             resolved = await self._resolve_work_package_record(work_package_id, write=True)
             resolved_work_package_id = resolved.id
             target = present_target(resolved.payload, settings=self._settings)
-        payload = await self._build_write_payload(
+        payload = self._build_write_payload(
             meeting_id=None,
             title=title,
             notes=notes,
@@ -479,6 +526,7 @@ class MeetingAgendaItemService:
             )
 
         access.ensure_write_enabled("meeting", settings=self._settings)
+        hidden_fields.guard_built_payload("meeting_agenda_item", payload, settings=self._settings)
         record = await call_version_gated(
             lambda: self._api.update(agenda_item_id, payload), feature="Meeting agenda items", floor="17.6"
         )
