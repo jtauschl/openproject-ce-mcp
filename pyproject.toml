@@ -36,7 +36,7 @@ dependencies = [
   # extra: httpx builds a transport for ALL_PROXY=socks5://... at client
   # construction and fails to start without it. <0.29: OpenProjectClient
   # wraps httpx's private _transport/_mounts, verified on 0.27 and 0.28 only.
-  "httpx[socks]>=0.27,<0.29",
+  "httpx[socks]>=0.27,<0.30",
   # >=2 (not >=1.13): the code imports mcp.server.mcpserver exclusively,
   # which does not exist before 2.0.0 -- a caller could otherwise install a
   # 1.x version that fails to import at all. 2.2.0 is the first release without GHSA-qx49-fqc8-xw99,
