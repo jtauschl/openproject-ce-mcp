@@ -188,38 +188,40 @@ class RecurringMeetingService:
         links: dict[str, Any] = {}
 
         if title is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "title", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable(
+                "recurring_meeting", "title", send="caller", settings=self._settings
+            )
             payload["title"] = title
         if frequency is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "frequency", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "frequency", settings=self._settings)
             payload["frequency"] = frequency
         if start_time is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "start_time", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "startTime", settings=self._settings)
             payload["startTime"] = start_time
         if interval is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "interval", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "interval", settings=self._settings)
             payload["interval"] = interval
         if end_after is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "end_after", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "endAfter", settings=self._settings)
             payload["endAfter"] = end_after
         if end_date is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "end_date", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "endDate", settings=self._settings)
             payload["endDate"] = end_date
         if iterations is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "iterations", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "iterations", settings=self._settings)
             payload["iterations"] = iterations
         if monthly_day is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "monthly_day", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "monthlyDay", settings=self._settings)
             payload["monthlyDay"] = monthly_day
         if monthly_ordinal is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "monthly_ordinal", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "monthlyOrdinal", settings=self._settings)
             payload["monthlyOrdinal"] = monthly_ordinal
         if monthly_weekday is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "monthly_weekday", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "monthlyWeekday", settings=self._settings)
             payload["monthlyWeekday"] = monthly_weekday
 
         if project is not None:
-            hidden_fields.ensure_field_writable("recurring_meeting", "project", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("recurring_meeting", "_links.project", settings=self._settings)
             project_payload = await self._resolve_project_ref(project, write=False)
             links["project"] = {"href": _api_href(f"projects/{project_payload['id']}", api_prefix=self._api_prefix)}
 
@@ -276,6 +278,9 @@ class RecurringMeetingService:
             )
 
         access.ensure_write_enabled("meeting", settings=self._settings)
+        hidden_fields.guard_built_payload(
+            "recurring_meeting", payload, sends={"title": "caller"}, settings=self._settings
+        )
         record = await call_version_gated(lambda: self._api.create(payload), feature="Recurring meetings", floor="17.4")
         result = self._stamp(record.summary)
         return RecurringMeetingWriteResult(
@@ -340,6 +345,12 @@ class RecurringMeetingService:
         # OpenProject 17.4+ copies a PATCH's title onto every instantiated
         # future occurrence even when the key is absent, writing NULL.
         request_body = payload if title is not None else {**payload, "title": current.raw_title}
+        hidden_fields.guard_built_payload(
+            "recurring_meeting",
+            request_body,
+            sends={"title": "caller" if title is not None else "preserving"},
+            settings=self._settings,
+        )
         record = await call_version_gated(
             lambda: self._api.update(recurring_meeting_id, request_body), feature="Recurring meetings", floor="17.4"
         )
@@ -437,6 +448,14 @@ class RecurringMeetingService:
     async def init_occurrence(
         self, *, recurring_meeting_id: int, start_time: str, confirm: bool = False
     ) -> RecurringMeetingOccurrenceWriteResult:
+        # The occurrence is a meeting: hiding any meeting field the operation sets refuses it for a new, a cancelled
+        # and an already opened occurrence alike, so the decision comes before the first request.
+        hidden_fields.ensure_payload_key_writable(
+            "recurring_meeting", "path.recurring_meeting", settings=self._settings
+        )
+        hidden_fields.ensure_payload_key_writable("recurring_meeting", "path.start_time", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("recurring_meeting", "action.init", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("meeting", "state", send="constant", settings=self._settings)
         await self._ensure_recurring_meeting_write_allowed(recurring_meeting_id)
         payload = {"recurring_meeting_id": recurring_meeting_id, "start_time": start_time}
 
@@ -477,6 +496,11 @@ class RecurringMeetingService:
     async def cancel_occurrence(
         self, *, recurring_meeting_id: int, start_time: str, confirm: bool = False
     ) -> RecurringMeetingOccurrenceWriteResult:
+        hidden_fields.ensure_payload_key_writable(
+            "recurring_meeting", "path.recurring_meeting", settings=self._settings
+        )
+        hidden_fields.ensure_payload_key_writable("recurring_meeting", "path.start_time", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("recurring_meeting", "action.cancel", settings=self._settings)
         await self._ensure_recurring_meeting_write_allowed(recurring_meeting_id)
         payload = {"recurring_meeting_id": recurring_meeting_id, "start_time": start_time}
 

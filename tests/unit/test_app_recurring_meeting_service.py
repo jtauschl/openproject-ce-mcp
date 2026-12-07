@@ -483,3 +483,150 @@ async def test_cancel_occurrence_denies_write_even_without_confirm() -> None:
             recurring_meeting_id=51, start_time="2026-09-08T09:00:00Z", confirm=False
         )
     assert api.cancel_occurrence_calls == []
+
+
+# --- hidden write keys ---------------------------------------------------
+
+
+def _hiding(*names: str, entity: str = "recurring_meeting"):
+    return dataclasses.replace(make_settings(), hidden_fields={entity: names})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+@pytest.mark.parametrize("hidden", ["project_id", "project"])
+async def test_a_hidden_project_field_or_its_old_guard_name_refuses_the_create(hidden: str, confirm: bool) -> None:
+    api = _FakeRecurringMeetingApi()
+    resolved: list[tuple[str, bool]] = []
+
+    async def resolve(project_ref, *, write: bool = False, context=None):
+        resolved.append((project_ref, write))
+        return {"id": 6, "name": "Demo", "identifier": "demo"}
+
+    with pytest.raises(InvalidInputError, match="'project'"):
+        await _service(api=api, settings=_hiding(hidden), resolve_project_ref=resolve).create(
+            project="demo", title="T", frequency="weekly", start_time="2026-09-01T09:00:00Z", confirm=confirm
+        )
+
+    assert api.create_calls == []
+    assert resolved == [("demo", True)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "kwargs"),
+    [
+        ("title", {}),
+        ("frequency", {}),
+        ("start_time", {}),
+        ("interval", {"interval": 2}),
+        ("end_after", {"end_after": "date"}),
+        ("end_date", {"end_date": "2026-12-31"}),
+        ("iterations", {"iterations": 5}),
+        ("monthly_day", {"monthly_day": 3}),
+        ("monthly_ordinal", {"monthly_ordinal": "first"}),
+        ("monthly_weekday", {"monthly_weekday": "monday"}),
+    ],
+)
+async def test_each_hidden_plain_field_refuses_the_create_already_in_the_preview(field: str, kwargs: dict) -> None:
+    api = _FakeRecurringMeetingApi()
+
+    with pytest.raises(InvalidInputError, match=f"'{field}'"):
+        await _service(api=api, settings=_hiding(field)).create(
+            project="demo", title="T", frequency="monthly", start_time="2026-09-01T09:00:00Z", confirm=False, **kwargs
+        )
+
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "kwargs"),
+    [
+        ("frequency", {"frequency": "daily"}),
+        ("start_time", {"start_time": "2026-09-01T09:00:00Z"}),
+        ("interval", {"interval": 2}),
+        ("end_after", {"end_after": "date"}),
+        ("end_date", {"end_date": "2026-12-31"}),
+        ("iterations", {"iterations": 5}),
+    ],
+)
+async def test_each_hidden_plain_field_refuses_the_update_already_in_the_preview(field: str, kwargs: dict) -> None:
+    api = _FakeRecurringMeetingApi()
+
+    with pytest.raises(InvalidInputError, match=f"'{field}'"):
+        await _service(api=api, settings=_hiding(field)).update(recurring_meeting_id=51, confirm=False, **kwargs)
+
+    assert api.update_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["init_occurrence", "cancel_occurrence"])
+@pytest.mark.parametrize("confirm", [False, True])
+@pytest.mark.parametrize("hidden", ["recurring_meeting_id", "start_time", "state"])
+async def test_a_hidden_meeting_field_refuses_an_occurrence_write_before_any_request(
+    operation: str, hidden: str, confirm: bool
+) -> None:
+    api = _FakeRecurringMeetingApi()
+
+    with pytest.raises(InvalidInputError, match="is hidden"):
+        await getattr(_service(api=api, settings=_hiding(hidden, entity="meeting")), operation)(
+            recurring_meeting_id=51, start_time="2026-09-08T09:00:00Z", confirm=confirm
+        )
+
+    assert (api.get_calls, api.init_occurrence_calls, api.cancel_occurrence_calls) == ([], [], [])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["init_occurrence", "cancel_occurrence"])
+async def test_a_hidden_series_field_does_not_refuse_an_occurrence_write(operation: str) -> None:
+    api = _FakeRecurringMeetingApi()
+
+    result = await getattr(_service(api=api, settings=_hiding("start_time", "project_id")), operation)(
+        recurring_meeting_id=51, start_time="2026-09-08T09:00:00Z", confirm=True
+    )
+
+    assert result.state == "confirmed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("operation", "public"),
+    [
+        ("init_occurrence", "init_recurring_meeting_occurrence"),
+        ("cancel_occurrence", "cancel_recurring_meeting_occurrence"),
+    ],
+)
+async def test_the_refusal_of_an_occurrence_write_names_the_tool_and_not_the_wire_key(
+    operation: str, public: str
+) -> None:
+    api = _FakeRecurringMeetingApi()
+
+    with pytest.raises(InvalidInputError) as refusal:
+        await getattr(_service(api=api, settings=_hiding("state", entity="meeting")), operation)(
+            recurring_meeting_id=51, start_time="2026-09-08T09:00:00Z", confirm=False
+        )
+
+    assert f"'{public}'" in str(refusal.value)
+    assert "'state'" not in str(refusal.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "server_outcome", [None, InvalidInputError("Cannot cancel an already instantiated occurrence.")]
+)
+@pytest.mark.parametrize("hidden", ["recurring_meeting_id", "start_time", "state"])
+async def test_a_hidden_meeting_field_decides_a_cancel_the_same_for_every_server_outcome(
+    hidden: str, server_outcome: Exception | None
+) -> None:
+    # Cancelling an occurrence that is not opened yet creates a cancelled meeting, one that is opened and not
+    # cancelled answers 409: the client sends one request shape for all of them, so the decision cannot depend on it.
+    api = _FakeRecurringMeetingApi()
+    api.cancel_raises = server_outcome
+
+    with pytest.raises(InvalidInputError, match="is hidden"):
+        await _service(api=api, settings=_hiding(hidden, entity="meeting")).cancel_occurrence(
+            recurring_meeting_id=51, start_time="2026-09-08T09:00:00Z", confirm=True
+        )
+
+    assert (api.get_calls, api.cancel_occurrence_calls) == ([], [])

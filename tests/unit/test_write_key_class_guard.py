@@ -77,7 +77,13 @@ FILE_EXTRA_ENTITIES: dict[str, frozenset[str]] = {
 
 # Service files migrated to the declaration: each must be clean. A file not listed must still violate the rule.
 MIGRATED_FILES: frozenset[str] = frozenset(
-    {"meeting_agenda_item_service.py", "meeting_outcome_service.py", "meeting_section_service.py"}
+    {
+        "meeting_agenda_item_service.py",
+        "meeting_outcome_service.py",
+        "meeting_section_service.py",
+        "meeting_service.py",
+        "recurring_meeting_service.py",
+    }
 )
 
 # Operations that send no key of their own (the target's own id is no key): no preflight is required.
@@ -85,6 +91,8 @@ NO_PREFLIGHT: dict[str, str] = {
     "meeting_agenda_item_service.py:MeetingAgendaItemService.delete": "the target's own id in the path is the only value",
     "meeting_outcome_service.py:MeetingOutcomeService.delete": "the target's own id in the path is the only value",
     "meeting_section_service.py:MeetingSectionService.delete": "the target's own id in the path is the only value",
+    "meeting_service.py:MeetingService.delete": "the target's own id in the path is the only value",
+    "recurring_meeting_service.py:RecurringMeetingService.delete": "the target's own id in the path is the only value",
 }
 
 _PREFLIGHT = "ensure_payload_key_writable"

@@ -54,6 +54,12 @@ MIGRATED_TOOLS: frozenset[str] = frozenset(
         "update_meeting_outcome",
         "create_meeting_section",
         "update_meeting_section",
+        "create_meeting",
+        "update_meeting",
+        "create_recurring_meeting",
+        "update_recurring_meeting",
+        "init_recurring_meeting_occurrence",
+        "cancel_recurring_meeting_occurrence",
     }
 )
 
