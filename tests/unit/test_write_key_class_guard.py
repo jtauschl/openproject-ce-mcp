@@ -101,6 +101,11 @@ MIGRATED_FILES: frozenset[str] = frozenset(
         "news_service.py",
         "document_service.py",
         "version_service.py",
+        "watcher_service.py",
+        "emoji_reaction_service.py",
+        "attachment_service.py",
+        "file_link_service.py",
+        "wiki_page_link_service.py",
     }
 )
 
@@ -126,6 +131,10 @@ NO_PREFLIGHT: dict[str, str] = {
     "reminder_service.py:ReminderService.delete": "the target's own id in the path is the only value",
     "news_service.py:NewsService.delete": "the target's own id in the path is the only value",
     "version_service.py:VersionService.delete": "the target's own id in the path is the only value",
+    "watcher_service.py:WatcherService.remove": "the work package and the user in the path only find the watcher to delete",
+    "attachment_service.py:AttachmentService.delete": "the target's own id in the path is the only value",
+    "file_link_service.py:FileLinkService.delete": "the target's own id in the path is the only value",
+    "wiki_page_link_service.py:WikiPageLinkService.delete": "the link id in the path is the only value; the work package only authorizes the delete through the link list",
 }
 
 _PREFLIGHT = "ensure_payload_key_writable"

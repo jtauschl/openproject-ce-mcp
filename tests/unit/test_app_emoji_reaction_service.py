@@ -235,3 +235,48 @@ async def test_users_hidden_by_emoji_reaction_scope_not_watcher_scope() -> None:
     service_emoji_hidden = _service(settings=settings_emoji_hidden)
     result_emoji_hidden = await service_emoji_hidden.list_for_work_package(9)
     assert getattr(result_emoji_hidden.results[0], "_hidden_keys", frozenset()) == {"users"}
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses the reaction after the scope check and before anything is sent
+# ----------------------------------------------------------------------
+
+
+def _hiding_reaction(**overrides: object):
+    return dataclasses.replace(make_settings(), hidden_fields={"emoji_reaction": ("reaction",)}, **overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_toggle_refuses_a_hidden_reaction_before_anything_is_sent(confirm) -> None:
+    api = _FakeEmojiReactionApi()
+    service = _service(api=api, settings=_hiding_reaction())
+
+    with pytest.raises(InvalidInputError, match="'reaction' is hidden"):
+        await service.toggle(1988, "thumbs_up", confirm=confirm)
+
+    assert api.toggle_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_toggle_outside_the_write_scope_is_a_permission_error_before_the_hide(confirm) -> None:
+    api = _FakeEmojiReactionApi()
+    lookup = _FakeWorkPackageLookupApi(project_link={"href": "/api/v3/projects/7"})
+    service = _service(api=api, work_package_lookup_api=lookup, settings=_hiding_reaction(write_projects=("demo",)))
+
+    with pytest.raises(PermissionDeniedError):
+        await service.toggle(1988, "thumbs_up", confirm=confirm)
+
+    assert api.toggle_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_toggle() -> None:
+    api = _FakeEmojiReactionApi()
+    settings = dataclasses.replace(make_settings(), hidden_fields={"emoji_reaction": ("users",)})
+    service = _service(api=api, settings=settings)
+
+    await service.toggle(1988, "thumbs_up", confirm=True)
+
+    assert api.toggle_calls == [(1988, "thumbs_up")]

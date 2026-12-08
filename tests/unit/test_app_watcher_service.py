@@ -6,7 +6,7 @@ import pytest
 from _client_test_helpers import make_settings
 from _work_package_target_helpers import resolved_record
 
-from openproject_ce_mcp.app.errors import PermissionDeniedError
+from openproject_ce_mcp.app.errors import InvalidInputError, PermissionDeniedError
 from openproject_ce_mcp.app.ports.work_package_ref import ResolvedRecord
 from openproject_ce_mcp.app.services.watcher_service import WatcherService
 from openproject_ce_mcp.models import WatcherSummary
@@ -267,3 +267,59 @@ async def test_login_hidden_by_watcher_scope_not_user_scope() -> None:
     service_watcher_hidden = _service(settings=settings_watcher_hidden)
     result_watcher_hidden = await service_watcher_hidden.list_for_work_package(9)
     assert getattr(result_watcher_hidden.results[0], "_hidden_keys", frozenset()) == {"login"}
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses the watcher after the scope check and before the user is read
+# ----------------------------------------------------------------------
+
+
+def _hiding_watcher(field: str, **overrides: object):
+    return dataclasses.replace(make_settings(), hidden_fields={"watcher": (field,)}, **overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_watcher_add_refuses_a_hidden_owner_before_the_user_is_read(confirm) -> None:
+    api = _FakeWatcherApi()
+    service = _service(api=api, settings=_hiding_watcher("id"))
+
+    with pytest.raises(InvalidInputError, match="'user_id' is hidden"):
+        await service.add(9, 5, confirm=confirm)
+
+    assert api.get_user_calls == []
+    assert api.add_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_watcher_add_outside_the_write_scope_is_a_permission_error_before_the_hide(confirm) -> None:
+    api = _FakeWatcherApi()
+    service = _service(
+        api=api, settings=_hiding_watcher("id"), resolve_work_package_record=_resolve_work_package_record_denied()
+    )
+
+    with pytest.raises(PermissionDeniedError):
+        await service.add(9, 5, confirm=confirm)
+
+    assert api.get_user_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_owner_does_not_refuse_a_watcher_removal() -> None:
+    api = _FakeWatcherApi()
+    service = _service(api=api, settings=_hiding_watcher("id"))
+
+    await service.remove(9, 5, confirm=True)
+
+    assert api.remove_calls == [(9, 5)]
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_watcher_add() -> None:
+    api = _FakeWatcherApi()
+    service = _service(api=api, settings=_hiding_watcher("login"))
+
+    await service.add(9, 5, confirm=True)
+
+    assert api.add_calls == [(9, 5)]

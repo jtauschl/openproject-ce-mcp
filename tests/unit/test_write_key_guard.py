@@ -50,6 +50,13 @@ def declaration(monkeypatch: pytest.MonkeyPatch) -> None:
             "status": key(("status",), caller("status"), constant("the default for status")),
             "lock": key(("locked",), caller("locked")),
         },
+        "upload": {
+            "multipart.metadata.fileName": key(("file_name",), derived("file_path")),
+            "multipart.metadata.description": key(("description",), caller("description")),
+            "multipart.metadata.title": key(
+                ("title",), caller("title"), preserving("the stored title"), reason="the fill keeps the title"
+            ),
+        },
         "recurring_meeting": {
             "title": key(
                 ("title",), caller("title"), preserving("the stored title"), reason="the fill keeps the title"
@@ -223,6 +230,46 @@ def test_the_walk_takes_the_send_a_multi_send_key_was_made_with(declaration: Non
 def test_the_walk_refuses_a_multi_send_key_the_service_did_not_name_a_send_for(declaration: None) -> None:
     with pytest.raises(UndeclaredWriteKeyError, match="several sends"):
         hidden_fields.guard_built_payload("recurring_meeting", {"title": "x"}, settings=make_settings())
+
+
+def test_the_walk_of_a_multipart_part_names_its_keys_under_the_part_prefix(declaration: None) -> None:
+    part = {"fileName": "a.txt", "description": {"raw": "d"}}
+    hidden_fields.guard_built_payload(
+        "upload", part, prefix="multipart.metadata.", settings=_settings("upload", "notes")
+    )
+    with pytest.raises(InvalidInputError, match="'file_path' is hidden"):
+        hidden_fields.guard_built_payload(
+            "upload", part, prefix="multipart.metadata.", settings=_settings("upload", "file_name")
+        )
+    with pytest.raises(InvalidInputError, match="'description' is hidden"):
+        hidden_fields.guard_built_payload(
+            "upload", part, prefix="multipart.metadata.", settings=_settings("upload", "description")
+        )
+    with pytest.raises(UndeclaredWriteKeyError, match="fileName"):
+        hidden_fields.guard_built_payload("upload", part, settings=make_settings())
+
+
+def test_the_walk_of_a_multipart_part_takes_the_send_by_the_declared_key_prefix_included(declaration: None) -> None:
+    settings = _settings("upload", "title")
+    hidden_fields.guard_built_payload(
+        "upload",
+        {"title": "stored"},
+        sends={"multipart.metadata.title": PRESERVING},
+        prefix="multipart.metadata.",
+        settings=settings,
+    )
+    with pytest.raises(InvalidInputError, match="'title' is hidden"):
+        hidden_fields.guard_built_payload(
+            "upload",
+            {"title": "named"},
+            sends={"multipart.metadata.title": CALLER},
+            prefix="multipart.metadata.",
+            settings=settings,
+        )
+    with pytest.raises(UndeclaredWriteKeyError, match="several sends"):
+        hidden_fields.guard_built_payload(
+            "upload", {"title": "stored"}, sends={"title": PRESERVING}, prefix="multipart.metadata.", settings=settings
+        )
 
 
 def test_the_walk_of_an_empty_body_guards_nothing(declaration: None) -> None:

@@ -71,6 +71,7 @@ class WatcherService:
         record = await self._resolve_work_package_record(work_package_id, write=True)
         resolved_id = record.id
         target = present_target(record.payload, settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("watcher", "_links.user", settings=self._settings)
         if not confirm:
             watcher = self._stamp(await self._api.get_user(user_id))
             return WatcherWriteResult(

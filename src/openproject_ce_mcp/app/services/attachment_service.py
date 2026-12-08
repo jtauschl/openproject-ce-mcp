@@ -527,13 +527,16 @@ class AttachmentService:
         confirm: bool = False,
     ) -> AttachmentWriteResult:
         access.ensure_read_enabled("work_package", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("attachment", "path.work_package", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("attachment", "multipart.metadata.fileName", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("attachment", "multipart.file", settings=self._settings)
+        if description is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "attachment", "multipart.metadata.description", settings=self._settings
+            )
         resolved = await self._resolve_work_package_record(work_package_id, write=True)
         resolved_id = resolved.id
         target = present_target(resolved.payload, settings=self._settings)
-        hidden_fields.ensure_field_writable("attachment", "file_name", settings=self._settings)
-        hidden_fields.ensure_field_writable("attachment", "title", settings=self._settings)
-        if description is not None:
-            hidden_fields.ensure_field_writable("attachment", "description", settings=self._settings)
         # Stat and validate the size BEFORE reading file bytes into memory:
         # reading bytes unconditionally would let an oversized upload be
         # fully buffered in memory before being rejected. File bytes are
@@ -566,12 +569,14 @@ class AttachmentService:
         # above and this second read (a TOCTOU window, however small) --
         # closes it rather than trusting the stale stat.
         await self._validate_attachment_size(len(file_info.file_bytes))
+        metadata = {
+            "fileName": file_info.file_name,
+            **({"description": {"format": "markdown", "raw": description}} if description is not None else {}),
+        }
+        hidden_fields.guard_built_payload("attachment", metadata, prefix="multipart.metadata.", settings=self._settings)
         record = await self._api.create(
             resolved_id,
-            metadata={
-                "fileName": file_info.file_name,
-                **({"description": {"format": "markdown", "raw": description}} if description is not None else {}),
-            },
+            metadata=metadata,
             file_name=file_info.file_name,
             file_bytes=file_info.file_bytes,
             content_type=file_info.content_type,

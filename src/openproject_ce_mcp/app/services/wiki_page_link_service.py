@@ -148,11 +148,12 @@ class WikiPageLinkService:
         confirm: bool = False,
     ) -> WikiPageLinkWriteResult:
         access.ensure_read_enabled("work_package", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("wiki_page_link", "path.work_package", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("wiki_page_link", "identifier", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("wiki_page_link", "_links.provider", settings=self._settings)
         resolved = await self._resolve_work_package_record(work_package_id, write=True)
         resolved_id = resolved.id
         target = present_target(resolved.payload, settings=self._settings)
-        hidden_fields.ensure_field_writable("wiki_page_link", "identifier", settings=self._settings)
-        hidden_fields.ensure_field_writable("wiki_page_link", "provider", settings=self._settings)
         payload = {"identifier": identifier, "provider": provider}
         if not confirm:
             return WikiPageLinkWriteResult(

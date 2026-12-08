@@ -411,7 +411,7 @@ async def test_create_rejects_hidden_file_name_field() -> None:
     settings = dataclasses.replace(make_settings(), hidden_fields={"attachment": ("file_name",)})
     service = _service(settings=settings)
 
-    with pytest.raises(InvalidInputError, match="file_name"):
+    with pytest.raises(InvalidInputError, match="'file_path' is hidden"):
         await service.create(work_package_id=9, file_path="report.pdf", confirm=False)
 
 
@@ -420,7 +420,7 @@ async def test_create_rejects_a_hidden_title_like_a_hidden_file_name() -> None:
     settings = dataclasses.replace(make_settings(), hidden_fields={"attachment": ("title",)})
     service = _service(settings=settings)
 
-    with pytest.raises(InvalidInputError, match="title"):
+    with pytest.raises(InvalidInputError, match="'file_path' is hidden"):
         await service.create(work_package_id=9, file_path="report.pdf", confirm=False)
 
 
@@ -958,3 +958,71 @@ async def test_list_without_images_leaves_images_field_unset() -> None:
     result = await _service(api=api).list_for_work_package(9)
     assert result.images is None
     assert api.get_content_calls == []
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the read gate and before the work package is resolved
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key); the file is named by `file_path`, which sends both the metadata
+# `fileName` and the file part, and the old names `file_name` and `title` keep refusing as the owners of both
+_ATTACHMENT_KEYS: list[tuple[str, object, str]] = [
+    ("work_package_id", 9, "container_id"),
+    ("work_package_id", 9, "container_type"),
+    ("file_path", "report.pdf", "file_name"),
+    ("file_path", "report.pdf", "title"),
+    ("description", "notes", "description"),
+    ("description", "", "description"),
+]
+
+
+def _hiding_attachment(field: str, **overrides: object):
+    return dataclasses.replace(make_settings(), hidden_fields={"attachment": (field,)}, **overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _ATTACHMENT_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_attachment_create_refuses_a_hidden_owner_before_anything_is_resolved_or_read(
+    parameter, value, field, confirm
+) -> None:
+    api = _FakeAttachmentApi()
+    resolver = _resolve_work_package_record_ok()
+    service = _service(api=api, settings=_hiding_attachment(field), resolve_work_package_record=resolver)
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(**{"work_package_id": 9, "file_path": "report.pdf", parameter: value}, confirm=confirm)
+
+    assert resolver.calls == []  # type: ignore[attr-defined]
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["container_id", "file_name"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_attachment_create_with_the_read_scope_off_is_a_permission_error_before_the_hide(field, confirm) -> None:
+    resolver = _resolve_work_package_record_ok()
+    service = _service(
+        settings=_hiding_attachment(field, enable_work_package_read=False), resolve_work_package_record=resolver
+    )
+
+    with pytest.raises(PermissionDeniedError):
+        await service.create(work_package_id=9, file_path="report.pdf", confirm=confirm)
+
+    assert resolver.calls == []  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_an_attachment_create(tmp_path) -> None:
+    report = tmp_path / "report.pdf"
+    report.write_bytes(b"hello")
+    api = _FakeAttachmentApi()
+    settings = _hiding_attachment("content_type", enable_work_package_write=True, attachment_root=str(tmp_path))
+    service = _service(api=api, settings=settings)
+
+    await service.create(work_package_id=9, file_path=str(report), description="notes", confirm=True)
+
+    assert api.create_calls[0][1] == {
+        "fileName": "report.pdf",
+        "description": {"format": "markdown", "raw": "notes"},
+    }

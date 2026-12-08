@@ -102,6 +102,10 @@ MIGRATED_TOOLS: frozenset[str] = frozenset(
         "update_document",
         "create_version",
         "update_version",
+        "set_work_package_watcher",
+        "toggle_activity_emoji_reaction",
+        "create_work_package_attachment",
+        "create_work_package_wiki_link",
     }
 )
 

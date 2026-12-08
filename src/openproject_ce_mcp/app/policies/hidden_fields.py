@@ -204,13 +204,22 @@ def payload_wire_keys(payload: Mapping[str, Any]) -> list[str]:
 
 
 def guard_built_payload(
-    entity: str, payload: Mapping[str, Any], *, sends: Mapping[str, str] | None = None, settings: Settings
+    entity: str,
+    payload: Mapping[str, Any],
+    *,
+    sends: Mapping[str, str] | None = None,
+    prefix: str = "",
+    settings: Settings,
 ) -> None:
     """The backstop at the hand-over of a request body a service built: every key of the body is guarded through the
     declaration, so a key set by any route is judged and an undeclared key fails loudly. `sends` maps each key that
-    has several sends to the source of the send the service made; a multi-send key without an entry raises."""
+    has several sends to the source of the send the service made; a multi-send key without an entry raises. `prefix`
+    names the part of the request the body is: the declaration names a key of a multipart metadata part
+    `multipart.metadata.<key>`, so that part is walked with `prefix="multipart.metadata."`; `sends` is keyed by the
+    declared key, prefix included."""
     for wire_key in payload_wire_keys(payload):
-        ensure_payload_key_writable(entity, wire_key, send=(sends or {}).get(wire_key), settings=settings)
+        declared_key = prefix + wire_key
+        ensure_payload_key_writable(entity, declared_key, send=(sends or {}).get(declared_key), settings=settings)
 
 
 def custom_field_key_hidden(key: str, *, entity: str, settings: Settings) -> bool:
