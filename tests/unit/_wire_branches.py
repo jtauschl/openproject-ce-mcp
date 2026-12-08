@@ -13,6 +13,7 @@ WIRE_BRANCHES: dict[str, tuple[str, ...]] = {
     "create_subtask": ("default", "parent_in_other_project", "version_model"),
     "create_time_entry": ("default", "project"),
     "create_time_entry_until": ("default", "project"),
+    "create_user_working_hours": ("default", "fills_defaults"),
     "create_work_package": ("default", "project", "parent", "version_model", "parent_version_model"),
     "init_recurring_meeting_occurrence": ("open_template", "draft_template"),
     "mark_notifications_read": ("single", "all"),

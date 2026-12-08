@@ -336,3 +336,149 @@ async def test_delete_result_leaves_out_hidden_fields(confirm: bool) -> None:
     serialized = _to_payload(result.result)
     assert "monday_hours" not in serialized
     assert serialized["tuesday_hours"] == 8.0
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key before anything is sent; an unnamed weekday is sent as the constant 0.0
+# ----------------------------------------------------------------------
+
+_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def _hiding_hours(*fields: str):
+    return _schedule_settings(hidden_fields={"user_working_hours": fields})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "label"),
+    [
+        ("valid_from", "valid_from"),
+        ("availability_factor", "availability_factor"),
+        ("user_id", "user_ref"),
+        ("user_name", "user_ref"),
+    ],
+)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_working_hours_create_refuses_a_hidden_owner_before_the_request(
+    field: str, label: str, confirm: bool
+) -> None:
+    api = _FakeUserWorkingHoursApi()
+    service = _service(api, settings=_hiding_hours(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{label}' is hidden"):
+        await service.create("me", valid_from="2026-09-01", availability_factor=50, confirm=confirm)
+
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("day", _DAYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_a_hidden_weekday_refuses_a_create_that_names_it_under_its_parameter(day: str, confirm: bool) -> None:
+    api = _FakeUserWorkingHoursApi()
+    service = _service(api, settings=_hiding_hours(f"{day}_hours"))
+
+    with pytest.raises(InvalidInputError, match=f"'{day}_hours' is hidden"):
+        await service.create("me", valid_from="2026-09-01", **{f"{day}_hours": 8.0}, confirm=confirm)
+
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("day", _DAYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_a_hidden_weekday_refuses_a_create_that_leaves_it_out_under_the_default_label(
+    day: str, confirm: bool
+) -> None:
+    api = _FakeUserWorkingHoursApi()
+    service = _service(api, settings=_hiding_hours(f"{day}_hours"))
+
+    with pytest.raises(InvalidInputError, match=f"'the default for {day}_hours' is hidden"):
+        await service.create("me", valid_from="2026-09-01", confirm=confirm)
+
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("day", _DAYS)
+async def test_a_hidden_weekday_leaves_an_update_that_does_not_name_it_alone(day: str) -> None:
+    api = _FakeUserWorkingHoursApi()
+    service = _service(api, settings=_hiding_hours(f"{day}_hours"))
+
+    result = await service.update("me", 5, valid_from="2026-09-01", confirm=True)
+
+    assert result.state == "confirmed"
+    assert api.update_calls == [("me", 5, {"validFrom": "2026-09-01"})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("day", _DAYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_a_hidden_weekday_refuses_an_update_that_names_it(day: str, confirm: bool) -> None:
+    api = _FakeUserWorkingHoursApi()
+    service = _service(api, settings=_hiding_hours(f"{day}_hours"))
+
+    with pytest.raises(InvalidInputError, match=f"'{day}_hours' is hidden"):
+        await service.update("me", 5, **{f"{day}_hours": 4.0}, confirm=confirm)
+
+    assert api.update_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["valid_from", "availability_factor"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_working_hours_update_refuses_a_hidden_owner_after_the_target_read(field: str, confirm: bool) -> None:
+    api = _FakeUserWorkingHoursApi()
+    service = _service(api, settings=_hiding_hours(field))
+    value = "2026-09-01" if field == "valid_from" else 50
+
+    with pytest.raises(InvalidInputError, match=f"'{field}' is hidden"):
+        await service.update("me", 5, **{field: value}, confirm=confirm)
+
+    assert api.get_calls == [("me", 5)]
+    assert api.update_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["user_id", "user_name"])
+async def test_the_path_user_of_a_working_hours_update_never_refuses(field: str) -> None:
+    api = _FakeUserWorkingHoursApi()
+    service = _service(api, settings=_hiding_hours(field))
+
+    result = await service.update("me", 5, availability_factor=50, confirm=True)
+
+    assert result.state == "confirmed"
+    assert api.update_calls == [("me", 5, {"availabilityFactor": 50})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["user_id", "valid_from"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_working_hours_create_with_schedule_read_off_is_a_permission_error_before_the_hide(
+    field: str, confirm: bool
+) -> None:
+    api = _FakeUserWorkingHoursApi()
+    settings = dataclasses.replace(_hiding_hours(field), enable_user_schedule_read=False)
+    service = _service(api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.create("me", valid_from="2026-09-01", confirm=confirm)
+
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_working_hours_update_with_schedule_read_off_is_a_permission_error_before_the_target_read(
+    confirm: bool,
+) -> None:
+    api = _FakeUserWorkingHoursApi()
+    settings = dataclasses.replace(_hiding_hours("valid_from"), enable_user_schedule_read=False)
+    service = _service(api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.update("me", 5, valid_from="2026-09-01", confirm=confirm)
+
+    assert api.get_calls == []
+    assert api.update_calls == []

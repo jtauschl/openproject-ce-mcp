@@ -495,3 +495,89 @@ async def test_delete_commits_when_confirmed_with_no_result() -> None:
     # The confirmed branch never needs the current detail (commit_delete
     # only needs the id) -- only the preview branch fetches it.
     assert api.get_calls == []
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the capability gate and before the value is validated
+# ----------------------------------------------------------------------
+
+_BASE_STORAGE = {"name": "Files", "provider_type": "Nextcloud"}
+
+# (parameter, value, field whose hide owns the key)
+_STORAGE_KEYS: list[tuple[str, object, str]] = [
+    ("name", "Archive", "name"),
+    ("provider_type", "OneDrive", "provider_type"),
+    ("host", "https://files.example.com/", "host"),
+    ("authentication_method", "two_way_oauth2", "authentication_method"),
+    ("tenant_id", "tenant", "tenant_id"),
+    ("drive_id", "drive", "drive_id"),
+]
+
+
+def _hiding_storage(field: str):
+    return dataclasses.replace(_admin_write_settings(), hidden_fields={"storage": (field,)})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _STORAGE_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_storage_create_refuses_a_hidden_owner_before_anything_is_sent(parameter, value, field, confirm) -> None:
+    api = _FakeStorageApi()
+    service = _service(api, settings=_hiding_storage(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(**{**_BASE_STORAGE, parameter: value}, confirm=confirm)
+
+    assert api.commit_create_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_provider_type_refuses_before_the_value_is_validated() -> None:
+    service = _service(settings=_hiding_storage("provider_type"))
+
+    with pytest.raises(InvalidInputError, match="'provider_type' is hidden"):
+        await service.create(name="Files", provider_type="not-a-provider", confirm=False)
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_authentication_method_refuses_before_the_value_is_validated() -> None:
+    service = _service(settings=_hiding_storage("authentication_method"))
+
+    with pytest.raises(InvalidInputError, match="'authentication_method' is hidden"):
+        await service.create(
+            name="Files", provider_type="Nextcloud", authentication_method="not-a-method", confirm=False
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), [row for row in _STORAGE_KEYS if row[0] in {"name", "host"}])
+async def test_storage_update_refuses_a_hidden_owner_before_anything_is_read_or_sent(parameter, value, field) -> None:
+    api = _FakeStorageApi()
+    service = _service(api, settings=_hiding_storage(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(storage_id=7, **{parameter: value}, confirm=False)
+
+    assert api.get_calls == []
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_storage_write_with_admin_write_off_is_a_permission_error_before_the_hide() -> None:
+    settings = dataclasses.replace(_admin_settings(), hidden_fields={"storage": ("name",)})
+    service = _service(settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.create(**_BASE_STORAGE, confirm=False)
+    with pytest.raises(PermissionDeniedError):
+        await service.update(storage_id=7, name="Archive", confirm=False)
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_storage_update() -> None:
+    api = _FakeStorageApi()
+    service = _service(api, settings=_hiding_storage("host"))
+
+    await service.update(storage_id=7, name="Archive", confirm=True)
+
+    assert api.commit_update_calls == [(7, {"name": "Archive"})]

@@ -280,3 +280,96 @@ async def test_delete_confirmed_deletes() -> None:
 
     assert result.state == "confirmed"
     assert api.delete_calls == [("me", 5)]
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key before anything is sent, the path user included
+# ----------------------------------------------------------------------
+
+
+def _hiding_nwt(*fields: str):
+    return _schedule_settings(hidden_fields={"user_non_working_time": fields})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "label"),
+    [("start_date", "start_date"), ("end_date", "end_date"), ("user_id", "user_ref"), ("user_name", "user_ref")],
+)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_non_working_time_create_refuses_a_hidden_owner_before_the_request(
+    field: str, label: str, confirm: bool
+) -> None:
+    api = _FakeUserNonWorkingTimeApi()
+    service = _service(api, settings=_hiding_nwt(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{label}' is hidden"):
+        await service.create("me", start_date="2026-09-01", end_date="2026-09-05", confirm=confirm)
+
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["start_date", "end_date"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_non_working_time_update_refuses_a_hidden_owner_before_the_request(field: str, confirm: bool) -> None:
+    api = _FakeUserNonWorkingTimeApi()
+    service = _service(api, settings=_hiding_nwt(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{field}' is hidden"):
+        await service.update("me", 5, **{field: "2026-09-01"}, confirm=confirm)
+
+    assert api.update_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["user_id", "user_name"])
+async def test_the_path_user_of_an_update_only_finds_the_record_and_never_refuses(field: str) -> None:
+    api = _FakeUserNonWorkingTimeApi()
+    service = _service(api, settings=_hiding_nwt(field))
+
+    result = await service.update("me", 5, start_date="2026-09-01", confirm=True)
+
+    assert result.state == "confirmed"
+    assert api.update_calls == [("me", 5, {"startDate": "2026-09-01"})]
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_non_working_time_write() -> None:
+    api = _FakeUserNonWorkingTimeApi()
+    service = _service(api, settings=_hiding_nwt("end_date"))
+
+    await service.update("me", 5, start_date="2026-09-01", confirm=True)
+
+    assert api.update_calls == [("me", 5, {"startDate": "2026-09-01"})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["user_id", "start_date"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_non_working_time_create_with_schedule_read_off_is_a_permission_error_before_the_hide(
+    field: str, confirm: bool
+) -> None:
+    api = _FakeUserNonWorkingTimeApi()
+    settings = dataclasses.replace(_hiding_nwt(field), enable_user_schedule_read=False)
+    service = _service(api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.create("me", start_date="2026-09-01", end_date="2026-09-05", confirm=confirm)
+
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_non_working_time_update_with_schedule_read_off_is_a_permission_error_before_the_hide(
+    confirm: bool,
+) -> None:
+    api = _FakeUserNonWorkingTimeApi()
+    settings = dataclasses.replace(_hiding_nwt("start_date"), enable_user_schedule_read=False)
+    service = _service(api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.update("me", 5, start_date="2026-09-01", confirm=confirm)
+
+    assert api.update_calls == []

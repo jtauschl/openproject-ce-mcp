@@ -160,6 +160,31 @@ WIRE_CASES: tuple[WireCase, ...] = (
         },
     ),
     WireCase(
+        tool="create_user_working_hours",
+        branch="fills_defaults",
+        kwargs={"user_ref": "me", "valid_from": "2026-08-01"},
+        settings=_settings(),
+        handler=_handler("working_hours"),
+        params={"valid_from": _DATE_A},
+        lands={
+            "valid_from": (
+                Lands("POST", "/api/v3/users/me/working_hours", "validFrom", _WH, result_field="valid_from"),
+            ),
+        },
+        consts=tuple(
+            Const(
+                "POST",
+                "/api/v3/users/me/working_hours",
+                f"{day}Hours",
+                _WH,
+                "constant",
+                value=0.0,
+                owner=f"{day}_hours",
+            )
+            for day in _DAYS
+        ),
+    ),
+    WireCase(
         tool="update_user_working_hours",
         branch="default",
         kwargs={"user_ref": "me", "working_hours_id": 5, "monday_hours": 6.0},
@@ -204,4 +229,4 @@ WIRE_CASES: tuple[WireCase, ...] = (
     ),
 )
 
-_UNUSED = (Const, _USERS)
+_UNUSED = (_USERS,)

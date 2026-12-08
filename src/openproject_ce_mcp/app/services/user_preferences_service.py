@@ -75,18 +75,27 @@ class UserPreferencesService:
         # effect), so it would always appear to succeed while doing nothing.
         access.ensure_write_enabled("personal", settings=self._settings)
 
+        if time_zone is not None:
+            hidden_fields.ensure_payload_key_writable("user_preferences", "timeZone", settings=self._settings)
+        if comment_sort_descending is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_preferences", "commentSortDescending", settings=self._settings
+            )
+        if warn_on_leaving_unsaved is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_preferences", "warnOnLeavingUnsaved", settings=self._settings
+            )
+        if auto_hide_popups is not None:
+            hidden_fields.ensure_payload_key_writable("user_preferences", "autoHidePopups", settings=self._settings)
+
         payload: dict[str, Any] = {}
         if time_zone is not None:
-            hidden_fields.ensure_field_writable("user_preferences", "time_zone", settings=self._settings)
             payload["timeZone"] = time_zone
         if comment_sort_descending is not None:
-            hidden_fields.ensure_field_writable("user_preferences", "comment_sort_descending", settings=self._settings)
             payload["commentSortDescending"] = comment_sort_descending
         if warn_on_leaving_unsaved is not None:
-            hidden_fields.ensure_field_writable("user_preferences", "warn_on_leaving_unsaved", settings=self._settings)
             payload["warnOnLeavingUnsaved"] = warn_on_leaving_unsaved
         if auto_hide_popups is not None:
-            hidden_fields.ensure_field_writable("user_preferences", "auto_hide_popups", settings=self._settings)
             payload["autoHidePopups"] = auto_hide_popups
 
         if not confirm:
@@ -99,6 +108,7 @@ class UserPreferencesService:
                 result=None,
             )
 
+        hidden_fields.guard_built_payload("user_preferences", payload, settings=self._settings)
         result = self._stamp(await self._api.commit_update(payload))
         return UserPreferencesWriteResult(
             action="update",

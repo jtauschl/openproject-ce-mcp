@@ -1109,6 +1109,8 @@ async def test_user_crud_tools_pass_expected_arguments() -> None:
     unlocked = await set_user_locked(ctx, 5, locked=False, confirm=True)
 
     assert created["login"] == "jdoe"
+    assert created["admin"] is None
+    assert created["status"] is None
     assert updated["user_id"] == 5
     assert updated["confirm"] is True
     assert deleted["confirm"] is True

@@ -69,6 +69,85 @@ class UserWorkingHoursService:
     def _stamp(self, record: UserWorkingHoursRecord) -> UserWorkingHoursSummary:
         return hidden_fields.apply_hidden_fields("user_working_hours", record.summary, settings=self._settings)
 
+    def _guard_write_keys(
+        self,
+        *,
+        valid_from: str | None,
+        monday_hours: float | None,
+        tuesday_hours: float | None,
+        wednesday_hours: float | None,
+        thursday_hours: float | None,
+        friday_hours: float | None,
+        saturday_hours: float | None,
+        sunday_hours: float | None,
+        availability_factor: int | None,
+        fills_defaults: bool,
+    ) -> None:
+        """Refuses a write that sends a key whose owner is hidden. A create sends every weekday, a named value as the
+        caller's and an unnamed one as the constant 0.0, so a hidden weekday refuses it either way."""
+        if valid_from is not None:
+            hidden_fields.ensure_payload_key_writable("user_working_hours", "validFrom", settings=self._settings)
+        if monday_hours is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "mondayHours", send="caller", settings=self._settings
+            )
+        elif fills_defaults:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "mondayHours", send="constant", settings=self._settings
+            )
+        if tuesday_hours is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "tuesdayHours", send="caller", settings=self._settings
+            )
+        elif fills_defaults:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "tuesdayHours", send="constant", settings=self._settings
+            )
+        if wednesday_hours is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "wednesdayHours", send="caller", settings=self._settings
+            )
+        elif fills_defaults:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "wednesdayHours", send="constant", settings=self._settings
+            )
+        if thursday_hours is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "thursdayHours", send="caller", settings=self._settings
+            )
+        elif fills_defaults:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "thursdayHours", send="constant", settings=self._settings
+            )
+        if friday_hours is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "fridayHours", send="caller", settings=self._settings
+            )
+        elif fills_defaults:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "fridayHours", send="constant", settings=self._settings
+            )
+        if saturday_hours is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "saturdayHours", send="caller", settings=self._settings
+            )
+        elif fills_defaults:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "saturdayHours", send="constant", settings=self._settings
+            )
+        if sunday_hours is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "sundayHours", send="caller", settings=self._settings
+            )
+        elif fills_defaults:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "sundayHours", send="constant", settings=self._settings
+            )
+        if availability_factor is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "user_working_hours", "availabilityFactor", settings=self._settings
+            )
+
     async def list_for_user(
         self, user_ref: str, *, offset: int = 1, limit: int | None = None
     ) -> UserWorkingHoursListResult:
@@ -119,7 +198,21 @@ class UserWorkingHoursService:
         confirm: bool = False,
     ) -> UserWorkingHoursWriteResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
-        hidden_fields.ensure_field_writable("user_working_hours", "valid_from", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable(
+            "user_working_hours", "path.user", send="caller", settings=self._settings
+        )
+        self._guard_write_keys(
+            valid_from=valid_from,
+            monday_hours=monday_hours,
+            tuesday_hours=tuesday_hours,
+            wednesday_hours=wednesday_hours,
+            thursday_hours=thursday_hours,
+            friday_hours=friday_hours,
+            saturday_hours=saturday_hours,
+            sunday_hours=sunday_hours,
+            availability_factor=availability_factor,
+            fills_defaults=True,
+        )
         # Every weekday-hours column is presence:true with no DB default on
         # OpenProject's side; a create() that omits any of them crashes the
         # server with a raw 500 instead of a clean 422 (see this Service's
@@ -147,7 +240,6 @@ class UserWorkingHoursService:
         for field_name, wire_key in _WRITABLE_FIELDS[1:]:
             value = supplied[field_name]
             if value is not None:
-                hidden_fields.ensure_field_writable("user_working_hours", field_name, settings=self._settings)
                 payload[wire_key] = value
         if not confirm:
             return UserWorkingHoursWriteResult(
@@ -225,11 +317,22 @@ class UserWorkingHoursService:
             "sunday_hours": sunday_hours,
             "availability_factor": availability_factor,
         }
+        self._guard_write_keys(
+            valid_from=valid_from,
+            monday_hours=monday_hours,
+            tuesday_hours=tuesday_hours,
+            wednesday_hours=wednesday_hours,
+            thursday_hours=thursday_hours,
+            friday_hours=friday_hours,
+            saturday_hours=saturday_hours,
+            sunday_hours=sunday_hours,
+            availability_factor=availability_factor,
+            fills_defaults=False,
+        )
         payload: dict[str, object] = {}
         for field_name, wire_key in _WRITABLE_FIELDS:
             value = supplied[field_name]
             if value is not None:
-                hidden_fields.ensure_field_writable("user_working_hours", field_name, settings=self._settings)
                 payload[wire_key] = value
         if not confirm:
             return UserWorkingHoursWriteResult(
@@ -244,6 +347,9 @@ class UserWorkingHoursService:
                 result=None,
             )
         access.ensure_write_enabled("user_schedule", settings=self._settings)
+        hidden_fields.guard_built_payload(
+            "user_working_hours", payload, sends=dict.fromkeys(payload, "caller"), settings=self._settings
+        )
         record = await call_version_gated(
             lambda: self._api.update(user_ref, working_hours_id, payload=payload),
             feature="User working hours",

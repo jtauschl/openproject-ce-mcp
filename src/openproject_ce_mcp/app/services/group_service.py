@@ -33,8 +33,9 @@ a caller without `OPENPROJECT_ENABLE_ADMIN_WRITE` is rejected immediately on
 `update()`, even for a pure preview, and can never see a member-diff preview
 -- deliberate, not News' more-permissive-preview pattern.
 
-`create()`/`update()` call `hidden_fields.ensure_field_writable("group",
-<field>, ...)` for every field they write ("name", "members"), matching
+`create()`/`update()` call `hidden_fields.ensure_payload_key_writable("group",
+<wire key>, ...)` for every key they send ("name", "_links.members") right after
+that capability check, and walk the built body before the commit, matching
 every other full-CRUD sibling's write-hardening.
 """
 
@@ -124,10 +125,11 @@ class GroupService:
         # Checked unconditionally -- there is no prior GET to gate an
         # unauthorized preview request on.
         access.ensure_write_enabled("admin", settings=self._settings)
-        hidden_fields.ensure_field_writable("group", "name", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("group", "name", settings=self._settings)
+        if user_ids:
+            hidden_fields.ensure_payload_key_writable("group", "_links.members", send="caller", settings=self._settings)
         body: dict[str, Any] = {"name": name}
         if user_ids:
-            hidden_fields.ensure_field_writable("group", "members", settings=self._settings)
             body["_links"] = {
                 "members": [{"href": _api_href(f"users/{uid}", api_prefix=self._api_prefix)} for uid in user_ids]
             }
@@ -144,6 +146,7 @@ class GroupService:
                 validation_errors={},
                 result=None,
             )
+        hidden_fields.guard_built_payload("group", body, sends={"_links.members": "caller"}, settings=self._settings)
         result = self._stamp(await self._api.commit_create(body))
         return self._write_result(
             action="create",
@@ -169,16 +172,20 @@ class GroupService:
         # below for the member diff. See this module's docstring for the
         # resulting preview-visibility tradeoff.
         access.ensure_write_enabled("admin", settings=self._settings)
+        if name is not None:
+            hidden_fields.ensure_payload_key_writable("group", "name", settings=self._settings)
+        if add_user_ids or remove_user_ids:
+            hidden_fields.ensure_payload_key_writable(
+                "group", "_links.members", send="derived", settings=self._settings
+            )
         body: dict[str, Any] = {}
         if name is not None:
-            hidden_fields.ensure_field_writable("group", "name", settings=self._settings)
             body["name"] = name
         # The groups PATCH endpoint requires a complete members list (full
         # replacement, not delta). Fetch current members and compute the new
         # complete set from the add/remove requests -- a genuine behavioral
         # requirement to preserve, not incidental structure to simplify away.
         if add_user_ids or remove_user_ids:
-            hidden_fields.ensure_field_writable("group", "members", settings=self._settings)
             current_ids = await self._api.get_member_ids(group_id)
             new_ids = current_ids.copy()
             if add_user_ids:
@@ -208,6 +215,7 @@ class GroupService:
                 validation_errors={},
                 result=None,
             )
+        hidden_fields.guard_built_payload("group", body, sends={"_links.members": "derived"}, settings=self._settings)
         result = self._stamp(await self._api.commit_update(group_id, body))
         return self._write_result(
             action="update",

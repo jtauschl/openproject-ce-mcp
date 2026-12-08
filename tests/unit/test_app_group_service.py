@@ -579,3 +579,81 @@ async def test_delete_commits_when_confirmed_with_no_result() -> None:
     assert result.result is None
     assert api.commit_delete_calls == [3]
     assert result.message == "Group deletion accepted: OpenProject deletes the group in a background job."
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the capability gate and before anything is sent
+# ----------------------------------------------------------------------
+
+
+def _hiding_group(field: str):
+    return dataclasses.replace(_admin_write_settings(), hidden_fields={"group": (field,)})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("arguments", "field", "label"),
+    [
+        ({"name": "Ops"}, "name", "name"),
+        ({"name": "Ops", "user_ids": [1]}, "members", "user_ids"),
+    ],
+)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_group_create_refuses_a_hidden_owner_under_the_name_the_caller_used(
+    arguments, field, label, confirm
+) -> None:
+    api = _FakeGroupApi()
+    service = _service(api, settings=_hiding_group(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{label}' is hidden"):
+        await service.create(**arguments, confirm=confirm)
+
+    assert api.commit_create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("keyword", ["add_user_ids", "remove_user_ids"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_group_update_refuses_a_hidden_members_field_before_the_member_read(keyword: str, confirm: bool) -> None:
+    api = _FakeGroupApi()
+    service = _service(api, settings=_hiding_group("members"))
+
+    with pytest.raises(InvalidInputError, match="'add_user_ids or remove_user_ids' is hidden"):
+        await service.update(3, **{keyword: [1]}, confirm=confirm)
+
+    assert api.get_member_ids_calls == []
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_group_update_refuses_a_hidden_name_before_the_member_read(confirm: bool) -> None:
+    api = _FakeGroupApi()
+    service = _service(api, settings=_hiding_group("name"))
+
+    with pytest.raises(InvalidInputError, match="'name' is hidden"):
+        await service.update(3, name="Ops", add_user_ids=[9], confirm=confirm)
+
+    assert api.get_member_ids_calls == []
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_group_write_with_admin_write_off_is_a_permission_error_before_the_hide() -> None:
+    settings = dataclasses.replace(_admin_settings(), hidden_fields={"group": ("name",)})
+    service = _service(settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.create(name="Ops", confirm=False)
+    with pytest.raises(PermissionDeniedError):
+        await service.update(3, name="Ops", confirm=False)
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_group_write() -> None:
+    api = _FakeGroupApi()
+    service = _service(api, settings=_hiding_group("members"))
+
+    await service.update(3, name="Ops", confirm=True)
+
+    assert api.commit_update_calls == [(3, {"name": "Ops"})]

@@ -278,6 +278,7 @@ class NotificationService:
         access.ensure_write_enabled("personal", settings=self._settings)
         if not scope_policy.scope_allows_all(self._settings.read_projects):
             await self._ensure_readable(notification_id)
+        hidden_fields.ensure_payload_key_writable("notification", "action.mark_read", settings=self._settings)
         if not confirm:
             # No OpenProject dry-run endpoint exists for this action -- this
             # is a client-side preview only: ready=True means the request is
@@ -301,6 +302,7 @@ class NotificationService:
 
     async def mark_all_read(self, *, confirm: bool = False) -> NotificationMarkResult:
         access.ensure_write_enabled("personal", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("notification", "action.mark_all_read", settings=self._settings)
         allows_all = scope_policy.scope_allows_all(self._settings.read_projects)
         covered = "" if allows_all else " about projects OPENPROJECT_READ_PROJECTS covers"
         if not confirm:

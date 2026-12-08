@@ -78,6 +78,19 @@ MIGRATED_TOOLS: frozenset[str] = frozenset(
         "update_relation",
         "create_membership",
         "update_membership",
+        "create_user",
+        "update_user",
+        "set_user_locked",
+        "create_group",
+        "update_group",
+        "create_storage",
+        "update_storage",
+        "update_my_preferences",
+        "mark_notifications_read",
+        "create_user_non_working_time",
+        "update_user_non_working_time",
+        "create_user_working_hours",
+        "update_user_working_hours",
     }
 )
 

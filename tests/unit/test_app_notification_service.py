@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 from _client_test_helpers import make_settings
 
-from openproject_ce_mcp.app.errors import PermissionDeniedError, ProjectLinkPrefixError
+from openproject_ce_mcp.app.errors import InvalidInputError, PermissionDeniedError, ProjectLinkPrefixError
 from openproject_ce_mcp.app.ports.notification_api import NotificationPage, NotificationRecord
 from openproject_ce_mcp.app.services.notification_service import NotificationService
 from openproject_ce_mcp.models import NotificationSummary
@@ -766,3 +766,74 @@ async def test_list_all_reports_a_project_link_under_another_root_path_when_wide
 
     with pytest.raises(ProjectLinkPrefixError, match="/openproject/api/v3/"):
         await service.list_all()
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden `read` field refuses both mark actions after the capability gate and the scope read
+# ----------------------------------------------------------------------
+
+
+def _hiding_read(settings):
+    return dataclasses.replace(settings, hidden_fields={"notification": ("read",)})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_mark_read_refuses_a_hidden_read_field_before_anything_is_sent(confirm: bool) -> None:
+    api = _FakeNotificationApi()
+    settings = _hiding_read(dataclasses.replace(make_settings(), enable_personal_write=True))
+    service = _service(api=api, settings=settings)
+
+    with pytest.raises(InvalidInputError, match="'notification_id' is hidden"):
+        await service.mark_read(10, confirm=confirm)
+
+    assert api.mark_read_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_mark_all_read_refuses_a_hidden_read_field_before_anything_is_sent(confirm: bool) -> None:
+    api = _FakeNotificationApi()
+    readable = _FakeReadableProjects()
+    settings = _hiding_read(dataclasses.replace(make_settings(), enable_personal_write=True))
+    service = _service(api=api, settings=settings, readable_projects=readable)
+
+    with pytest.raises(InvalidInputError, match="'mark_notifications_read' is hidden"):
+        await service.mark_all_read(confirm=confirm)
+
+    assert api.mark_all_read_calls == []
+
+
+@pytest.mark.asyncio
+async def test_mark_read_checks_the_read_scope_before_the_hide() -> None:
+    api = _FakeNotificationApi(by_id={10: _record(10, project_link=_OTHER_LINK)})
+    service = _service(api=api, settings=_hiding_read(_restricted_write_settings()))
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_READ_PROJECTS"):
+        await service.mark_read(10, confirm=False)
+
+    assert api.mark_read_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_mark_action_with_personal_write_off_is_a_permission_error_before_the_hide() -> None:
+    settings = _hiding_read(dataclasses.replace(make_settings(), enable_personal_read=True))
+    service = _service(settings=settings)
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_ENABLE_PERSONAL_WRITE"):
+        await service.mark_read(10, confirm=False)
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_ENABLE_PERSONAL_WRITE"):
+        await service.mark_all_read(confirm=False)
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_mark_action() -> None:
+    api = _FakeNotificationApi()
+    settings = dataclasses.replace(
+        make_settings(), enable_personal_write=True, hidden_fields={"notification": ("reason",)}
+    )
+    service = _service(api=api, settings=settings)
+
+    await service.mark_read(10, confirm=True)
+
+    assert api.mark_read_calls == [10]
