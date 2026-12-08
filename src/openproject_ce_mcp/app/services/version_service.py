@@ -278,25 +278,25 @@ class VersionService:
         links: dict[str, dict[str, str]] = {}
 
         if name is not None:
-            hidden_fields.ensure_field_writable("version", "name", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("version", "name", settings=self._settings)
             payload["name"] = name
         if description is not None:
-            hidden_fields.ensure_field_writable("version", "description", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("version", "description", settings=self._settings)
             payload["description"] = {"format": "plain", "raw": description}
         if start_date is not None:
-            hidden_fields.ensure_field_writable("version", "start_date", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("version", "startDate", settings=self._settings)
             payload["startDate"] = start_date
         if end_date is not None:
-            hidden_fields.ensure_field_writable("version", "end_date", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("version", "endDate", settings=self._settings)
             payload["endDate"] = end_date
         if status is not None:
-            hidden_fields.ensure_field_writable("version", "status", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("version", "status", settings=self._settings)
             payload["status"] = status
         if sharing is not None:
-            hidden_fields.ensure_field_writable("version", "sharing", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("version", "sharing", settings=self._settings)
             payload["sharing"] = sharing
         if project_id is not None:
-            hidden_fields.ensure_field_writable("version", "defining_project", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("version", "_links.definingProject", settings=self._settings)
             links["definingProject"] = {"href": _api_href(f"projects/{project_id}", api_prefix=self._api_prefix)}
         if links:
             payload["_links"] = links

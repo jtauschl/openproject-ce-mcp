@@ -95,6 +95,12 @@ MIGRATED_FILES: frozenset[str] = frozenset(
         "storage_service.py",
         "notification_service.py",
         "work_package_service.py",
+        "board_service.py",
+        "grid_service.py",
+        "reminder_service.py",
+        "news_service.py",
+        "document_service.py",
+        "version_service.py",
     }
 )
 
@@ -115,6 +121,11 @@ NO_PREFLIGHT: dict[str, str] = {
     "storage_service.py:StorageService.delete": "the target's own id in the path is the only value",
     "user_non_working_time_service.py:UserNonWorkingTimeService.delete": "the user and the record id in the path only find the record",
     "user_working_hours_service.py:UserWorkingHoursService.delete": "the user and the record id in the path only find the record",
+    "board_service.py:BoardService.delete": "the target's own id in the path is the only value",
+    "grid_service.py:GridService.delete": "the target's own id in the path is the only value",
+    "reminder_service.py:ReminderService.delete": "the target's own id in the path is the only value",
+    "news_service.py:NewsService.delete": "the target's own id in the path is the only value",
+    "version_service.py:VersionService.delete": "the target's own id in the path is the only value",
 }
 
 _PREFLIGHT = "ensure_payload_key_writable"

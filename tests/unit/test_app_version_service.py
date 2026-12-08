@@ -413,3 +413,121 @@ async def test_list_checks_read_enabled() -> None:
 
     with pytest.raises(PermissionDeniedError, match="OPENPROJECT_ENABLE_VERSION_READ"):
         await service.list()
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the project scope check and before the form is requested
+# ----------------------------------------------------------------------
+
+
+class _RecordingVersionApi(_FakeVersionApi):
+    def __init__(self) -> None:
+        super().__init__()
+        self.form_calls: list[dict] = []
+
+    async def create_form(self, payload: dict) -> VersionFormResult:
+        self.form_calls.append(payload)
+        return await super().create_form(payload)
+
+    async def update_form(self, version_id: int, payload: dict) -> VersionFormResult:
+        self.form_calls.append(payload)
+        return await super().update_form(version_id, payload)
+
+
+# (parameter, value, field whose hide owns the key)
+_VERSION_KEYS: list[tuple[str, object, str]] = [
+    ("name", "Release 2", "name"),
+    ("description", "Notes", "description"),
+    ("start_date", "2026-12-01", "start_date"),
+    ("end_date", "2026-12-31", "end_date"),
+    ("status", "closed", "status"),
+    ("sharing", "none", "sharing"),
+    ("project", "demo", "defining_project"),
+]
+_VERSION_CREATE_BASE = {"project": "demo", "name": "Release 1"}
+
+
+def _hiding_version(field: str, **overrides: object):
+    return dataclasses.replace(make_settings(), hidden_fields={"version": (field,)}, **overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _VERSION_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_version_create_refuses_a_hidden_owner_before_the_form_is_requested(
+    parameter, value, field, confirm
+) -> None:
+    api = _RecordingVersionApi()
+    service = _service(api, settings=_hiding_version(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(**{**_VERSION_CREATE_BASE, parameter: value}, confirm=confirm)
+
+    assert api.form_calls == []
+    assert api.commit_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), [row for row in _VERSION_KEYS if row[0] != "project"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_version_update_refuses_a_hidden_owner_before_the_form_is_requested(
+    parameter, value, field, confirm
+) -> None:
+    api = _RecordingVersionApi()
+    service = _service(api, settings=_hiding_version(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(version_id=8, **{parameter: value}, confirm=confirm)
+
+    assert api.form_calls == []
+    assert api.commit_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_version_create_in_a_project_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    async def denied(project_ref: str, *, write: bool = False, context=None) -> dict:
+        raise PermissionDeniedError("OPENPROJECT_WRITE_PROJECTS does not allow this project.")
+
+    api = _RecordingVersionApi()
+    service = _service(api, settings=_hiding_version("name"), resolve_project_ref=denied)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.create(**_VERSION_CREATE_BASE, confirm=False)
+
+    assert api.form_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_version_update_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    api = _RecordingVersionApi()
+    service = _service(api, settings=_hiding_version("name", read_projects=("*",), write_projects=("other",)))
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_WRITE_PROJECTS"):
+        await service.update(version_id=8, name="Release 2", confirm=False)
+
+    assert api.form_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_version_write() -> None:
+    api = _RecordingVersionApi()
+    service = _service(api, settings=_hiding_version("sharing"))
+
+    await service.create(**_VERSION_CREATE_BASE, confirm=True)
+    await service.update(version_id=8, name="Release 2", confirm=True)
+
+    assert [call["name"] for call in api.form_calls] == ["Release 1", "Release 2"]
+    assert [call["name"] for call in api.commit_calls] == ["Release 1", "Release 2"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_version_update_refuses_clearing_a_hidden_description(confirm) -> None:
+    api = _RecordingVersionApi()
+    service = _service(api, settings=_hiding_version("description"))
+
+    with pytest.raises(InvalidInputError, match="'description' is hidden"):
+        await service.update(version_id=8, description="", confirm=confirm)
+
+    assert api.form_calls == []
+    assert api.commit_calls == []

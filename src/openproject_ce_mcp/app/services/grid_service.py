@@ -26,12 +26,9 @@ actions sharing the identical form-based preview/commit shape). delete() has
 no form step at all, so it stays an inline preview/commit method like
 MembershipService.delete().
 
-`create()`/`update()` call `hidden_fields.ensure_field_writable("grid",
-<field>, ...)` for every field they write ("name", "scope", "row_count",
-"column_count"), matching every other full-CRUD sibling's write-guard
-pattern; `config.py`'s `HIDE_FIELD_ENV_BY_ENTITY` carries a `"grid"` entry
-(`OPENPROJECT_HIDE_GRID_FIELDS`) so `hidden_fields.field_hidden("grid", ...)`
-can actually return True when configured.
+`create()`/`update()` guard every key they send (name, scope, row and column count) through
+`hidden_fields.ensure_payload_key_writable`, which reads the write declaration; `config.py`'s
+`HIDE_FIELD_ENV_BY_ENTITY` carries a `"grid"` entry (`OPENPROJECT_HIDE_GRID_FIELDS`) so a hide can be configured.
 
 `list()` clamps/paginates via `offset`/`limit` like every other full-list
 migrated sibling -- an unbounded fetch-all would be unbounded work against
@@ -213,6 +210,19 @@ class GridService:
         await self._check_record(record, write=False)
         return self._stamp(record.summary)
 
+    def _guard_write_keys(
+        self, *, name: str | None, scope: str | None, row_count: int | None, column_count: int | None
+    ) -> None:
+        """Refuses a write that sends a key whose owner is hidden; a create names its scope, an update never does."""
+        if name is not None:
+            hidden_fields.ensure_payload_key_writable("grid", "name", settings=self._settings)
+        if scope is not None:
+            hidden_fields.ensure_payload_key_writable("grid", "_links.scope", settings=self._settings)
+        if row_count is not None:
+            hidden_fields.ensure_payload_key_writable("grid", "rowCount", settings=self._settings)
+        if column_count is not None:
+            hidden_fields.ensure_payload_key_writable("grid", "columnCount", settings=self._settings)
+
     async def create(
         self,
         *,
@@ -230,14 +240,11 @@ class GridService:
             )
         cache: dict[str, _Resolution] = {}
         await self._check(requested_scope, None, write=True, cache=cache)
-        hidden_fields.ensure_field_writable("grid", "name", settings=self._settings)
-        hidden_fields.ensure_field_writable("grid", "scope", settings=self._settings)
+        self._guard_write_keys(name=name, scope=scope, row_count=row_count, column_count=column_count)
         payload: dict[str, Any] = {"name": name, "_links": {"scope": {"href": scope}}}
         if row_count is not None:
-            hidden_fields.ensure_field_writable("grid", "row_count", settings=self._settings)
             payload["rowCount"] = row_count
         if column_count is not None:
-            hidden_fields.ensure_field_writable("grid", "column_count", settings=self._settings)
             payload["columnCount"] = column_count
         form = await self._api.create_form(payload)
         form_links = form.payload.get("_links", {})
@@ -276,15 +283,13 @@ class GridService:
         current = await self._api.get(grid_id)
         await self._check_record(current, write=True)
         current_scope_href = _href(current.scope_link)
+        self._guard_write_keys(name=name, scope=None, row_count=row_count, column_count=column_count)
         payload: dict[str, Any] = {}
         if name is not None:
-            hidden_fields.ensure_field_writable("grid", "name", settings=self._settings)
             payload["name"] = name
         if row_count is not None:
-            hidden_fields.ensure_field_writable("grid", "row_count", settings=self._settings)
             payload["rowCount"] = row_count
         if column_count is not None:
-            hidden_fields.ensure_field_writable("grid", "column_count", settings=self._settings)
             payload["columnCount"] = column_count
         form = await self._api.update_form(grid_id, payload)
         identity_scope = form.payload.get("_links", {}).get("scope", {}).get("href") or current_scope_href

@@ -91,6 +91,17 @@ MIGRATED_TOOLS: frozenset[str] = frozenset(
         "update_user_non_working_time",
         "create_user_working_hours",
         "update_user_working_hours",
+        "create_board",
+        "update_board",
+        "create_grid",
+        "update_grid",
+        "create_work_package_reminder",
+        "update_reminder",
+        "create_news",
+        "update_news",
+        "update_document",
+        "create_version",
+        "update_version",
     }
 )
 

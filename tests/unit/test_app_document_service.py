@@ -392,3 +392,64 @@ async def test_list_project_filter_excludes_a_project_of_the_same_name() -> None
     result = await service.list(project="demo")
 
     assert [item.id for item in result.results] == [1]
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the project scope check and before anything is sent
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key)
+_DOCUMENT_KEYS: list[tuple[str, object, str]] = [
+    ("title", "Updated", "title"),
+    ("description", "Body", "description"),
+]
+
+
+def _hiding_document(field: str, **overrides: object):
+    return dataclasses.replace(make_settings(), hidden_fields={"document": (field,)}, **overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _DOCUMENT_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_document_update_refuses_a_hidden_owner_before_anything_is_sent(parameter, value, field, confirm) -> None:
+    api = _FakeDocumentApi()
+    service = _service(api, settings=_hiding_document(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(document_id=1, **{parameter: value}, confirm=confirm)
+
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_document_update_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    api = _FakeDocumentApi()
+    service = _service(api, settings=_hiding_document("title", read_projects=("*",), write_projects=("other",)))
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_WRITE_PROJECTS"):
+        await service.update(document_id=1, title="Updated", confirm=False)
+
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_document_update() -> None:
+    api = _FakeDocumentApi()
+    service = _service(api, settings=_hiding_document("description"))
+
+    await service.update(document_id=1, title="Updated", confirm=True)
+
+    assert api.commit_update_calls == [(1, {"title": "Updated"})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_document_update_refuses_clearing_a_hidden_description(confirm) -> None:
+    api = _FakeDocumentApi()
+    service = _service(api, settings=_hiding_document("description"))
+
+    with pytest.raises(InvalidInputError, match="'description' is hidden"):
+        await service.update(document_id=1, description="", confirm=confirm)
+
+    assert api.commit_update_calls == []

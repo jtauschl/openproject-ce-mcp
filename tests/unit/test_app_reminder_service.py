@@ -564,3 +564,90 @@ async def test_a_missing_reminder_on_a_server_with_the_routes_is_not_reported_as
 
     with pytest.raises(PermissionDeniedError):
         await _service(api=_NoSuchReminder()).delete(reminder_id=999, confirm=False)
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key before the work package is resolved and before anything is sent
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key)
+_REMINDER_CREATE_KEYS: list[tuple[str, object, str]] = [
+    ("work_package_id", 42, "work_package_id"),
+    ("remind_at", "2026-12-01T09:00:00Z", "remind_at"),
+    ("note", "n", "note"),
+]
+_REMINDER_CREATE_BASE = {"work_package_id": 42, "remind_at": "2026-12-01T09:00:00Z"}
+
+
+def _hiding_reminder(field: str, **overrides: object):
+    return dataclasses.replace(make_settings(), hidden_fields={"reminder": (field,)}, **overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _REMINDER_CREATE_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_reminder_create_refuses_a_hidden_owner_before_the_work_package_is_resolved(
+    parameter, value, field, confirm
+) -> None:
+    api = _FakeReminderApi()
+    resolver = _resolve_work_package_record_ok()
+    service = _service(api=api, settings=_hiding_reminder(field), resolve_work_package_record=resolver)
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(**{**_REMINDER_CREATE_BASE, parameter: value}, confirm=confirm)
+
+    assert resolver.calls == []  # type: ignore[attr-defined]
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("parameter", "value", "field"), [row for row in _REMINDER_CREATE_KEYS if row[0] != "work_package_id"]
+)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_reminder_update_refuses_a_hidden_owner_before_anything_is_sent(parameter, value, field, confirm) -> None:
+    api = _FakeReminderApi()
+    service = _service(api=api, settings=_hiding_reminder(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(reminder_id=7, **{parameter: value}, confirm=confirm)
+
+    assert api.update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_reminder_update_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    api = _FakeReminderApi()
+    lookup = _FakeWorkPackageLookupApi(project_link={"href": "/api/v3/projects/7"})
+    service = _service(
+        api=api, work_package_lookup_api=lookup, settings=_hiding_reminder("note", write_projects=("demo",))
+    )
+
+    with pytest.raises(PermissionDeniedError):
+        await service.update(reminder_id=7, note="updated", confirm=False)
+
+    assert api.update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_reminder_write() -> None:
+    api = _FakeReminderApi()
+    service = _service(api=api, settings=_hiding_reminder("note"))
+
+    await service.create(**_REMINDER_CREATE_BASE, confirm=True)
+    await service.update(reminder_id=7, remind_at="2026-12-02T09:00:00Z", confirm=True)
+
+    assert api.create_calls == [(42, {"remindAt": "2026-12-01T09:00:00Z"})]
+    assert api.update_calls == [(7, {"remindAt": "2026-12-02T09:00:00Z"})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_reminder_update_refuses_clearing_a_hidden_note(confirm) -> None:
+    api = _FakeReminderApi()
+    service = _service(api=api, settings=_hiding_reminder("note"))
+
+    with pytest.raises(InvalidInputError, match="'note' is hidden"):
+        await service.update(reminder_id=7, note="", confirm=confirm)
+
+    assert api.update_calls == []
