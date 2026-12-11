@@ -273,7 +273,28 @@ async def test_a_parent_outside_the_write_scope_gives_the_scope_denial_and_no_gu
     assert "Project B" not in message
 
 
-@tool_param
+SENDS_THE_PROJECT = ("create_work_package", "bulk_create_work_packages")
+sends_the_project_param = pytest.mark.parametrize(
+    "call", [TOOLS[name] for name in SENDS_THE_PROJECT], ids=list(SENDS_THE_PROJECT)
+)
+keeps_the_project_param = pytest.mark.parametrize(
+    "call", [call for name, call in TOOLS.items() if name not in SENDS_THE_PROJECT], ids=lambda call: call.__name__
+)
+
+
+@sends_the_project_param
+@pytest.mark.asyncio
+async def test_a_hidden_project_refuses_a_create_before_the_parent_is_fetched(call: Call) -> None:
+    settings = dataclasses.replace(_write_enabled_settings(), hide_work_package_fields=("project", "subject"))
+
+    message, server = await _refused(call, "436", settings=settings)
+
+    assert "'project' is hidden by OPENPROJECT_HIDE_WORK_PACKAGE_FIELDS" in message
+    assert "expect_parent_display_id" not in message
+    assert server.gets == []
+
+
+@keeps_the_project_param
 @pytest.mark.asyncio
 async def test_a_hidden_project_and_subject_are_not_named_in_a_guard_message(call: Call) -> None:
     settings = dataclasses.replace(_write_enabled_settings(), hide_work_package_fields=("project", "subject"))

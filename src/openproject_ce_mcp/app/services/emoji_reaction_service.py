@@ -109,6 +109,7 @@ class EmojiReactionService:
             settings=self._settings,
             project_id_to_identifier=self._project_id_to_identifier,
         )
+        hidden_fields.ensure_payload_key_writable("emoji_reaction", "reaction", settings=self._settings)
 
         if not confirm:
             # The resulting add/remove state is not predicted here --

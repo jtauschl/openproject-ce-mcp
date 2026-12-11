@@ -392,8 +392,6 @@ async def test_create_commits_when_confirmed_and_admin_write_enabled() -> None:
             "email": "ada@example.com",
             "firstName": "Ada",
             "lastName": "Lovelace",
-            "admin": False,
-            "status": "active",
         }
     ]
 
@@ -427,8 +425,6 @@ async def test_create_restores_password_into_the_commit_payload() -> None:
             "email": "ada@example.com",
             "firstName": "Ada",
             "lastName": "Lovelace",
-            "admin": False,
-            "status": "active",
             "password": "Aa1!secret",
         }
     ]
@@ -686,16 +682,42 @@ async def test_lock_and_unlock_reject_when_status_is_hidden(action: str) -> None
 
 
 @pytest.mark.asyncio
-async def test_create_rejects_when_locked_is_hidden_because_it_writes_the_status() -> None:
+async def test_create_rejects_a_named_status_when_locked_is_hidden_because_it_writes_the_status() -> None:
     settings = dataclasses.replace(_admin_write_settings(), hidden_fields={"user": ("locked",)})
     api = _FakeUserApi()
     service = _service(api, settings=settings)
 
-    with pytest.raises(InvalidInputError, match="hidden by"):
-        await service.create(login="ada", email="ada@example.com", firstname="Ada", lastname="Lovelace", confirm=True)
+    with pytest.raises(InvalidInputError, match="'status' is hidden"):
+        await service.create(
+            login="ada",
+            email="ada@example.com",
+            firstname="Ada",
+            lastname="Lovelace",
+            status="invited",
+            confirm=True,
+        )
 
     assert api.create_form_calls == []
     assert api.commit_create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["status", "locked", "admin"])
+async def test_create_without_status_and_admin_sends_neither_and_passes_a_hidden_owner(field: str) -> None:
+    # OpenProject's own defaults (an active account, not an administrator) apply to an omitted value, so the tool
+    # sends neither key and a hide of their owners does not refuse the create.
+    settings = dataclasses.replace(_admin_write_settings(), hidden_fields={"user": (field,)})
+    api = _FakeUserApi()
+    service = _service(api, settings=settings)
+
+    result = await service.create(
+        login="ada", email="ada@example.com", firstname="Ada", lastname="Lovelace", confirm=False
+    )
+
+    assert result.ready is True
+    assert api.create_form_calls == [
+        {"login": "ada", "email": "ada@example.com", "firstName": "Ada", "lastName": "Lovelace"}
+    ]
 
 
 class _EchoingUserApi(_FakeUserApi):
@@ -833,3 +855,107 @@ async def test_a_preview_and_a_rejection_hide_the_custom_field_the_form_echoes_a
     assert "customField4" not in rejected.payload
     assert rejected.validation_errors["email"] == ValidationFailure("is invalid")
     assert "Secret" not in rejected.validation_errors["customField4"].message
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key before the form is requested
+# ----------------------------------------------------------------------
+
+_BASE_USER = {"login": "ada", "email": "ada@example.com", "firstname": "Ada", "lastname": "Lovelace"}
+
+# (parameter, value, field whose hide owns the key)
+_USER_CREATE_KEYS: list[tuple[str, object, str]] = [
+    ("login", "grace", "login"),
+    ("email", "grace@example.com", "email"),
+    ("firstname", "Grace", "firstname"),
+    ("firstname", "Grace", "name"),
+    ("lastname", "Hopper", "lastname"),
+    ("lastname", "Hopper", "name"),
+    ("admin", True, "admin"),
+    ("status", "invited", "status"),
+    ("status", "invited", "locked"),
+    ("language", "de", "language"),
+]
+
+
+def _hiding_user(field: str):
+    return dataclasses.replace(_admin_write_settings(), hidden_fields={"user": (field,)})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _USER_CREATE_KEYS)
+async def test_user_create_refuses_a_hidden_owner_before_the_form(parameter, value, field) -> None:
+    api = _FakeUserApi()
+    service = _service(api, settings=_hiding_user(field))
+
+    # `name` owns both name parts and a create always names the first name, which is guarded first.
+    label = "firstname" if field == "name" else parameter
+    with pytest.raises(InvalidInputError, match=f"'{label}' is hidden"):
+        await service.create(**{**_BASE_USER, parameter: value}, confirm=False)
+
+    assert api.create_form_calls == []
+    assert api.commit_create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("parameter", "value", "field"), [row for row in _USER_CREATE_KEYS if row[0] not in {"status"}]
+)
+async def test_user_update_refuses_a_hidden_owner_before_the_form(parameter, value, field) -> None:
+    api = _FakeUserApi()
+    service = _service(api, settings=_hiding_user(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(user_id=5, **{parameter: value}, confirm=False)
+
+    assert api.update_form_calls == []
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_password_has_no_owner_so_a_hidden_field_never_refuses_it() -> None:
+    api = _FakeUserApi()
+    service = _service(api, settings=_hiding_user("password"))
+
+    result = await service.create(**_BASE_USER, password="Aa1!secret", confirm=False)
+
+    assert result.ready is True
+    assert api.create_form_calls[0]["password"] == "Aa1!secret"
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_user_write() -> None:
+    api = _FakeUserApi()
+    service = _service(api, settings=_hiding_user("language"))
+
+    result = await service.update(user_id=5, login="grace", confirm=False)
+
+    assert result.ready is True
+    assert api.update_form_calls == [(5, {"login": "grace"})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["status", "locked"])
+@pytest.mark.parametrize("action", ["lock", "unlock"])
+async def test_a_lock_action_refuses_a_hidden_owner_under_its_label_after_the_capability_gate(
+    action: str, field: str
+) -> None:
+    api = _FakeUserApi()
+    service = _service(api, settings=_hiding_user(field))
+
+    with pytest.raises(InvalidInputError, match="'locked' is hidden"):
+        await getattr(service, action)(5, confirm=False)
+
+    assert api.get_user_calls == []
+    assert api.commit_lock_calls == []
+    assert api.commit_unlock_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["lock", "unlock"])
+async def test_a_lock_action_with_admin_write_off_is_a_permission_error_before_the_hide(action: str) -> None:
+    settings = dataclasses.replace(_admin_settings(), hidden_fields={"user": ("locked",)})
+    service = _service(settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await getattr(service, action)(5, confirm=False)

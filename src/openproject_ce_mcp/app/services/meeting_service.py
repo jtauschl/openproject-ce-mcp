@@ -182,36 +182,36 @@ class MeetingService:
         links: dict[str, Any] = {}
 
         if title is not None:
-            hidden_fields.ensure_field_writable("meeting", "title", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "title", settings=self._settings)
             payload["title"] = title
         if location is not None:
-            hidden_fields.ensure_field_writable("meeting", "location", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "location", settings=self._settings)
             payload["location"] = location
         if start_time is not None:
-            hidden_fields.ensure_field_writable("meeting", "start_time", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "startTime", settings=self._settings)
             payload["startTime"] = start_time
         if duration is not None:
-            hidden_fields.ensure_field_writable("meeting", "duration", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "duration", settings=self._settings)
             payload["duration"] = duration
         if state is not None:
-            hidden_fields.ensure_field_writable("meeting", "state", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "state", send="caller", settings=self._settings)
             payload["state"] = state
         if sharing is not None:
-            hidden_fields.ensure_field_writable("meeting", "sharing", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "sharing", settings=self._settings)
             payload["sharing"] = sharing
         if notify is not None:
-            hidden_fields.ensure_field_writable("meeting", "notify", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "notify", settings=self._settings)
             payload["notify"] = notify
         if lock_version is not None:
-            hidden_fields.ensure_field_writable("meeting", "lock_version", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "lockVersion", send="caller", settings=self._settings)
             payload["lockVersion"] = lock_version
 
         if project is not None:
-            hidden_fields.ensure_field_writable("meeting", "project", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "_links.project", settings=self._settings)
             project_payload = await self._resolve_project_ref(project, write=False)
             links["project"] = {"href": _api_href(f"projects/{project_payload['id']}", api_prefix=self._api_prefix)}
         if participant_user_refs is not None:
-            hidden_fields.ensure_field_writable("meeting", "participants", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting", "_links.participants", settings=self._settings)
             participant_hrefs = []
             for ref in participant_user_refs:
                 user_id = await self._resolve_principal_id(ref)

@@ -122,19 +122,20 @@ class MeetingSectionService:
         payload: dict[str, Any] = {}
         links: dict[str, Any] = {}
 
-        hidden_fields.ensure_field_writable("meeting_section", "title", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("meeting_section", "title", settings=self._settings)
         payload["title"] = title
         if position is not None:
-            hidden_fields.ensure_field_writable("meeting_section", "position", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting_section", "position", settings=self._settings)
             payload["position"] = position
         if backlog is not None:
-            hidden_fields.ensure_field_writable("meeting_section", "backlog", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting_section", "backlog", settings=self._settings)
             payload["backlog"] = backlog
-        hidden_fields.ensure_field_writable("meeting_section", "meeting", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("meeting_section", "_links.meeting", settings=self._settings)
         links["meeting"] = {"href": _api_href(f"meetings/{meeting_id}", api_prefix=self._api_prefix)}
         payload["_links"] = links
 
         async def _commit(p: dict[str, Any]) -> MeetingSectionSummary:
+            hidden_fields.guard_built_payload("meeting_section", p, settings=self._settings)
             record = await call_version_gated(lambda: self._api.create(p), feature="Meeting sections", floor="17.6")
             return self._stamp(record.summary)
 
@@ -178,13 +179,14 @@ class MeetingSectionService:
         await self._ensure_meeting_allowed(meeting_id, write=True)
         payload: dict[str, Any] = {}
         if title is not None:
-            hidden_fields.ensure_field_writable("meeting_section", "title", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting_section", "title", settings=self._settings)
             payload["title"] = title
         if position is not None:
-            hidden_fields.ensure_field_writable("meeting_section", "position", settings=self._settings)
+            hidden_fields.ensure_payload_key_writable("meeting_section", "position", settings=self._settings)
             payload["position"] = position
 
         async def _commit(p: dict[str, Any]) -> MeetingSectionSummary:
+            hidden_fields.guard_built_payload("meeting_section", p, settings=self._settings)
             record = await call_version_gated(
                 lambda: self._api.update(section_id, p), feature="Meeting sections", floor="17.6"
             )

@@ -634,3 +634,127 @@ async def test_a_single_write_reports_the_position_of_the_servers_answer_not_the
     updated = await service.update(agenda_item_id=21, position=3, confirm=True)
 
     assert (created.position, updated.position) == (41, 42)
+
+
+def _hiding(*names: str):
+    return dataclasses.replace(make_settings(), hidden_fields={"meeting_agenda_item": names})
+
+
+# (parameter the caller names, public name in the refusal, hide names that must refuse it): the field name that
+# the result carries is the new refusal, the guard name of earlier releases stays an alias.
+_LINK_REFUSALS = [
+    ("meeting_id", "meeting_id", ("meeting_id", "meeting")),
+    ("work_package_id", "work_package_id", ("work_package_id", "work_package")),
+    ("meeting_section_id", "meeting_section_id", ("meeting_section_id", "meeting_section")),
+]
+
+
+def _write_with(operation: str, service: MeetingAgendaItemService, parameter: str, *, confirm: bool):
+    if operation == "create":
+        kwargs: dict = {"meeting_id": 12, "title": "Item"}
+        kwargs[parameter] = 7 if parameter != "meeting_id" else 12
+        return service.create(confirm=confirm, **kwargs)
+    return service.update(agenda_item_id=21, confirm=confirm, **{parameter: 7})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+@pytest.mark.parametrize("operation", ["create", "update"])
+@pytest.mark.parametrize(("parameter", "public", "hide_names"), _LINK_REFUSALS)
+async def test_a_hidden_link_field_or_its_old_guard_name_refuses_the_link_before_any_write(
+    parameter: str, public: str, hide_names: tuple[str, ...], operation: str, confirm: bool
+) -> None:
+    if operation == "update" and parameter == "meeting_id":
+        pytest.skip("an update does not take the meeting")
+    resolved: list[object] = []
+
+    async def resolve(ref, *, write: bool = False) -> ResolvedRecord:
+        resolved.append(ref)
+        return resolved_record(99)
+
+    for hidden in hide_names:
+        api = _FakeMeetingAgendaItemApi()
+        resolved.clear()
+        service = _service(api=api, settings=_hiding(hidden), resolve_work_package_record=resolve)
+        with pytest.raises(InvalidInputError, match=f"'{public}'") as refusal:
+            await _write_with(operation, service, parameter, confirm=confirm)
+        assert f"'{hidden}'" not in str(refusal.value) or hidden == public
+        assert (api.create_calls, api.update_calls) == ([], [])
+        assert resolved == [], "the work package is not resolved for a link that the caller may not write"
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_link_field_does_not_refuse_a_write_that_does_not_name_it() -> None:
+    api = _FakeMeetingAgendaItemApi()
+    service = _service(api=api, settings=_hiding("meeting_section_id", "work_package_id"))
+
+    await service.create(meeting_id=12, title="Item", notes="n", confirm=True)
+
+    assert len(api.create_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_bulk_refuses_each_item_that_names_a_hidden_link_and_keeps_the_others() -> None:
+    api = _FakeMeetingAgendaItemApi()
+    service = _service(api=api, settings=_hiding("meeting_section_id"))
+
+    result = await service.bulk_create(
+        meeting_id=12, items=[{"title": "A", "meeting_section_id": 3}, {"title": "B"}], confirm=True
+    )
+
+    assert [row.success for row in result.items] == [False, True]
+    assert "meeting_section_id" in (result.items[0].error or "")
+    assert len(api.create_calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "parameter"),
+    [
+        ("title", "title"),
+        ("notes", "notes"),
+        ("duration_in_minutes", "duration_in_minutes"),
+        ("item_type", "item_type"),
+        ("position", "position"),
+    ],
+)
+@pytest.mark.parametrize("operation", ["create", "update"])
+async def test_each_hidden_plain_field_refuses_the_write_already_in_the_preview(
+    field: str, parameter: str, operation: str
+) -> None:
+    api = _FakeMeetingAgendaItemApi()
+    service = _service(api=api, settings=_hiding(field))
+    value: object = "text" if parameter in {"title", "notes", "item_type"} else 3
+
+    with pytest.raises(InvalidInputError, match=f"'{field}'"):
+        if operation == "create":
+            await service.create(meeting_id=12, **{"title": "Item", parameter: value}, confirm=False)
+        else:
+            await service.update(agenda_item_id=21, **{parameter: value}, confirm=False)
+
+    assert (api.create_calls, api.update_calls) == ([], [])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_a_bulk_row_with_a_hidden_link_and_a_work_package_resolves_nothing_and_the_next_row_goes_on(
+    confirm: bool,
+) -> None:
+    resolved: list[object] = []
+
+    async def resolve(ref, *, write: bool = False) -> ResolvedRecord:
+        resolved.append(ref)
+        return resolved_record(99)
+
+    api = _FakeMeetingAgendaItemApi()
+    service = _service(api=api, settings=_hiding("meeting_section_id"), resolve_work_package_record=resolve)
+
+    result = await service.bulk_create(
+        meeting_id=12,
+        items=[{"title": "A", "meeting_section_id": 3, "work_package_id": 7}, {"title": "B"}],
+        confirm=confirm,
+    )
+
+    assert [row.success for row in result.items] == [False, True]
+    assert resolved == []
+    assert len(api.create_calls) == (1 if confirm else 0)

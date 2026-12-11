@@ -750,3 +750,90 @@ async def test_a_write_to_a_grid_without_a_known_scope_records_a_write_denial(ac
 
     assert policy_observation.current_policy_decision() == "project_scope_write_denied"
     assert policy_observation.current_project_scope() is None
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the scope check and before the form is requested
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key); the grid result carries no name field, so the `name` hide is the
+# alias that keeps a configuration refusing
+_GRID_CREATE_KEYS: list[tuple[str, object, str]] = [
+    ("name", "Renamed", "name"),
+    ("scope", "/projects/demo", "scope"),
+    ("row_count", 4, "row_count"),
+    ("column_count", 6, "column_count"),
+]
+_GRID_BASE = {"name": "My Grid", "scope": "/projects/6"}
+
+
+def _hiding_grid(field: str, **overrides: object):
+    return dataclasses.replace(make_settings(), hidden_fields={"grid": (field,)}, **overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _GRID_CREATE_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_grid_create_refuses_a_hidden_owner_before_the_form_is_requested(
+    parameter, value, field, confirm
+) -> None:
+    api = _FakeGridApi()
+    service = _service(api, settings=_hiding_grid(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(**{**_GRID_BASE, parameter: value}, confirm=confirm)
+
+    assert api.create_form_calls == []
+    assert api.commit_create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), [row for row in _GRID_CREATE_KEYS if row[0] != "scope"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_grid_update_refuses_a_hidden_owner_before_the_form_is_requested(
+    parameter, value, field, confirm
+) -> None:
+    api = _FakeGridApi()
+    service = _service(api, settings=_hiding_grid(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(grid_id=1, **{parameter: value}, confirm=confirm)
+
+    assert api.update_form_calls == []
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_grid_create_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    api = _FakeGridApi()
+    service = _service(api, settings=_hiding_grid("name", read_projects=("other",), write_projects=("other",)))
+
+    with pytest.raises(ProjectScopeDeniedError):
+        await service.create(**_GRID_BASE, confirm=False)
+
+    assert api.create_form_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_grid_update_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    api = _FakeGridApi([_record(grid_id=1, scope="/projects/demo", project_link={"href": "/api/v3/projects/9"})])
+    service = _service(
+        api,
+        settings=_hiding_grid("name", read_projects=("demo",), write_projects=("demo",)),
+        projects=_FakeProjectLookup([(6, "demo", "Demo")]),
+    )
+
+    with pytest.raises(ProjectScopeDeniedError):
+        await service.update(grid_id=1, name="Renamed", confirm=False)
+
+    assert api.update_form_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_grid_create() -> None:
+    api = _FakeGridApi()
+    service = _service(api, settings=_hiding_grid("row_count"))
+
+    await service.create(**_GRID_BASE, confirm=True)
+
+    assert api.commit_create_calls == [{"name": "My Grid", "_links": {"scope": {"href": "/projects/6"}}}]

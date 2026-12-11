@@ -32,13 +32,16 @@ Storage; lock/unlock keep their own `_finalize_action` (a genuinely different,
 form-less shape).
 
 `create()`/`update()`/lock/unlock's `_finalize_action` all call
-`hidden_fields.ensure_field_writable("user", <field>, ...)` for every field
-they write, matching every other full-CRUD Service (News/Board/Document/
-Membership/Project/Version).
+`hidden_fields.ensure_payload_key_writable("user", <wire key>, ...)` for every
+key they send, matching every other full-CRUD Service (News/Board/Document/
+Membership/Project/Version). `create()` sends `admin` and `status` only when
+the caller names them: OpenProject's own defaults (not an administrator, an
+active account) apply otherwise.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from ...config import Settings
@@ -68,9 +71,35 @@ class UserService:
             "user", value, settings=self._settings, aliases=_LOCK_STATE_ALIASES
         )
 
-    def _ensure_lock_state_writable(self) -> None:
-        for name in _LOCK_STATE_ALIASES:
-            hidden_fields.ensure_field_writable("user", name, settings=self._settings)
+    def _guard_write_keys(
+        self,
+        *,
+        login: str | None,
+        email: str | None,
+        firstname: str | None,
+        lastname: str | None,
+        password: str | None = None,
+        admin: bool | None,
+        status: str | None = None,
+        language: str | None,
+    ) -> None:
+        """Refuses a write that sends a key whose owner is hidden, before the form is requested."""
+        if login is not None:
+            hidden_fields.ensure_payload_key_writable("user", "login", settings=self._settings)
+        if email is not None:
+            hidden_fields.ensure_payload_key_writable("user", "email", settings=self._settings)
+        if firstname is not None:
+            hidden_fields.ensure_payload_key_writable("user", "firstName", settings=self._settings)
+        if lastname is not None:
+            hidden_fields.ensure_payload_key_writable("user", "lastName", settings=self._settings)
+        if admin is not None:
+            hidden_fields.ensure_payload_key_writable("user", "admin", settings=self._settings)
+        if status is not None:
+            hidden_fields.ensure_payload_key_writable("user", "status", settings=self._settings)
+        if password is not None:
+            hidden_fields.ensure_payload_key_writable("user", "password", settings=self._settings)
+        if language is not None:
+            hidden_fields.ensure_payload_key_writable("user", "language", settings=self._settings)
 
     async def list_users(
         self, *, search: str | None = None, offset: int = 1, limit: int | None = None
@@ -140,29 +169,29 @@ class UserService:
         firstname: str,
         lastname: str,
         password: str | None = None,
-        admin: bool = False,
-        status: str = "active",
+        admin: bool | None = None,
+        status: str | None = None,
         language: str | None = None,
         confirm: bool = False,
     ) -> UserWriteResult:
-        hidden_fields.ensure_field_writable("user", "login", settings=self._settings)
-        hidden_fields.ensure_field_writable("user", "email", settings=self._settings)
-        hidden_fields.ensure_field_writable("user", "firstname", settings=self._settings)
-        hidden_fields.ensure_field_writable("user", "lastname", settings=self._settings)
-        hidden_fields.ensure_field_writable("user", "admin", settings=self._settings)
-        self._ensure_lock_state_writable()
-        payload: dict[str, Any] = {
-            "login": login,
-            "email": email,
-            "firstName": firstname,
-            "lastName": lastname,
-            "admin": admin,
-            "status": status,
-        }
+        self._guard_write_keys(
+            login=login,
+            email=email,
+            firstname=firstname,
+            lastname=lastname,
+            password=password,
+            admin=admin,
+            status=status,
+            language=language,
+        )
+        payload: dict[str, Any] = {"login": login, "email": email, "firstName": firstname, "lastName": lastname}
+        if admin is not None:
+            payload["admin"] = admin
+        if status is not None:
+            payload["status"] = status
         if password is not None:
             payload["password"] = password
         if language is not None:
-            hidden_fields.ensure_field_writable("user", "language", settings=self._settings)
             payload["language"] = language
         form = await self._api.create_form(payload)
 
@@ -204,24 +233,21 @@ class UserService:
         language: str | None = None,
         confirm: bool = False,
     ) -> UserWriteResult:
+        self._guard_write_keys(
+            login=login, email=email, firstname=firstname, lastname=lastname, admin=admin, language=language
+        )
         payload: dict[str, Any] = {}
         if login is not None:
-            hidden_fields.ensure_field_writable("user", "login", settings=self._settings)
             payload["login"] = login
         if email is not None:
-            hidden_fields.ensure_field_writable("user", "email", settings=self._settings)
             payload["email"] = email
         if firstname is not None:
-            hidden_fields.ensure_field_writable("user", "firstname", settings=self._settings)
             payload["firstName"] = firstname
         if lastname is not None:
-            hidden_fields.ensure_field_writable("user", "lastname", settings=self._settings)
             payload["lastName"] = lastname
         if admin is not None:
-            hidden_fields.ensure_field_writable("user", "admin", settings=self._settings)
             payload["admin"] = admin
         if language is not None:
-            hidden_fields.ensure_field_writable("user", "language", settings=self._settings)
             payload["language"] = language
         form = await self._api.update_form(user_id, payload)
         outcome = await _finalize_write(
@@ -278,6 +304,9 @@ class UserService:
             preview_message="OpenProject is ready to lock the user. Ask for confirmation, then call again with confirm=true.",
             success_message="User locked successfully.",
             commit=self._api.commit_lock,
+            ensure_writable=lambda: hidden_fields.ensure_payload_key_writable(
+                "user", "action.lock", settings=self._settings
+            ),
         )
 
     async def unlock(self, user_id: int, *, confirm: bool = False) -> UserWriteResult:
@@ -288,6 +317,9 @@ class UserService:
             preview_message="OpenProject is ready to unlock the user. Ask for confirmation, then call again with confirm=true.",
             success_message="User unlocked successfully.",
             commit=self._api.commit_unlock,
+            ensure_writable=lambda: hidden_fields.ensure_payload_key_writable(
+                "user", "action.unlock", settings=self._settings
+            ),
         )
 
     async def _finalize_action(
@@ -299,6 +331,7 @@ class UserService:
         preview_message: str,
         success_message: str,
         commit: Any,
+        ensure_writable: Callable[[], None],
     ) -> UserWriteResult:
         # Shared shape for lock/unlock only: no form and no validation-errors
         # branch, so the check is unconditional; the preview looks the user up. Not `_write_outcome.py`'s `_finalize_write`
@@ -306,7 +339,7 @@ class UserService:
         # has); modeled instead on `ProjectService.set_favorite`'s no-form
         # toggle shape.
         access.ensure_write_enabled("admin", settings=self._settings)
-        self._ensure_lock_state_writable()
+        ensure_writable()
         payload = {"id": user_id}
         if not confirm:
             user = (await self._api.get_user(str(user_id))).to_detail()

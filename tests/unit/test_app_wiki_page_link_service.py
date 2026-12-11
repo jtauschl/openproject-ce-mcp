@@ -479,3 +479,72 @@ async def test_delete_on_a_server_whose_list_fails_reports_the_server_error() ->
         await service.delete(42, 9, confirm=True)
 
     assert api.delete_calls == []
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the read gate and before the work package is resolved
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key)
+_WIKI_KEYS: list[tuple[str, object, str]] = [
+    ("work_package_id", 42, "work_package_id"),
+    ("identifier", "Other", "identifier"),
+    ("provider", "other", "provider"),
+]
+
+
+def _hiding_wiki(field: str, **overrides: object):
+    return dataclasses.replace(make_settings(), hidden_fields={"wiki_page_link": (field,)}, **overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _WIKI_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_wiki_link_create_refuses_a_hidden_owner_before_the_work_package_is_resolved(
+    parameter, value, field, confirm
+) -> None:
+    api = _FakeWikiPageLinkApi()
+    resolver = _resolve_work_package_record_ok()
+    service = _service(api=api, settings=_hiding_wiki(field), resolve_work_package_record=resolver)
+    arguments = {"work_package_id": 42, "identifier": "Home", "provider": "internal", parameter: value}
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(arguments.pop("work_package_id"), **arguments, confirm=confirm)
+
+    assert resolver.calls == []  # type: ignore[attr-defined]
+    assert api.create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["work_package_id", "identifier"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_wiki_link_create_with_the_read_scope_off_is_a_permission_error_before_the_hide(field, confirm) -> None:
+    resolver = _resolve_work_package_record_ok()
+    service = _service(
+        settings=_hiding_wiki(field, enable_work_package_read=False), resolve_work_package_record=resolver
+    )
+
+    with pytest.raises(PermissionDeniedError):
+        await service.create(42, identifier="Home", provider="internal", confirm=confirm)
+
+    assert resolver.calls == []  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_owner_does_not_refuse_a_wiki_link_delete() -> None:
+    api = _FakeWikiPageLinkApi()
+    service = _service(api=api, settings=_hiding_wiki("work_package_id"))
+
+    await service.delete(42, 9, confirm=True)
+
+    assert api.delete_calls == [9]
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_wiki_link_create() -> None:
+    api = _FakeWikiPageLinkApi()
+    service = _service(api=api, settings=_hiding_wiki("author"))
+
+    await service.create(42, identifier="Home", provider="internal", confirm=True)
+
+    assert api.create_calls == [(42, "Home", "internal", 7)]

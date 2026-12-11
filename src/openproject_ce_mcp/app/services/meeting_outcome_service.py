@@ -145,7 +145,25 @@ class MeetingOutcomeService:
         await self._ensure_outcome_allowed(outcome_id, record.summary.meeting_agenda_item_id, write=False)
         return self._stamp(record.summary)
 
-    async def _build_write_payload(
+    def _guard_write_keys(
+        self,
+        *,
+        agenda_item_id: int | None,
+        kind: str | None,
+        notes: str | None,
+        work_package_id: int | str | None,
+    ) -> None:
+        """Refuse before anything is resolved or read for a key that the caller names while its field is hidden."""
+        if kind is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_outcome", "kind", settings=self._settings)
+        if notes is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_outcome", "notes", settings=self._settings)
+        if agenda_item_id is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_outcome", "_links.agendaItem", settings=self._settings)
+        if work_package_id is not None:
+            hidden_fields.ensure_payload_key_writable("meeting_outcome", "_links.workPackage", settings=self._settings)
+
+    def _build_write_payload(
         self,
         *,
         agenda_item_id: int | None,
@@ -157,19 +175,15 @@ class MeetingOutcomeService:
         links: dict[str, Any] = {}
 
         if kind is not None:
-            hidden_fields.ensure_field_writable("meeting_outcome", "kind", settings=self._settings)
             payload["kind"] = kind
         if notes is not None:
-            hidden_fields.ensure_field_writable("meeting_outcome", "notes", settings=self._settings)
             payload["notes"] = {"format": "markdown", "raw": notes}
 
         if agenda_item_id is not None:
-            hidden_fields.ensure_field_writable("meeting_outcome", "meeting_agenda_item", settings=self._settings)
             links["agendaItem"] = {
                 "href": _api_href(f"meeting_agenda_items/{agenda_item_id}", api_prefix=self._api_prefix)
             }
         if work_package_id is not None:
-            hidden_fields.ensure_field_writable("meeting_outcome", "work_package", settings=self._settings)
             links["workPackage"] = {"href": _api_href(f"work_packages/{work_package_id}", api_prefix=self._api_prefix)}
 
         if links:
@@ -190,6 +204,7 @@ class MeetingOutcomeService:
             expect_display_id, reference_given=work_package_id is not None
         )
         await self._ensure_via_agenda_item(agenda_item_id, write=True)
+        self._guard_write_keys(agenda_item_id=agenda_item_id, kind=kind, notes=notes, work_package_id=work_package_id)
         resolved_work_package_id: int | None = None
         target = None
         if work_package_id is not None:
@@ -208,11 +223,12 @@ class MeetingOutcomeService:
                 expect_display_id=expect_display_id,
             )
             resolved_work_package_id = resolved.id
-        payload = await self._build_write_payload(
+        payload = self._build_write_payload(
             agenda_item_id=agenda_item_id, kind=kind, notes=notes, work_package_id=resolved_work_package_id
         )
 
         async def _commit(p: dict[str, Any]) -> MeetingOutcomeSummary:
+            hidden_fields.guard_built_payload("meeting_outcome", p, settings=self._settings)
             record = await call_version_gated(lambda: self._api.create(p), feature="Meeting outcomes", floor="17.6")
             return self._stamp(record.summary)
 
@@ -251,6 +267,7 @@ class MeetingOutcomeService:
         current = await call_version_gated(lambda: self._api.get(outcome_id), feature="Meeting outcomes", floor="17.6")
         agenda_item_id = current.summary.meeting_agenda_item_id
         await self._ensure_outcome_allowed(outcome_id, agenda_item_id, write=True)
+        self._guard_write_keys(agenda_item_id=None, kind=kind, notes=notes, work_package_id=work_package_id)
         resolved_work_package_id: int | None = None
         target = None
         if work_package_id is not None:
@@ -262,11 +279,12 @@ class MeetingOutcomeService:
                 expect_display_id=expect_display_id,
             )
             resolved_work_package_id = resolved.id
-        payload = await self._build_write_payload(
+        payload = self._build_write_payload(
             agenda_item_id=None, kind=kind, notes=notes, work_package_id=resolved_work_package_id
         )
 
         async def _commit(p: dict[str, Any]) -> MeetingOutcomeSummary:
+            hidden_fields.guard_built_payload("meeting_outcome", p, settings=self._settings)
             record = await call_version_gated(
                 lambda: self._api.update(outcome_id, p), feature="Meeting outcomes", floor="17.6"
             )

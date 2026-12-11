@@ -145,6 +145,7 @@ class DocumentService:
         description, sentence = _stored_text_edit.edit_stored_field(
             "document",
             "description",
+            "description",
             (current.payload.get("description") or {}).get("raw"),
             description,
             description_append,
@@ -152,12 +153,14 @@ class DocumentService:
             settings=self._settings,
         )
         detail = current.to_detail()
+        if title is not None:
+            hidden_fields.ensure_payload_key_writable("document", "title", settings=self._settings)
+        if description is not None:
+            hidden_fields.ensure_payload_key_writable("document", "description", settings=self._settings)
         payload: dict[str, Any] = {}
         if title is not None:
-            hidden_fields.ensure_field_writable("document", "title", settings=self._settings)
             payload["title"] = title
         if description is not None:
-            hidden_fields.ensure_field_writable("document", "description", settings=self._settings)
             # Plain string, NOT the HAL {format, raw, html} shape every other
             # formattable-property write uses -- OpenProject's own PATCH
             # /documents/{id} handler parses the raw JSON body itself and
@@ -187,6 +190,7 @@ class DocumentService:
             )
 
         access.ensure_write_enabled("project", settings=self._settings)
+        hidden_fields.guard_built_payload("document", payload, settings=self._settings)
         result = self._stamp(await self._api.commit_update(document_id, payload))
         return DocumentWriteResult(
             action="update",

@@ -38,6 +38,8 @@ from _write_contract_cases_types import materialize_case
 
 from openproject_ce_mcp import tools  # noqa: F401 -- importing the tools registers them in _TOOL_FUNCTIONS
 from openproject_ce_mcp.app.policies.identity_fields import IDENTITY_FIELDS, PAYLOAD_COPIES
+from openproject_ce_mcp.app.policies.write_key_types import owner_pair
+from openproject_ce_mcp.app.policies.write_keys import WRITE_ALIASES, WRITE_KEYS
 from openproject_ce_mcp.client import OpenProjectClient
 from openproject_ce_mcp.config import HIDE_FIELD_ENV_BY_ENTITY
 from openproject_ce_mcp.presentation import _to_payload
@@ -85,41 +87,76 @@ NO_COPIES: dict[tuple[str, bool], str] = {
 # run answers but lacks the unit the plain run had, `LACKS_UNIT`) fails the test until it has a kind of its own.
 SKIPPED_RUNS: dict[tuple[str, bool], tuple[str, ...]] = {
     ("add_work_package_comment", True): ("comment",),
-    ("bulk_create_meeting_agenda_items", True): ("title",),
+    ("bulk_create_meeting_agenda_items", False): ("meeting_id", "payload._links.meeting"),
+    ("bulk_create_meeting_agenda_items", True): ("meeting_id", "title"),
+    ("bulk_create_work_packages", False): ("project",),
+    ("cancel_recurring_meeting_occurrence", False): (
+        "payload.recurring_meeting_id",
+        "payload.start_time",
+        "recurring_meeting_id",
+        "start_time",
+    ),
+    ("cancel_recurring_meeting_occurrence", True): ("recurring_meeting_id", "start_time"),
     ("copy_project", False): ("source_project",),
     ("copy_project", True): ("source_project",),
-    ("create_board", True): ("name", "project"),
-    ("create_container_attachment", False): ("payload.fileName",),
-    ("create_container_attachment", True): ("file_name", "title"),
+    ("create_board", True): ("name", "project", "project_id"),
+    ("create_container_attachment", False): ("container_id", "container_type", "payload.fileName"),
+    ("create_container_attachment", True): ("container_id", "container_type", "file_name", "title"),
     ("create_grid", False): ("scope",),
     ("create_grid", True): ("scope",),
     ("create_group", True): ("name",),
     ("create_meeting", False): ("project",),
-    ("create_meeting", True): ("project", "title"),
-    ("create_meeting_agenda_item", True): ("title",),
-    ("create_meeting_outcome", True): ("kind",),
-    ("create_meeting_section", True): ("title",),
+    ("create_meeting", True): ("project", "project_id", "title"),
+    ("create_meeting_agenda_item", False): ("meeting_id", "payload._links.meeting"),
+    ("create_meeting_agenda_item", True): ("meeting_id", "title"),
+    ("create_meeting_outcome", False): ("meeting_agenda_item_id", "payload._links.agendaItem"),
+    ("create_meeting_outcome", True): ("kind", "meeting_agenda_item_id"),
+    ("create_meeting_section", False): ("meeting_id", "payload._links.meeting"),
+    ("create_meeting_section", True): ("meeting_id", "title"),
     ("create_membership", False): ("project",),
-    ("create_membership", True): ("principal_name", "project", "project_name"),
-    ("create_news", True): ("title",),
+    ("create_membership", True): ("principal_id", "principal_name", "project", "project_id", "project_name"),
+    ("create_news", False): ("payload._links.project", "project"),
+    ("create_news", True): ("project", "project_id", "title"),
     ("create_project", True): ("identifier", "name", "project"),
     ("create_recurring_meeting", False): ("payload._links.project", "project"),
-    ("create_recurring_meeting", True): ("frequency", "project", "start_time", "title"),
+    ("create_recurring_meeting", True): ("frequency", "project", "project_id", "start_time", "title"),
     ("create_storage", True): ("host", "name", "provider_type"),
-    ("create_subtask", True): ("subject", "type"),
-    ("create_time_entry", True): ("activity", "hours", "spent_on"),
-    ("create_time_entry_until", True): ("activity", "hours", "spent_on"),
+    ("create_subtask", False): ("project",),
+    ("create_subtask", True): ("project", "subject", "type"),
+    ("create_time_entry", True): ("activity", "entity_id", "entity_type", "hours", "spent_on"),
+    ("create_time_entry_until", True): ("activity", "entity_id", "entity_type", "hours", "spent_on"),
     ("create_user", True): ("login",),
-    ("create_user_non_working_time", True): ("end_date", "start_date"),
-    ("create_user_working_hours", True): ("valid_from",),
+    ("create_user_non_working_time", True): ("end_date", "start_date", "user_id", "user_name"),
+    ("create_user_working_hours", True): ("user_id", "user_name", "valid_from"),
     ("create_version", False): ("project",),
     ("create_version", True): ("defining_project", "name", "project"),
-    ("create_work_package", True): ("subject", "type"),
-    ("create_work_package_attachment", False): ("payload.description", "payload.fileName"),
-    ("create_work_package_attachment", True): ("file_name", "title"),
-    ("create_work_package_relation", True): ("type",),
-    ("create_work_package_reminder", True): ("remind_at",),
-    ("create_work_package_wiki_link", True): ("identifier", "provider"),
+    ("create_work_package", False): ("project",),
+    ("create_work_package", True): ("project", "subject", "type"),
+    ("create_work_package_attachment", False): ("payload.description", "payload.fileName", "work_package_id"),
+    ("create_work_package_attachment", True): (
+        "container_id",
+        "container_type",
+        "file_name",
+        "title",
+        "work_package_id",
+    ),
+    ("create_work_package_relation", False): ("work_package_id",),
+    ("create_work_package_relation", True): ("from_id", "to_id", "type", "work_package_id"),
+    ("create_work_package_reminder", True): ("remind_at", "work_package_id"),
+    ("create_work_package_wiki_link", False): ("work_package_id",),
+    ("create_work_package_wiki_link", True): ("identifier", "provider", "work_package_id"),
+    ("end_recurring_meeting", True): ("end_after",),
+    ("init_recurring_meeting_occurrence", False): (
+        "payload.recurring_meeting_id",
+        "payload.start_time",
+        "recurring_meeting_id",
+        "start_time",
+    ),
+    ("init_recurring_meeting_occurrence", True): ("recurring_meeting_id", "start_time", "state"),
+    ("set_work_package_watcher", False): ("id", "watcher_user_id"),
+    ("set_work_package_watcher", True): ("id", "watcher_user_id"),
+    ("toggle_activity_emoji_reaction", False): ("reaction",),
+    ("toggle_activity_emoji_reaction", True): ("reaction",),
     ("update_board", True): ("name",),
     ("update_document", True): ("title",),
     ("update_group", True): ("name",),
@@ -404,6 +441,22 @@ async def test_every_tool_has_a_visible_copy_to_hide_in_each_state_or_says_why_n
     assert total >= MIN_BASELINE_COPIES
 
 
+def _names_a_hidden_owner(public: str, hide: dict[str, tuple[str, ...]]) -> bool:
+    """The refusal names the field itself or the parameter whose declared key an owner, an alias or a coupled partner
+    of the hidden field sets (`project` for a hidden `project_id`)."""
+    hidden = {(entity, field) for entity, fields in hide.items() for field in fields}
+    if public in {field for _, field in hidden}:
+        return True
+    for entity, table in WRITE_KEYS.items():
+        for key, declaration in table.items():
+            if all(send.public != public for send in declaration.sends):
+                continue
+            declared = {owner_pair(entity, owner) for owner in declaration.owners}
+            if (declared | set(WRITE_ALIASES.get((entity, key), ()))) & hidden:
+                return True
+    return False
+
+
 @pytest.mark.asyncio
 async def test_every_skipped_run_is_a_refusal_by_the_hide_setting_and_listed(tmp_path: pathlib.Path) -> None:
     """A hidden run that gave nothing to compare is a blind spot of the scan. Each one must be the tool refusing the
@@ -417,8 +470,7 @@ async def test_every_skipped_run_is_a_refusal_by_the_hide_setting_and_listed(tmp
     not_refusals = []
     for key, why in SKIPS.items():
         refusal = REFUSAL.fullmatch(why)
-        hidden_fields = {field for fields in SKIPPED_HIDES[key].values() for field in fields}
-        if refusal is None or refusal["field"] not in hidden_fields:
+        if refusal is None or not _names_a_hidden_owner(refusal["field"], SKIPPED_HIDES[key]):
             not_refusals.append((key, why))
     assert not_refusals == []
     grouped: dict[tuple[str, bool], set[str]] = {}
@@ -506,9 +558,16 @@ async def test_no_coincidence_row_is_stale(tmp_path: pathlib.Path) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("confirm", [False, True])
-@pytest.mark.parametrize("tool", ["bulk_create_work_packages", "bulk_update_work_packages"])
+@pytest.mark.parametrize(
+    ("tool", "field", "member"),
+    [
+        # A create sends the `project` key, so hiding `project` refuses it: the batch stamps the work package id instead.
+        ("bulk_create_work_packages", "id", "work_package_id"),
+        ("bulk_update_work_packages", "project", "project"),
+    ],
+)
 async def test_select_over_a_batch_keeps_the_hidden_members_out(
-    tool: str, confirm: bool, tmp_path: pathlib.Path
+    tool: str, field: str, member: str, confirm: bool, tmp_path: pathlib.Path
 ) -> None:
     """`select` takes its own path through the serializer: a stamped member stays out even when it is asked for,
     in the preview and in the confirmed result."""
@@ -519,15 +578,15 @@ async def test_select_over_a_batch_keeps_the_hidden_members_out(
     state = "confirmed" if confirm else "preview"
     assert shown["items"] and all(item["success"] for item in shown["items"])
     results = [item["result"] for item in shown["items"] if item.get("result")]
-    assert results and all(result["state"] == state and "project" in result for result in results), "no baseline"
+    assert results and all(result["state"] == state and member in result for result in results), "no baseline"
 
-    hidden = await _run(tool, {"work_package": ("project",)}, confirm, tmp_path)
+    hidden = await _run(tool, {"work_package": (field,)}, confirm, tmp_path)
     assert hidden is not None
     hidden_shown = _to_payload(hidden[0], select=select, elide_none=False)
     assert hidden_shown["items"] and all(item["success"] for item in hidden_shown["items"])
     hidden_results = [item["result"] for item in hidden_shown["items"] if item.get("result")]
     assert hidden_results and all(result["state"] == state for result in hidden_results)
-    assert all("project" not in result for result in hidden_results)
+    assert all(member not in result for result in hidden_results)
 
 
 @pytest.mark.parametrize(

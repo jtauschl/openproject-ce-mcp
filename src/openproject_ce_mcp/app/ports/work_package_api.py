@@ -219,7 +219,7 @@ class WorkPackageApi(Protocol):
         ...
 
     async def post_comment(
-        self, work_package_ref: str, *, comment: str, internal: bool, notify: bool
+        self, work_package_ref: str, *, comment: str, internal: bool | None, notify: bool
     ) -> dict[str, Any]:
         """POST `work_packages/{work_package_ref}/activities`. Returns the raw,
         unnormalized activity payload -- the Service normalizes it via the

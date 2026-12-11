@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from ...config import Settings
 from ...models import QueryStarResult
 from ..errors import PermissionDeniedError
-from ..policies import access
+from ..policies import access, hidden_fields
 from ..policies import scope as scope_policy
 from ..ports.current_user import CurrentUserLookup
 from ..ports.query_star_api import QueryStarApi
@@ -56,6 +56,7 @@ class QueryStarService:
                 settings=self._settings,
                 project_id_to_identifier=self._project_id_to_identifier,
             )
+        hidden_fields.ensure_payload_key_writable("view", "action.set_starred", settings=self._settings)
         word = "starred" if starred else "unstarred"
         if record.starred == starred:
             return QueryStarResult(

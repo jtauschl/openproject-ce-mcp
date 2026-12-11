@@ -516,3 +516,125 @@ async def test_create_without_state_and_notify_is_unchanged() -> None:
     assert result.state == "confirmed"
     assert len(api.create_form_calls) == 1
     assert len(api.commit_create_calls) == 1
+
+
+# --- hidden write keys ---------------------------------------------------
+
+
+def _hiding(*names: str):
+    return dataclasses.replace(make_settings(), hidden_fields={"meeting": names})
+
+
+class _ResolverLog:
+    def __init__(self) -> None:
+        self.projects: list[tuple[str, bool]] = []
+        self.principals: list[str] = []
+
+    async def project(self, project_ref, *, write: bool = False, context=None):
+        self.projects.append((project_ref, write))
+        return {"id": 6, "name": "Demo", "identifier": "demo"}
+
+    async def principal(self, ref):
+        self.principals.append(ref)
+        return "5"
+
+
+def _logged_service(api: _FakeMeetingApi, settings, log: _ResolverLog) -> MeetingService:
+    return _service(api=api, settings=settings, resolve_project_ref=log.project, resolve_principal_id=log.principal)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+@pytest.mark.parametrize("hidden", ["project_id", "project"])
+async def test_a_hidden_project_field_or_its_old_guard_name_refuses_the_create(hidden: str, confirm: bool) -> None:
+    api = _FakeMeetingApi()
+    log = _ResolverLog()
+
+    with pytest.raises(InvalidInputError, match="'project'"):
+        await _logged_service(api, _hiding(hidden), log).create(project="demo", title="T", confirm=confirm)
+
+    assert (api.create_form_calls, api.commit_create_calls) == ([], [])
+    assert log.projects == [("demo", True)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "kwargs"),
+    [
+        ("title", {"title": "T"}),
+        ("location", {"location": "Room"}),
+        ("start_time", {"start_time": "2026-09-01T09:00:00Z"}),
+        ("duration", {"duration": "PT1H"}),
+        ("sharing", {"sharing": "open"}),
+    ],
+)
+async def test_each_hidden_plain_field_refuses_the_create_already_in_the_preview(field: str, kwargs: dict) -> None:
+    api = _FakeMeetingApi()
+    log = _ResolverLog()
+    kwargs = {"title": "T", **kwargs}
+
+    with pytest.raises(InvalidInputError, match=f"'{field}'"):
+        await _logged_service(api, _hiding(field), log).create(project="demo", confirm=False, **kwargs)
+
+    assert (api.create_form_calls, api.commit_create_calls) == ([], [])
+
+
+@pytest.mark.asyncio
+async def test_hidden_participants_refuse_the_create_before_any_user_is_resolved() -> None:
+    api = _FakeMeetingApi()
+    log = _ResolverLog()
+
+    with pytest.raises(InvalidInputError, match="'participant_user_refs'"):
+        await _logged_service(api, _hiding("participants"), log).create(
+            project="demo", title="T", participant_user_refs=["alice"], confirm=False
+        )
+
+    assert log.principals == []
+    assert api.create_form_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "kwargs"),
+    [
+        ("title", {"title": "T"}),
+        ("location", {"location": "Room"}),
+        ("start_time", {"start_time": "2026-09-01T09:00:00Z"}),
+        ("duration", {"duration": "PT1H"}),
+        ("state", {"state": "open"}),
+        ("sharing", {"sharing": "open"}),
+        ("notify", {"notify": True}),
+        ("lock_version", {"lock_version": 3}),
+    ],
+)
+async def test_each_hidden_plain_field_refuses_the_update_already_in_the_preview(field: str, kwargs: dict) -> None:
+    api = _FakeMeetingApi()
+
+    with pytest.raises(InvalidInputError, match=f"'{field}'"):
+        await _service(api=api, settings=_hiding(field)).update(meeting_id=12, confirm=False, **kwargs)
+
+    assert (api.update_form_calls, api.commit_update_calls) == ([], [])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hidden", ["project_id", "project", "participants", "state", "lock_version"])
+async def test_an_unrelated_hidden_field_does_not_refuse_a_title_update(hidden: str) -> None:
+    api = _FakeMeetingApi()
+
+    result = await _service(api=api, settings=_hiding(hidden)).update(meeting_id=12, title="New", confirm=True)
+
+    assert result.state == "confirmed"
+    assert len(api.commit_update_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_scope_check_of_an_update_comes_before_the_hide_refusal() -> None:
+    settings = dataclasses.replace(
+        make_settings(), write_projects=("other-project",), hidden_fields={"meeting": ("title",)}
+    )
+    api = _FakeMeetingApi()
+
+    with pytest.raises(PermissionDeniedError):
+        await _service(api=api, settings=settings).update(meeting_id=12, title="New", confirm=False)
+
+    assert api.update_form_calls == []

@@ -175,21 +175,27 @@ class StorageService:
         # write`'s own `gate_before_preview` re-check is then a harmless
         # no-I/O redundant check.
         access.ensure_write_enabled("admin", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("storage", "name", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("storage", "_links.type", settings=self._settings)
+        if host is not None:
+            hidden_fields.ensure_payload_key_writable("storage", "_links.origin", settings=self._settings)
+        if authentication_method is not None:
+            hidden_fields.ensure_payload_key_writable("storage", "_links.authenticationMethod", settings=self._settings)
+        if tenant_id is not None:
+            hidden_fields.ensure_payload_key_writable("storage", "tenantId", settings=self._settings)
+        if drive_id is not None:
+            hidden_fields.ensure_payload_key_writable("storage", "driveId", settings=self._settings)
         urn = _PROVIDER_TYPE_URN.get(provider_type)
         if urn is None:
             raise InvalidInputError(
                 f"OpenProject storage provider_type must be one of {sorted(_PROVIDER_TYPE_URN)}, got {provider_type!r}."
             )
-        hidden_fields.ensure_field_writable("storage", "name", settings=self._settings)
-        hidden_fields.ensure_field_writable("storage", "provider_type", settings=self._settings)
         links: dict[str, Any] = {"type": {"href": urn}}
         payload_preview: dict[str, Any] = {"name": name, "provider_type": provider_type}
         if host is not None:
-            hidden_fields.ensure_field_writable("storage", "host", settings=self._settings)
             links["origin"] = {"href": host}
             payload_preview["host"] = host
         if authentication_method is not None:
-            hidden_fields.ensure_field_writable("storage", "authentication_method", settings=self._settings)
             auth_urn = _AUTHENTICATION_METHOD_URN.get(authentication_method)
             if auth_urn is None:
                 raise InvalidInputError(
@@ -200,15 +206,14 @@ class StorageService:
             payload_preview["authentication_method"] = authentication_method
         body: dict[str, Any] = {"name": name, "_links": links}
         if tenant_id is not None:
-            hidden_fields.ensure_field_writable("storage", "tenant_id", settings=self._settings)
             body["tenantId"] = tenant_id
             payload_preview["tenant_id"] = tenant_id
         if drive_id is not None:
-            hidden_fields.ensure_field_writable("storage", "drive_id", settings=self._settings)
             body["driveId"] = drive_id
             payload_preview["drive_id"] = drive_id
 
         async def _commit(p: dict[str, Any]) -> StorageDetail:
+            hidden_fields.guard_built_payload("storage", body, settings=self._settings)
             return self._stamp(await self._api.commit_create(body))  # type: ignore[no-any-return]
 
         outcome = await _finalize_write(
@@ -251,14 +256,15 @@ class StorageService:
         # above; `_finalize_write`'s own `gate_before_preview` re-check is
         # then a harmless no-I/O redundant check.
         access.ensure_write_enabled("admin", settings=self._settings)
-
+        if name is not None:
+            hidden_fields.ensure_payload_key_writable("storage", "name", settings=self._settings)
+        if host is not None:
+            hidden_fields.ensure_payload_key_writable("storage", "_links.origin", settings=self._settings)
         body: dict[str, Any] = {}
         links: dict[str, Any] = {}
         if name is not None:
-            hidden_fields.ensure_field_writable("storage", "name", settings=self._settings)
             body["name"] = name
         if host is not None:
-            hidden_fields.ensure_field_writable("storage", "host", settings=self._settings)
             links["origin"] = {"href": host}
         if links:
             body["_links"] = links
@@ -273,6 +279,7 @@ class StorageService:
         preview_current = self._stamp((await self._api.get(storage_id)).to_detail()) if not confirm else None
 
         async def _commit(p: dict[str, Any]) -> StorageDetail:
+            hidden_fields.guard_built_payload("storage", body, settings=self._settings)
             return self._stamp(await self._api.commit_update(storage_id, body))  # type: ignore[no-any-return]
 
         outcome = await _finalize_write(

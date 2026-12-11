@@ -70,37 +70,49 @@ UNMASKED: dict[tuple[str, str, str], str] = {
     (
         "app/services/document_service.py",
         "update",
-        "_stored_text_edit.edit_stored_field('document', 'description', (current.payload.get('description') or {}).get('raw'), description, description_append, description_replace, settings=self._settings)"
-        " | payload['description'] = description | payload['title'] = title"
-        " | self._api.commit_update(document_id, payload) | {}",
+        "_stored_text_edit.edit_stored_field('document', 'description', 'description', (current.payload.get('description') or {}).get('raw'), description, description_append, description_replace, settings=self._settings)"
+        " | hidden_fields.guard_built_payload('document', payload, settings=self._settings)"
+        " | payload['description'] = description"
+        " | payload['title'] = title"
+        " | self._api.commit_update(document_id, payload)"
+        " | {}",
     ): WRITABLE_ONLY,
     (
         "app/services/project_service.py",
         "_build_write_payload",
-        "apply_custom_fields(payload, links, schema, custom_fields, subject='project', settings=self._settings, resource_links=self._resource_links, check=self._references_allowed,"
-        " field_options=functools.partial(self._api.field_options, cache=AllowedValuesMemo()))"
+        "apply_custom_fields(payload, links, schema, custom_fields, subject='project', settings=self._settings, resource_links=self._resource_links, check=self._references_allowed, field_options=functools.partial(self._api.field_options, cache=AllowedValuesMemo()))"
         " | links['parent'] = {'href': None}"
         " | links['parent'] = {'href': _api_href(f'projects/{parent_summary.id}', api_prefix=self._api_prefix)}"
         " | links['status'] = {'href': self._resolve_status_href(schema, status)}"
-        " | payload['_links'] = links | payload['active'] = active"
+        " | payload['_links'] = links"
+        " | payload['active'] = active"
         " | payload['description'] = {'format': 'markdown', 'raw': description}"
-        " | payload['identifier'] = identifier | payload['name'] = name | payload['public'] = public"
+        " | payload['identifier'] = identifier"
+        " | payload['name'] = name"
+        " | payload['public'] = public"
         " | payload['statusExplanation'] = {'format': 'markdown', 'raw': status_explanation}"
         " | self._api.get_copy_schema(copy_of, draft_payload=payload)"
         " | self._api.get_schema(project_id=project_id, draft_payload=payload)"
+        " | self._guard_write_keys(name=name, identifier=identifier, description=description, public=public, active=active, status=status, status_explanation=status_explanation, parent=parent)"
         " | {}",
     ): REQUEST_BODY,
     (
         "app/services/user_preferences_service.py",
         "update",
-        "payload['autoHidePopups'] = auto_hide_popups | payload['commentSortDescending'] = comment_sort_descending"
-        " | payload['timeZone'] = time_zone | payload['warnOnLeavingUnsaved'] = warn_on_leaving_unsaved"
-        " | self._api.commit_update(payload) | {}",
+        "hidden_fields.guard_built_payload('user_preferences', payload, settings=self._settings)"
+        " | payload['autoHidePopups'] = auto_hide_popups"
+        " | payload['commentSortDescending'] = comment_sort_descending"
+        " | payload['timeZone'] = time_zone"
+        " | payload['warnOnLeavingUnsaved'] = warn_on_leaving_unsaved"
+        " | self._api.commit_update(payload)"
+        " | {}",
     ): CALLER_INPUT,
     (
         "app/services/work_package_service.py",
         "add_comment",
-        "{'comment': {'raw': comment}, 'internal': internal, 'notify': notify}",
+        "payload['internal'] = internal"
+        " | self._api.post_comment(ref, comment=comment, internal=internal, notify=notify)"
+        " | {'comment': {'raw': comment}, 'notify': notify}",
     ): CALLER_INPUT,
     ("app/services/work_package_service.py", "update_comment", "{'comment': comment}"): CALLER_INPUT,
     (

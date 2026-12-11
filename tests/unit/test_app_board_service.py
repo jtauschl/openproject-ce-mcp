@@ -977,3 +977,178 @@ async def test_list_project_filter_excludes_a_project_of_the_same_name() -> None
     result = await service.list(project="demo")
 
     assert [item.id for item in result.results] == [1]
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the scope checks and before the form is requested
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key); `project` is owned by `project_id` since the result carries both
+_BOARD_KEYS: list[tuple[str, object, str]] = [
+    ("name", "Renamed", "name"),
+    ("public", True, "public"),
+    ("starred", True, "starred"),
+    ("include_subprojects", True, "include_subprojects"),
+    ("show_hierarchies", True, "show_hierarchies"),
+    ("timeline_visible", True, "timeline_visible"),
+    ("filters", [{"n": "status"}], "filters"),
+    ("project", "demo", "project_id"),
+    ("group_by", "status", "group_by"),
+    ("columns", ["status"], "columns"),
+    ("sort_by", ["id:desc"], "sort_by"),
+    ("highlighted_attributes", ["status"], "highlighted_attributes"),
+]
+
+
+def _hiding_board(field: str):
+    return dataclasses.replace(make_settings(), hidden_fields={"board": (field,)})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _BOARD_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_board_create_refuses_a_hidden_owner_before_the_form_is_requested(
+    parameter, value, field, confirm
+) -> None:
+    api = _FakeBoardApi()
+    service = _service(api, settings=_hiding_board(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(**{"name": "My Board", parameter: value}, confirm=confirm)
+
+    assert api.create_form_calls == []
+    assert api.commit_create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _BOARD_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_board_update_refuses_a_hidden_owner_before_the_form_is_requested(
+    parameter, value, field, confirm
+) -> None:
+    api = _FakeBoardApi()
+    service = _service(api, settings=_hiding_board(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(board_id=1, **{parameter: value}, confirm=confirm)
+
+    assert api.update_form_calls == []
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_a_group_by_alone_sends_show_hierarchies_so_its_hide_refuses_it(confirm) -> None:
+    api = _FakeBoardApi()
+    service = _service(api, settings=_hiding_board("show_hierarchies"))
+
+    with pytest.raises(InvalidInputError, match="'group_by' is hidden"):
+        await service.update(board_id=1, group_by="status", confirm=confirm)
+
+    assert api.update_form_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_group_by_with_a_named_show_hierarchies_is_refused_under_the_parameter_the_caller_named() -> None:
+    api = _FakeBoardApi()
+    service = _service(api, settings=_hiding_board("show_hierarchies"))
+
+    with pytest.raises(InvalidInputError, match="'show_hierarchies' is hidden"):
+        await service.update(board_id=1, group_by="status", show_hierarchies=True, confirm=False)
+
+    assert api.update_form_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_board_update_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    settings = dataclasses.replace(
+        make_settings(), read_projects=("*",), write_projects=("other",), hidden_fields={"board": ("name",)}
+    )
+    api = _FakeBoardApi(records=[_record(board_id=1, project_id=6, project="Demo")])
+    service = _service(api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_WRITE_PROJECTS"):
+        await service.update(board_id=1, name="Renamed", confirm=False)
+
+
+@pytest.mark.asyncio
+async def test_a_global_board_create_without_the_open_scope_is_a_permission_error_before_the_hide() -> None:
+    settings = dataclasses.replace(
+        make_settings(), read_projects=("demo",), write_projects=("*",), hidden_fields={"board": ("name",)}
+    )
+    service = _service(settings=settings)
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_READ_PROJECTS|OPENPROJECT_WRITE_PROJECTS"):
+        await service.create(name="Global Board", project=None, confirm=False)
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_project_owner_refuses_before_the_project_is_resolved_for_its_href() -> None:
+    calls: list[bool] = []
+
+    async def resolve_project_ref_tracking_write(project_ref: str, *, write: bool = False, context=None) -> dict:
+        calls.append(write)
+        return await _resolve_project_ref(project_ref, write=write, context=context)
+
+    service = _service(settings=_hiding_board("project_id"), resolve_project_ref=resolve_project_ref_tracking_write)
+
+    with pytest.raises(InvalidInputError, match="'project' is hidden"):
+        await service.create(name="My Board", project="demo", confirm=False)
+
+    assert calls == [True]
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_board_update() -> None:
+    api = _FakeBoardApi()
+    service = _service(api, settings=_hiding_board("public"))
+
+    await service.update(board_id=1, name="Renamed", confirm=True)
+
+    assert api.commit_update_calls[0][1]["name"] == "Renamed"
+
+
+# Clearing a key is a write of its owner: an empty list replaces the stored one
+_BOARD_CLEAR_KEYS: list[tuple[str, object, str]] = [
+    ("columns", [], "columns"),
+    ("sort_by", [], "sort_by"),
+    ("highlighted_attributes", [], "highlighted_attributes"),
+    ("filters", [], "filters"),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _BOARD_CLEAR_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_board_update_refuses_clearing_a_hidden_key(parameter, value, field, confirm) -> None:
+    api = _FakeBoardApi()
+    service = _service(api, settings=_hiding_board(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(board_id=1, **{parameter: value}, confirm=confirm)
+
+    assert api.update_form_calls == []
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_board_reparent_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    settings = dataclasses.replace(
+        make_settings(), read_projects=("*",), write_projects=("demo",), hidden_fields={"board": ("name",)}
+    )
+    calls: list[tuple[str, bool]] = []
+
+    async def resolve_project_ref_denying_other(project_ref: str, *, write: bool = False, context=None) -> dict:
+        calls.append((project_ref, write))
+        if write and project_ref == "other":
+            raise PermissionDeniedError("OPENPROJECT_WRITE_PROJECTS does not allow this project.")
+        return await _resolve_project_ref(project_ref, write=write, context=context)
+
+    api = _FakeBoardApi(records=[_record(board_id=1, project_id=6, project="demo")])
+    service = _service(api, settings=settings, resolve_project_ref=resolve_project_ref_denying_other)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.update(board_id=1, name="Renamed", project="other", confirm=False)
+
+    assert calls == [("other", True)]
+    assert api.update_form_calls == []

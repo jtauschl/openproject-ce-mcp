@@ -82,6 +82,7 @@ class WatcherService:
             expect_display_id=expect_display_id,
         )
         resolved_id = record.id
+        hidden_fields.ensure_payload_key_writable("watcher", "_links.user", settings=self._settings)
         if not confirm:
             watcher = self._stamp(await self._api.get_user(user_id))
             return WatcherWriteResult(

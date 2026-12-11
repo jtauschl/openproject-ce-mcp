@@ -206,7 +206,7 @@ def live_catalog() -> dict[str, Any]:
 # change without confirming the new tool-contract shape is actually intended.
 TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
     "add_work_package_comment": {
-        "description_hash": "59c3f9f37eea916c2bac96b1fd34cac64996ab874eacb4713ffd0c9e063c8568",
+        "description_hash": "50ae7163d827a3792c86f0fddde1d1bd805afac1a8bd20ca8a20338a9912bc43",
         "input_schema": {
             "properties": {
                 "work_package_id": {
@@ -215,7 +215,11 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                     "title": "Work Package Id",
                 },
                 "comment": {"title": "Comment", "type": "string"},
-                "internal": {"default": False, "title": "Internal", "type": "boolean"},
+                "internal": {
+                    "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                    "default": None,
+                    "title": "Internal",
+                },
                 "notify": {"default": False, "title": "Notify", "type": "boolean"},
                 "expect_display_id": {
                     "anyOf": [{"type": "string"}, {"type": "null"}],
@@ -1884,16 +1888,16 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                     "title": "Password",
                 },
                 "admin": {
-                    "default": False,
-                    "description": "true grants OpenProject administrator rights.",
+                    "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                    "default": None,
+                    "description": "true grants OpenProject administrator rights; sent only when you name it, OpenProject otherwise creates a non-administrator account.",
                     "title": "Admin",
-                    "type": "boolean",
                 },
                 "status": {
-                    "default": "active",
-                    "description": "Initial account status, checked by OpenProject's user form.",
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Initial account status, checked by OpenProject's user form; sent only when you name it, OpenProject otherwise creates an active account.",
                     "title": "Status",
-                    "type": "string",
                 },
                 "language": {
                     "anyOf": [{"type": "string"}, {"type": "null"}],

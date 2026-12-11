@@ -260,16 +260,22 @@ def test_create_user_schema() -> None:
                 "title": "Password",
             },
             "admin": {
-                "default": False,
-                "description": "true grants OpenProject administrator rights.",
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+                "description": (
+                    "true grants OpenProject administrator rights; sent only when you name it, "
+                    "OpenProject otherwise creates a non-administrator account."
+                ),
                 "title": "Admin",
-                "type": "boolean",
             },
             "status": {
-                "default": "active",
-                "description": "Initial account status, checked by OpenProject's user form.",
+                "anyOf": [{"type": "string"}, {"type": "null"}],
+                "default": None,
+                "description": (
+                    "Initial account status, checked by OpenProject's user form; sent only when you name it, "
+                    "OpenProject otherwise creates an active account."
+                ),
                 "title": "Status",
-                "type": "string",
             },
             "language": {
                 "anyOf": [{"type": "string"}, {"type": "null"}],

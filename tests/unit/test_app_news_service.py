@@ -478,3 +478,99 @@ async def test_list_project_filter_excludes_a_project_of_the_same_name() -> None
     result = await service.list(project="demo")
 
     assert [item.id for item in result.results] == [1]
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the project scope check and before anything is sent
+# ----------------------------------------------------------------------
+
+# (parameter, value, field whose hide owns the key); `project` is owned by `project_id` since the result carries both,
+# and the old name `project` is an alias that keeps a configuration refusing
+_NEWS_CREATE_KEYS: list[tuple[str, object, str]] = [
+    ("project", "demo", "project_id"),
+    ("project", "demo", "project"),
+    ("title", "Headline", "title"),
+    ("summary", "Short", "summary"),
+    ("description", "Body", "description"),
+]
+_NEWS_CREATE_BASE = {"project": "demo", "title": "Headline"}
+
+
+def _hiding_news(field: str, **overrides: object):
+    return dataclasses.replace(make_settings(), hidden_fields={"news": (field,)}, **overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), _NEWS_CREATE_KEYS)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_news_create_refuses_a_hidden_owner_before_anything_is_sent(parameter, value, field, confirm) -> None:
+    api = _FakeNewsApi()
+    service = _service(api, settings=_hiding_news(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(**{**_NEWS_CREATE_BASE, parameter: value}, confirm=confirm)
+
+    assert api.commit_create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "field"), [row for row in _NEWS_CREATE_KEYS if row[0] != "project"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_news_update_refuses_a_hidden_owner_before_anything_is_sent(parameter, value, field, confirm) -> None:
+    api = _FakeNewsApi()
+    service = _service(api, settings=_hiding_news(field))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(news_id=1, **{parameter: value}, confirm=confirm)
+
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_news_create_in_a_project_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    async def denied(project_ref: str, *, write: bool = False, context=None) -> dict:
+        raise PermissionDeniedError("OPENPROJECT_WRITE_PROJECTS does not allow this project.")
+
+    api = _FakeNewsApi()
+    service = _service(api, settings=_hiding_news("title"), resolve_project_ref=denied)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.create(**_NEWS_CREATE_BASE, confirm=False)
+
+    assert api.commit_create_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_news_update_outside_the_write_scope_is_a_permission_error_before_the_hide() -> None:
+    api = _FakeNewsApi()
+    service = _service(api, settings=_hiding_news("title", read_projects=("*",), write_projects=("other",)))
+
+    with pytest.raises(PermissionDeniedError, match="OPENPROJECT_WRITE_PROJECTS"):
+        await service.update(news_id=1, title="Updated", confirm=False)
+
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_news_write() -> None:
+    api = _FakeNewsApi()
+    service = _service(api, settings=_hiding_news("summary"))
+
+    await service.create(**_NEWS_CREATE_BASE, confirm=True)
+    await service.update(news_id=1, title="Updated", confirm=True)
+
+    assert api.commit_create_calls[0]["title"] == "Headline"
+    assert api.commit_update_calls == [(1, {"title": "Updated"})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parameter", ["summary", "description"])
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_news_update_refuses_clearing_a_hidden_key(parameter, confirm) -> None:
+    api = _FakeNewsApi()
+    service = _service(api, settings=_hiding_news(parameter))
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(news_id=1, **{parameter: ""}, confirm=confirm)
+
+    assert api.commit_update_calls == []

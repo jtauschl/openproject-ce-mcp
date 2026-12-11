@@ -127,6 +127,7 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - **Breaking:** `execute_query` refuses a saved query whose filter, sort or group-by uses a hidden field, and `create_board` and `update_board` refuse to store one ([details](docs/field-hiding.md)).
 - **Breaking:** the `project` filter of `list_work_packages` and `search_work_packages` leaves out subprojects while the project hierarchy is hidden.
 - **Breaking:** help text `attribute_caption` is now the attribute label (null on 16.x before) and the stored caption is the new `caption`; add `caption` to hide lists naming `attribute_caption`.
+- `create_user` checks `admin` and `status` against the hide settings only when named, so hiding either field no longer blocks every user creation; leave the parameter out.
 
 ### Removed
 
@@ -168,6 +169,7 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - `get_storage` and `list_storages` return `tenant_id` and `drive_id` of OneDrive storages, and `create_storage` sends them under the names the server reads; they were dropped before.
 - Writes read only the options of the fields they set; an update on a project with thousands of possible parents took over a minute (#66).
 - A confirmed `bulk_create_work_packages` or `bulk_update_work_packages` no longer returns an item's `payload` when `select` names it.
+- Writes refuse parents, agenda item links, relations, user names and more while the field that owns them is hidden; some were not checked before ([list](docs/field-hiding.md#writes-every-key-a-tool-sends)).
 
 ### Security
 

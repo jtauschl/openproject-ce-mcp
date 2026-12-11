@@ -140,9 +140,9 @@ class MembershipService:
         confirm: bool = False,
     ) -> MembershipWriteResult:
         project_payload = await self._resolve_project_ref(project, write=True)
-        hidden_fields.ensure_field_writable("membership", "project_name", settings=self._settings)
-        hidden_fields.ensure_field_writable("membership", "principal_name", settings=self._settings)
-        hidden_fields.ensure_field_writable("membership", "role_names", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("membership", "_links.project", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("membership", "_links.principal", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("membership", "_links.roles", settings=self._settings)
         project_id = str(project_payload["id"])
         principal_id = await self._resolve_principal_ref(principal)
         role_hrefs = await self._resolve_role_hrefs(roles)
@@ -184,7 +184,7 @@ class MembershipService:
         scope_policy.ensure_project_write_link_allowed_if_present(
             current.project_link, settings=self._settings, project_id_to_identifier=self._project_id_to_identifier
         )
-        hidden_fields.ensure_field_writable("membership", "role_names", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("membership", "_links.roles", settings=self._settings)
         role_hrefs = await self._resolve_role_hrefs(roles)
         payload: dict[str, Any] = {"_links": {"roles": [{"href": href} for href in role_hrefs]}}
         if notification_message is not None:

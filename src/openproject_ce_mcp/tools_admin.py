@@ -164,8 +164,20 @@ async def create_user(
     firstname: Annotated[str, Field(description="Given name.")],
     lastname: Annotated[str, Field(description="Family name.")],
     password: Annotated[str | None, Field(description="Initial password; not sent when omitted.")] = None,
-    admin: Annotated[bool, Field(description="true grants OpenProject administrator rights.")] = False,
-    status: Annotated[str, Field(description="Initial account status, checked by OpenProject's user form.")] = "active",
+    admin: Annotated[
+        bool | None,
+        Field(
+            description="true grants OpenProject administrator rights; sent only when you name it, "
+            "OpenProject otherwise creates a non-administrator account."
+        ),
+    ] = None,
+    status: Annotated[
+        str | None,
+        Field(
+            description="Initial account status, checked by OpenProject's user form; sent only when you name it, "
+            "OpenProject otherwise creates an active account."
+        ),
+    ] = None,
     language: Annotated[str | None, Field(description='Language code such as "en".')] = None,
     confirm: Confirm = False,
 ) -> UserWriteResult:
@@ -177,7 +189,7 @@ async def create_user(
     safe_email = _validate_required_query(email, field_name="email", max_length=255)
     safe_firstname = _validate_required_query(firstname, field_name="firstname", max_length=255)
     safe_lastname = _validate_required_query(lastname, field_name="lastname", max_length=255)
-    safe_status = _validate_optional_query(status, field_name="status", max_length=50) or "active"
+    safe_status = _validate_optional_query(status, field_name="status", max_length=50)
     safe_language = _validate_optional_query(language, field_name="language", max_length=10)
     return await _run_tool(
         client.user.create(

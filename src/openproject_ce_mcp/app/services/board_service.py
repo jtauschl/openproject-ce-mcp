@@ -374,6 +374,55 @@ class BoardService:
         )
         return self._to_write_result("delete", outcome)
 
+    def _guard_write_keys(
+        self,
+        *,
+        name: str | None,
+        project: str | None,
+        public: bool | None,
+        starred: bool | None,
+        include_subprojects: bool | None,
+        show_hierarchies: bool | None,
+        timeline_visible: bool | None,
+        group_by: str | None,
+        columns: builtins.list[str] | None,
+        sort_by: builtins.list[str] | None,
+        highlighted_attributes: builtins.list[str] | None,
+        filters: builtins.list[dict[str, Any]] | None,
+    ) -> None:
+        """Refuses a write that sends a key whose owner is hidden. Naming `group_by` without `show_hierarchies` also
+        sends `showHierarchies` (False), so a hide of `show_hierarchies` refuses it."""
+        if name is not None:
+            hidden_fields.ensure_payload_key_writable("board", "name", settings=self._settings)
+        if public is not None:
+            hidden_fields.ensure_payload_key_writable("board", "public", settings=self._settings)
+        if starred is not None:
+            hidden_fields.ensure_payload_key_writable("board", "starred", settings=self._settings)
+        if include_subprojects is not None:
+            hidden_fields.ensure_payload_key_writable("board", "includeSubprojects", settings=self._settings)
+        if show_hierarchies is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "board", "showHierarchies", send="caller", settings=self._settings
+            )
+        elif group_by is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "board", "showHierarchies", send="derived", settings=self._settings
+            )
+        if timeline_visible is not None:
+            hidden_fields.ensure_payload_key_writable("board", "timelineVisible", settings=self._settings)
+        if filters is not None:
+            hidden_fields.ensure_payload_key_writable("board", "filters", settings=self._settings)
+        if project is not None:
+            hidden_fields.ensure_payload_key_writable("board", "_links.project", settings=self._settings)
+        if group_by is not None:
+            hidden_fields.ensure_payload_key_writable("board", "_links.groupBy", settings=self._settings)
+        if columns is not None:
+            hidden_fields.ensure_payload_key_writable("board", "_links.columns", settings=self._settings)
+        if sort_by is not None:
+            hidden_fields.ensure_payload_key_writable("board", "_links.sortBy", settings=self._settings)
+        if highlighted_attributes is not None:
+            hidden_fields.ensure_payload_key_writable("board", "_links.highlightedAttributes", settings=self._settings)
+
     async def _build_write_payload(
         self,
         *,
@@ -390,51 +439,53 @@ class BoardService:
         highlighted_attributes: builtins.list[str] | None,
         filters: builtins.list[dict[str, Any]] | None,
     ) -> dict[str, Any]:
+        self._guard_write_keys(
+            name=name,
+            project=project,
+            public=public,
+            starred=starred,
+            include_subprojects=include_subprojects,
+            show_hierarchies=show_hierarchies,
+            timeline_visible=timeline_visible,
+            group_by=group_by,
+            columns=columns,
+            sort_by=sort_by_hrefs,
+            highlighted_attributes=highlighted_attributes,
+            filters=filters,
+        )
         payload: dict[str, Any] = {}
         links: dict[str, Any] = {}
 
         if name is not None:
-            hidden_fields.ensure_field_writable("board", "name", settings=self._settings)
             payload["name"] = name
         if public is not None:
-            hidden_fields.ensure_field_writable("board", "public", settings=self._settings)
             payload["public"] = public
         if starred is not None:
-            hidden_fields.ensure_field_writable("board", "starred", settings=self._settings)
             payload["starred"] = starred
         if include_subprojects is not None:
-            hidden_fields.ensure_field_writable("board", "include_subprojects", settings=self._settings)
             payload["includeSubprojects"] = include_subprojects
 
         effective_show_hierarchies = show_hierarchies
         if group_by is not None and show_hierarchies is None:
             effective_show_hierarchies = False
         if effective_show_hierarchies is not None:
-            hidden_fields.ensure_field_writable("board", "show_hierarchies", settings=self._settings)
             payload["showHierarchies"] = effective_show_hierarchies
 
         if timeline_visible is not None:
-            hidden_fields.ensure_field_writable("board", "timeline_visible", settings=self._settings)
             payload["timelineVisible"] = timeline_visible
         if filters is not None:
-            hidden_fields.ensure_field_writable("board", "filters", settings=self._settings)
             payload["filters"] = filters
 
         if project is not None:
-            hidden_fields.ensure_field_writable("board", "project", settings=self._settings)
             project_payload = await self._resolve_project_ref(project, write=False)
             links["project"] = {"href": _api_href(f"projects/{project_payload['id']}", api_prefix=self._api_prefix)}
         if group_by is not None:
-            hidden_fields.ensure_field_writable("board", "group_by", settings=self._settings)
             links["groupBy"] = {"href": self._resolve_query_reference_href(group_by, kind="group_by")}
         if columns is not None:
-            hidden_fields.ensure_field_writable("board", "columns", settings=self._settings)
             links["columns"] = [{"href": self._resolve_query_reference_href(item, kind="column")} for item in columns]
         if sort_by_hrefs is not None:
-            hidden_fields.ensure_field_writable("board", "sort_by", settings=self._settings)
             links["sortBy"] = [{"href": href} for href in sort_by_hrefs]
         if highlighted_attributes is not None:
-            hidden_fields.ensure_field_writable("board", "highlighted_attributes", settings=self._settings)
             links["highlightedAttributes"] = [
                 {"href": self._resolve_query_reference_href(item, kind="column")} for item in highlighted_attributes
             ]

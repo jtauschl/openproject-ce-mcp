@@ -141,6 +141,7 @@ def edited_text(
 
 def edit_stored_field(
     entity: str,
+    key: str,
     field: str,
     stored: str | None,
     full: str | None,
@@ -150,13 +151,14 @@ def edit_stored_field(
     settings: Settings,
 ) -> tuple[str | None, str | None]:
     """The text to write for one field of `entity` and the sentence on its length; `(None, None)` when untouched.
+    `key` is the declared write key the text travels in (`write_keys`), `field` the result field the messages name.
 
     The hidden-field check comes first: a match error, a cut-copy refusal or a length would otherwise tell
     a caller about a text the operator hid.
     """
     if full is None and append is None and replace is None:
         return None, None
-    hidden_fields.ensure_field_writable(entity, field, settings=settings)
+    hidden_fields.ensure_payload_key_writable(entity, key, settings=settings)
     ensure_one_text_input(field, full, append, replace)
     text, sentence = edited_text(field, stored or "", full, append, replace)
     if hidden_fields.field_hidden(entity, f"{field}_length", settings=settings):

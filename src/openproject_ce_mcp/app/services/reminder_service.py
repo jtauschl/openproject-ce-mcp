@@ -148,6 +148,16 @@ class ReminderService:
             results=raw_items,
         )
 
+    def _guard_write_keys(self, *, work_package_id: int | str | None, remind_at: str | None, note: str | None) -> None:
+        """Refuses a write that sends a key whose owner is hidden. The work package of a create is a path key, so it
+        is guarded before the work package is read; an update never names one."""
+        if work_package_id is not None:
+            hidden_fields.ensure_payload_key_writable("reminder", "path.work_package", settings=self._settings)
+        if remind_at is not None:
+            hidden_fields.ensure_payload_key_writable("reminder", "remindAt", settings=self._settings)
+        if note is not None:
+            hidden_fields.ensure_payload_key_writable("reminder", "note", settings=self._settings)
+
     async def create(
         self,
         *,
@@ -157,6 +167,7 @@ class ReminderService:
         expect_display_id: str | None = None,
         confirm: bool = False,
     ) -> ReminderWriteResult:
+        self._guard_write_keys(work_package_id=work_package_id, remind_at=remind_at, note=note)
         resolved, target = await resolved_target(
             work_package_id,
             resolve=self._resolve_work_package_record,
@@ -164,13 +175,12 @@ class ReminderService:
             expect_display_id=expect_display_id,
         )
         resolved_id = resolved.id
-        hidden_fields.ensure_field_writable("reminder", "remind_at", settings=self._settings)
         payload: dict = {"remindAt": remind_at}
         if note is not None:
-            hidden_fields.ensure_field_writable("reminder", "note", settings=self._settings)
             payload["note"] = note
 
         async def _commit(p: dict[str, Any]) -> ReminderSummary:
+            hidden_fields.guard_built_payload("reminder", p, settings=self._settings)
             # One active reminder per work package/user: a second create
             # returns 409, surfaced as InvalidInputError with the API's
             # "update or delete" message.
@@ -234,17 +244,17 @@ class ReminderService:
         confirm: bool = False,
     ) -> ReminderWriteResult:
         await self._ensure_reminder_project_write_allowed(reminder_id)
+        self._guard_write_keys(work_package_id=None, remind_at=remind_at, note=note)
         payload: dict = {}
         if remind_at is not None:
-            hidden_fields.ensure_field_writable("reminder", "remind_at", settings=self._settings)
             payload["remindAt"] = remind_at
         if note is not None:
-            hidden_fields.ensure_field_writable("reminder", "note", settings=self._settings)
             payload["note"] = note
         if not payload:
             raise InvalidInputError("At least one field (remind_at or note) is required.")
 
         async def _commit(p: dict[str, Any]) -> ReminderSummary:
+            hidden_fields.guard_built_payload("reminder", p, settings=self._settings)
             record = await self._api.update(reminder_id, p)
             return self._stamp(record.summary())
 

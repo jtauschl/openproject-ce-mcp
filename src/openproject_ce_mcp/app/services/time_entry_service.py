@@ -408,6 +408,54 @@ class TimeEntryService:
         )
         return self._stamp(self._api.to_record(raw, text_limit=text_limit).summary())
 
+    def _guard_write_keys(
+        self,
+        *,
+        project: str | None,
+        work_package_id: int | None,
+        user: str | None,
+        activity: str | None,
+        hours: str | None,
+        spent_on: str | None,
+        start_time: str | None,
+        comment: str | None,
+        ongoing: bool | None,
+        until: bool,
+    ) -> None:
+        """Refuses a write that sends a key whose owner is hidden, before any lookup that only serves that key. With
+        `until` the hours are computed from the end time and an update sends `ongoing=False` itself, so those two keys
+        are guarded under the send that carries them."""
+        if hours is not None:
+            if until:
+                hidden_fields.ensure_payload_key_writable(
+                    "time_entry", "hours", send="derived", settings=self._settings
+                )
+            else:
+                hidden_fields.ensure_payload_key_writable("time_entry", "hours", send="caller", settings=self._settings)
+        if spent_on is not None:
+            hidden_fields.ensure_payload_key_writable("time_entry", "spentOn", settings=self._settings)
+        if start_time is not None:
+            hidden_fields.ensure_payload_key_writable("time_entry", "startTime", settings=self._settings)
+        if comment is not None:
+            hidden_fields.ensure_payload_key_writable("time_entry", "comment", settings=self._settings)
+        if ongoing is not None:
+            if until:
+                hidden_fields.ensure_payload_key_writable(
+                    "time_entry", "ongoing", send="constant", settings=self._settings
+                )
+            else:
+                hidden_fields.ensure_payload_key_writable(
+                    "time_entry", "ongoing", send="caller", settings=self._settings
+                )
+        if work_package_id is not None:
+            hidden_fields.ensure_payload_key_writable("time_entry", "_links.workPackage", settings=self._settings)
+        elif project is not None:
+            hidden_fields.ensure_payload_key_writable("time_entry", "_links.project", settings=self._settings)
+        if user is not None:
+            hidden_fields.ensure_payload_key_writable("time_entry", "_links.user", settings=self._settings)
+        if activity is not None:
+            hidden_fields.ensure_payload_key_writable("time_entry", "_links.activity", settings=self._settings)
+
     async def _build_write_payload(
         self,
         *,
@@ -421,15 +469,26 @@ class TimeEntryService:
         comment: str | None,
         ongoing: bool | None,
         activity_project_id: int | None,
+        until: bool,
     ) -> dict[str, Any]:
+        self._guard_write_keys(
+            project=project,
+            work_package_id=work_package_id,
+            user=user,
+            activity=activity,
+            hours=hours,
+            spent_on=spent_on,
+            start_time=start_time,
+            comment=comment,
+            ongoing=ongoing,
+            until=until,
+        )
         payload: dict[str, Any] = {}
         links: dict[str, dict[str, str]] = {}
 
         if hours is not None:
-            hidden_fields.ensure_field_writable("time_entry", "hours", settings=self._settings)
             payload["hours"] = hours
         if spent_on is not None:
-            hidden_fields.ensure_field_writable("time_entry", "spent_on", settings=self._settings)
             payload["spentOn"] = spent_on
         # end_time is deliberately never sent: OpenProject's own API schema marks
         # it read-only (schema :end_time, writable: false in
@@ -437,17 +496,12 @@ class TimeEntryService:
         # hours), and the server representer has no end_time= setter at all, so
         # writing it raises a NoMethodError server-side (GitHub issue #17).
         if start_time is not None:
-            hidden_fields.ensure_field_writable("time_entry", "start_time", settings=self._settings)
             payload["startTime"] = start_time
         if comment is not None:
-            hidden_fields.ensure_field_writable("time_entry", "comment", settings=self._settings)
-            hidden_fields.ensure_field_writable("activity", "comment", settings=self._settings)
             payload["comment"] = {"format": "markdown", "raw": comment}
         if ongoing is not None:
-            hidden_fields.ensure_field_writable("time_entry", "ongoing", settings=self._settings)
             payload["ongoing"] = ongoing
         if work_package_id is not None:
-            hidden_fields.ensure_field_writable("time_entry", "entity", settings=self._settings)
             # `workPackage`, not `entity`: both set the same underlying
             # server-side entity attribute on 16.6+ (verified in source: the
             # workPackage setter literally calls the entity setter), but the
@@ -456,15 +510,12 @@ class TimeEntryService:
             # fetch_activities_for_entity for the detail.
             links["workPackage"] = {"href": _api_href(f"work_packages/{work_package_id}", api_prefix=self._api_prefix)}
         elif project is not None:
-            hidden_fields.ensure_field_writable("time_entry", "project", settings=self._settings)
             project_id = await self._resolve_project_id(project)
             links["project"] = {"href": _api_href(f"projects/{project_id}", api_prefix=self._api_prefix)}
         if user is not None:
-            hidden_fields.ensure_field_writable("time_entry", "user", settings=self._settings)
             user_id = await self._resolve_principal_id(user)
             links["user"] = {"href": _api_href(f"users/{user_id}", api_prefix=self._api_prefix)}
         if activity is not None:
-            hidden_fields.ensure_field_writable("time_entry", "activity", settings=self._settings)
             activity_id = await self._resolve_activity_id(
                 activity, project_id=activity_project_id, work_package_id=work_package_id
             )
@@ -518,8 +569,11 @@ class TimeEntryService:
         comment: str | None = None,
         ongoing: bool | None = None,
         expect_display_id: str | None = None,
+        until: bool = False,
         confirm: bool = False,
     ) -> TimeEntryWriteResult:
+        if until and ongoing is not None:
+            raise ValueError("An until create computes its hours and takes no ongoing value.")
         work_package_target_policy.ensure_expectation_usable(expect_display_id, settings=self._settings)
         work_package_target_policy.ensure_expectation_has_reference(
             expect_display_id, reference_given=work_package_id is not None
@@ -565,6 +619,7 @@ class TimeEntryService:
             comment=comment,
             ongoing=ongoing,
             activity_project_id=activity_project_id,
+            until=until,
         )
         form = await self._api.validate_create(payload)
         parsed = self._api.parse_form_result(form)
@@ -598,8 +653,13 @@ class TimeEntryService:
         start_time: str | None = None,
         comment: str | None = None,
         ongoing: bool | None = None,
+        until: bool = False,
         confirm: bool = False,
     ) -> TimeEntryWriteResult:
+        if until:
+            if hours is None or ongoing is not None:
+                raise ValueError("An until update computes its hours and sets ongoing itself.")
+            ongoing = False
         current = await self._api.get_raw(time_entry_id)
         project_link = current.get("_links", {}).get("project")
         scope_policy.ensure_project_write_link_allowed(
@@ -617,6 +677,7 @@ class TimeEntryService:
             comment=comment,
             ongoing=ongoing,
             activity_project_id=project_id,
+            until=until,
         )
         form = await self._api.validate_update(time_entry_id, payload)
         parsed = self._api.parse_form_result(form)

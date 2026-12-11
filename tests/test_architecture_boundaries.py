@@ -1296,6 +1296,9 @@ _HIDDEN_FIELD_ENTITY_CALLS = frozenset(
         "apply_hidden_fields_with_aliases",
         "field_hidden",
         "ensure_field_writable",
+        "ensure_payload_key_writable",
+        "guard_built_payload",
+        "key_hidden",
         "hidden_patterns",
     }
 )

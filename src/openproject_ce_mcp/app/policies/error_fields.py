@@ -4,8 +4,8 @@ OpenProject answers a rejected write with errors that carry the API attribute th
 (`_embedded.details.attribute`: `status`, `effectiveDate`, `customField5`) and a message in the language of the
 token's account, which names that attribute or quotes a value (`Status is invalid`). Only the attribute can be
 judged. The attribute names are the API's, not the payload's (`_links.status` is `status` here), so they
-come from `payload_fields.PAYLOAD_KEYS` with the `_links.` prefix removed and `EXTRA_ERROR_KEYS`, the names
-only an error uses.
+come from `payload_fields.PAYLOAD_KEYS` with the `_links.` prefix removed, `EXTRA_ERROR_KEYS`, the names
+only an error uses, and `ERROR_ATTRIBUTES`, the entities that have no payload row.
 
 The rule for one entry, in this order (`error_entry_hidden`):
 - a code whose text is a constant sentence of the server (`VERBATIM_CODES`) is never hidden;
@@ -56,6 +56,74 @@ EXTRA_ERROR_KEYS: dict[str, dict[str, tuple[str, ...]]] = {
     "relation": {"from": ("from_id", "to_id")},
 }
 
+# The attributes of the entities whose server messages are static text or constants keyed by attribute (read at the
+# upstream tag), each with the result fields a hide of which redacts the entry: the attribute's own fields and the
+# fields its message depends on (an outcome `notes` is "blank" only for an information outcome, so `kind` is an owner
+# too). The attribute is the ActiveRecord name camelCased, not the payload key. An empty row is a locator the writer
+# resolved first: its error never names a hidden value and is never hidden. Every `base` error and every attribute
+# not listed here stays redacted under an active hide.
+ERROR_ATTRIBUTES: dict[str, dict[str, tuple[str, ...]]] = {
+    "meeting_agenda_item": {
+        "meeting": ("meeting_id",),
+        "title": ("title", "item_type"),
+        "workPackage": ("work_package_id", "item_type"),
+        "durationInMinutes": ("duration_in_minutes",),
+        "itemType": ("item_type",),
+    },
+    "meeting_section": {
+        "meeting": ("meeting_id",),
+        "title": ("title", "backlog"),
+    },
+    "meeting_outcome": {
+        "meetingAgendaItem": ("meeting_agenda_item_id",),
+        "kind": ("kind",),
+        "notes": ("notes", "kind"),
+        "workPackage": ("work_package_id", "kind"),
+    },
+    "news": {
+        "title": ("title",),
+        "summary": ("summary",),
+        "project": ("project_id", "project"),
+    },
+    "document": {
+        "title": ("title",),
+    },
+    "reminder": {
+        "remindAt": ("remind_at",),
+        "note": ("note",),
+        "remindable": ("work_package_id",),
+        "creator": ("creator",),
+    },
+    "emoji_reaction": {
+        "user": ("users",),
+        "reactable": (),
+    },
+    "user_non_working_time": {
+        "startDate": ("start_date", "end_date"),
+        "endDate": ("end_date", "start_date"),
+    },
+    "user_working_hours": {
+        "validFrom": ("valid_from",),
+        "availabilityFactor": ("availability_factor",),
+        "mondayHours": ("monday_hours",),
+        "tuesdayHours": ("tuesday_hours",),
+        "wednesdayHours": ("wednesday_hours",),
+        "thursdayHours": ("thursday_hours",),
+        "fridayHours": ("friday_hours",),
+        "saturdayHours": ("saturday_hours",),
+        "sundayHours": ("sunday_hours",),
+        "days": (
+            "monday_hours",
+            "tuesday_hours",
+            "wednesday_hours",
+            "thursday_hours",
+            "friday_hours",
+            "saturday_hours",
+            "sunday_hours",
+        ),
+    },
+}
+
 # (entity, attribute) -> the fields whose value the message of that attribute can quote, beside the attribute's own: the
 # date errors of a work package (`startDate`, `dueDate`) quote the soonest start the relations allow, the finish of a
 # predecessor or its start when it has no finish (`work_package.attributes.start_date.violates_relationships`).
@@ -80,6 +148,10 @@ def _build_error_keys() -> dict[str, dict[str, tuple[str, ...]]]:
         keys[entity] = {key.removeprefix("_links."): fields for key, fields in table.items()}
     for entity, table in EXTRA_ERROR_KEYS.items():
         keys.setdefault(entity, {}).update(table)
+    for entity, table in ERROR_ATTRIBUTES.items():
+        if entity in keys:
+            raise ValueError(f"{entity} has payload rows: its error attributes belong in EXTRA_ERROR_KEYS")
+        keys[entity] = dict(table)
     return keys
 
 

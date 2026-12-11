@@ -100,8 +100,11 @@ class UserNonWorkingTimeService:
         self, user_ref: str, *, start_date: str, end_date: str, confirm: bool = False
     ) -> UserNonWorkingTimeWriteResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
-        hidden_fields.ensure_field_writable("user_non_working_time", "start_date", settings=self._settings)
-        hidden_fields.ensure_field_writable("user_non_working_time", "end_date", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable(
+            "user_non_working_time", "path.user", send="caller", settings=self._settings
+        )
+        hidden_fields.ensure_payload_key_writable("user_non_working_time", "startDate", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("user_non_working_time", "endDate", settings=self._settings)
         payload = {"startDate": start_date, "endDate": end_date}
 
         async def _commit(p: dict[str, Any]) -> UserNonWorkingTimeSummary:
@@ -141,15 +144,18 @@ class UserNonWorkingTimeService:
         confirm: bool = False,
     ) -> UserNonWorkingTimeWriteResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
+        if start_date is not None:
+            hidden_fields.ensure_payload_key_writable("user_non_working_time", "startDate", settings=self._settings)
+        if end_date is not None:
+            hidden_fields.ensure_payload_key_writable("user_non_working_time", "endDate", settings=self._settings)
         payload: dict[str, object] = {}
         if start_date is not None:
-            hidden_fields.ensure_field_writable("user_non_working_time", "start_date", settings=self._settings)
             payload["startDate"] = start_date
         if end_date is not None:
-            hidden_fields.ensure_field_writable("user_non_working_time", "end_date", settings=self._settings)
             payload["endDate"] = end_date
 
         async def _commit(p: dict[str, Any]) -> UserNonWorkingTimeSummary:
+            hidden_fields.guard_built_payload("user_non_working_time", p, settings=self._settings)
             record = await call_version_gated(
                 lambda: self._api.update(user_ref, non_working_time_id, payload=p),
                 feature="User non-working times",

@@ -128,6 +128,19 @@ class NewsService:
         )
         return self._stamp(record.to_detail())
 
+    def _guard_write_keys(
+        self, *, project: str | None, title: str | None, summary: str | None, description: str | None
+    ) -> None:
+        """Refuses a write that sends a key whose owner is hidden; a create names its project, an update never does."""
+        if project is not None:
+            hidden_fields.ensure_payload_key_writable("news", "_links.project", settings=self._settings)
+        if title is not None:
+            hidden_fields.ensure_payload_key_writable("news", "title", settings=self._settings)
+        if summary is not None:
+            hidden_fields.ensure_payload_key_writable("news", "summary", settings=self._settings)
+        if description is not None:
+            hidden_fields.ensure_payload_key_writable("news", "description", settings=self._settings)
+
     async def create(
         self,
         *,
@@ -139,19 +152,18 @@ class NewsService:
     ) -> NewsWriteResult:
         project_payload = await self._resolve_project_ref(project, write=True)
         project_id = str(project_payload["id"])
-        hidden_fields.ensure_field_writable("news", "title", settings=self._settings)
+        self._guard_write_keys(project=project, title=title, summary=summary, description=description)
         payload: dict[str, Any] = {
             "title": title,
             "_links": {"project": {"href": f"/api/v3/projects/{project_id}"}},
         }
         if summary is not None:
-            hidden_fields.ensure_field_writable("news", "summary", settings=self._settings)
             payload["summary"] = summary
         if description is not None:
-            hidden_fields.ensure_field_writable("news", "description", settings=self._settings)
             payload["description"] = {"format": "markdown", "raw": description}
 
         async def _commit(p: dict[str, Any]) -> NewsDetail:
+            hidden_fields.guard_built_payload("news", p, settings=self._settings)
             return self._stamp(await self._api.commit_create(p))  # type: ignore[no-any-return]
 
         outcome = await _finalize_write(
@@ -188,6 +200,7 @@ class NewsService:
         description, sentence = _stored_text_edit.edit_stored_field(
             "news",
             "description",
+            "description",
             (current.payload.get("description") or {}).get("raw"),
             description,
             description_append,
@@ -195,18 +208,17 @@ class NewsService:
             settings=self._settings,
         )
         detail = current.to_detail()
+        self._guard_write_keys(project=None, title=title, summary=summary, description=description)
         payload: dict[str, Any] = {}
         if title is not None:
-            hidden_fields.ensure_field_writable("news", "title", settings=self._settings)
             payload["title"] = title
         if summary is not None:
-            hidden_fields.ensure_field_writable("news", "summary", settings=self._settings)
             payload["summary"] = summary
         if description is not None:
-            hidden_fields.ensure_field_writable("news", "description", settings=self._settings)
             payload["description"] = {"format": "markdown", "raw": description}
 
         async def _commit(p: dict[str, Any]) -> NewsDetail:
+            hidden_fields.guard_built_payload("news", p, settings=self._settings)
             return self._stamp(await self._api.commit_update(news_id, p))  # type: ignore[no-any-return]
 
         outcome = await _finalize_write(

@@ -306,6 +306,28 @@ class RelationService:
                 project_id_to_identifier=self._project_id_to_identifier,
             )
 
+    def _guard_write_keys(
+        self,
+        *,
+        relation_type: str | None,
+        description: str | None,
+        lag: int | None = None,
+        work_package_id: int | str | None = None,
+        related_to_work_package_id: int | str | None = None,
+    ) -> None:
+        """Refuses a write that sends a key whose owner is hidden. A create names both ends of the relation, which a
+        hide of either end refuses, before either work package is read."""
+        if work_package_id is not None:
+            hidden_fields.ensure_payload_key_writable("relation", "path.work_package", settings=self._settings)
+        if related_to_work_package_id is not None:
+            hidden_fields.ensure_payload_key_writable("relation", "_links.to", settings=self._settings)
+        if relation_type is not None:
+            hidden_fields.ensure_payload_key_writable("relation", "type", settings=self._settings)
+        if description is not None:
+            hidden_fields.ensure_payload_key_writable("relation", "description", settings=self._settings)
+        if lag is not None:
+            hidden_fields.ensure_payload_key_writable("relation", "lag", settings=self._settings)
+
     async def create(
         self,
         *,
@@ -320,6 +342,13 @@ class RelationService:
     ) -> RelationWriteResult:
         source_ref = _validate_work_package_ref(work_package_id)
         work_package_target_policy.ensure_expectation_usable(expect_display_id, settings=self._settings)
+        self._guard_write_keys(
+            relation_type=relation_type,
+            description=description,
+            lag=lag,
+            work_package_id=work_package_id,
+            related_to_work_package_id=related_to_work_package_id,
+        )
         related_record, related_target = await resolved_target(
             related_to_work_package_id,
             resolve=self._resolve_work_package_record,
@@ -342,13 +371,11 @@ class RelationService:
             settings=self._settings,
             expect_display_id=expect_display_id,
         )
-        hidden_fields.ensure_field_writable("relation", "type", settings=self._settings)
         payload: dict[str, Any] = {
             "type": relation_type,
             "_links": {"to": {"href": _api_href(f"work_packages/{related_numeric_id}", api_prefix=self._api_prefix)}},
         }
         if description is not None:
-            hidden_fields.ensure_field_writable("relation", "description", settings=self._settings)
             payload["description"] = description
         if lag is not None:
             payload["lag"] = lag
@@ -371,6 +398,7 @@ class RelationService:
                 related_target=related_target,
             )
         access.ensure_write_enabled("work_package", settings=self._settings)
+        hidden_fields.guard_built_payload("relation", payload, settings=self._settings)
         record = await self._api.create(source_ref, payload)
         result = self._stamp(record.summary())
         return RelationWriteResult(
@@ -398,12 +426,11 @@ class RelationService:
         current = await self._api.get(relation_id)
         await self._ensure_relation_writable(current)
         existing = self._stamp(current.summary())
+        self._guard_write_keys(relation_type=relation_type, description=description)
         body: dict[str, Any] = {}
         if relation_type is not None:
-            hidden_fields.ensure_field_writable("relation", "type", settings=self._settings)
             body["type"] = relation_type
         if description is not None:
-            hidden_fields.ensure_field_writable("relation", "description", settings=self._settings)
             body["description"] = description
         if not confirm:
             return RelationUpdateResult(
@@ -416,6 +443,7 @@ class RelationService:
                 result=existing,
             )
         access.ensure_write_enabled("work_package", settings=self._settings)
+        hidden_fields.guard_built_payload("relation", body, settings=self._settings)
         record = await self._api.update(relation_id, body)
         detail = self._stamp(record.summary())
         return RelationUpdateResult(

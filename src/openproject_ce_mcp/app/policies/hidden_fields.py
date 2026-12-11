@@ -12,6 +12,7 @@ from typing import Any, Protocol, TypeVar, cast
 
 from ...config import HIDE_FIELD_ENV_BY_ENTITY, Settings
 from ..errors import InvalidInputError
+from . import write_keys
 from .custom_field_keys import looks_like_custom_key, parse_custom_key, parse_typed_custom_key
 from .identity_fields import (
     IDENTITY_BY_ACTION,
@@ -22,6 +23,7 @@ from .identity_fields import (
     ROW_KEYS,
 )
 from .payload_fields import COUPLED_FIELDS, NO_FIELD, PAYLOAD_KEYS
+from .write_key_types import GUARDED_SOURCES, UndeclaredWriteKeyError, WriteKey, owner_pair
 
 
 def normalize_hide_token(value: str) -> str:
@@ -142,6 +144,90 @@ def ensure_field_writable(entity: str, field_name: str, *, settings: Settings) -
 def ensure_field_options_readable(entity: str, field_name: str, *, settings: Settings) -> None:
     if field_hidden(entity, field_name, settings=settings):
         raise _hidden_field_error(entity, field_name, "its allowed values are not available")
+
+
+def _declaration(entity: str, key: str) -> WriteKey:
+    declaration = write_keys.WRITE_KEYS.get(entity, {}).get(key)
+    if declaration is None:
+        raise UndeclaredWriteKeyError(f"the write key {entity}.{key} is not declared")
+    return declaration
+
+
+def _hidden_owner(entity: str, key: str, *, settings: Settings) -> tuple[str, str] | None:
+    """The first `(entity, name)` owner or alias of the declared key that is hidden, coupled partners included."""
+    declaration = _declaration(entity, key)
+    pairs = [owner_pair(entity, owner) for owner in declaration.owners]
+    pairs.extend(write_keys.WRITE_ALIASES.get((entity, key), ()))
+    return next(
+        (
+            (owner_entity, name)
+            for owner_entity, name in pairs
+            if field_or_coupled_hidden(owner_entity, name, settings=settings)
+        ),
+        None,
+    )
+
+
+def key_hidden(entity: str, key: str, *, settings: Settings) -> bool:
+    """True when an owner, an alias or a coupled partner of the declared write key is hidden, whatever send makes it."""
+    return _hidden_owner(entity, key, settings=settings) is not None
+
+
+def ensure_payload_key_writable(entity: str, key: str, *, send: str | None = None, settings: Settings) -> None:
+    """Refuse a write that sends the declared key `entity.key` while an owner, an alias or a coupled partner is
+    hidden. `send` names the send the call makes, by its source, or by its public name where several sends of the key
+    share a source (`write_key_types`); it may be left out only where the key has one send. A preserving, protocol or
+    locator send never refuses. An undeclared key or send is a bug of the caller of this function and raises. The
+    refusal names the send's public name and the setting of the entity whose field is hidden, nothing else."""
+    declaration = _declaration(entity, key)
+    if send is None:
+        if len(declaration.sends) != 1:
+            raise UndeclaredWriteKeyError(f"the write key {entity}.{key} has several sends and the call names none")
+        chosen = declaration.sends[0]
+    else:
+        by_source = [candidate for candidate in declaration.sends if candidate.source == send]
+        by_public = [candidate for candidate in declaration.sends if candidate.public == send]
+        matches = by_source if len(by_source) == 1 else by_public if not by_source else []
+        if len(matches) != 1:
+            raise UndeclaredWriteKeyError(f"the write key {entity}.{key} declares no unambiguous {send} send")
+        chosen = matches[0]
+    hidden = _hidden_owner(entity, key, settings=settings) if chosen.source in GUARDED_SOURCES else None
+    if hidden is None:
+        return
+    source = HIDE_FIELD_ENV_BY_ENTITY.get(hidden[0]) or "the configured hidden-field settings"
+    raise InvalidInputError(f"OpenProject field '{chosen.public}' is hidden by {source} and cannot be written.")
+
+
+def payload_wire_keys(payload: Mapping[str, Any]) -> list[str]:
+    """The keys of a request body the declaration names: every top-level key, with `_links` replaced by one
+    `_links.<rel>` per link. A `_meta` object stays one key: the membership create and update add it explicitly and
+    are form operations, which no walk judges."""
+    keys: list[str] = []
+    for name, value in payload.items():
+        if name == "_links" and isinstance(value, Mapping):
+            keys.extend(f"_links.{rel}" for rel in value)
+        else:
+            keys.append(name)
+    return keys
+
+
+def guard_built_payload(
+    entity: str,
+    payload: Mapping[str, Any],
+    *,
+    sends: Mapping[str, str] | None = None,
+    prefix: str = "",
+    settings: Settings,
+) -> None:
+    """The backstop at the hand-over of a request body a service built: every key of the body is guarded through the
+    declaration, so a key set by any route is judged and an undeclared key fails loudly. `sends` maps each key that
+    has several sends to the source of the send the service made; a multi-send key without an entry raises. `prefix`
+    names the part of the request the body is: the declaration names a key of a multipart metadata part
+    `multipart.metadata.<key>`, so that part is walked with `prefix="multipart.metadata."`; `sends` is keyed by the
+    declared key, prefix included."""
+    for wire_key in payload_wire_keys(payload):
+        declared_key = prefix + wire_key
+        ensure_payload_key_writable(entity, declared_key, send=(sends or {}).get(declared_key), settings=settings)
 
 
 def custom_field_key_hidden(key: str, *, entity: str, settings: Settings) -> bool:

@@ -1042,3 +1042,222 @@ def test_an_iso_duration_becomes_finite_seconds_or_nothing(value: str, seconds: 
     from openproject_ce_mcp.app.services.time_entry_service import _duration_to_seconds
 
     assert _duration_to_seconds(value) == seconds
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key before any lookup that only serves that key
+# ----------------------------------------------------------------------
+
+_BASE = {"activity": "Development", "hours": "PT1H", "spent_on": "2026-03-20"}
+
+# (parameter, value, entity, field whose hide owns the key)
+_TE_KEYS: list[tuple[str, object, str, str]] = [
+    ("hours", "PT2H", "time_entry", "hours"),
+    ("spent_on", "2026-03-21", "time_entry", "spent_on"),
+    ("start_time", "2026-03-20T09:00:00Z", "time_entry", "start_time"),
+    ("comment", "Text", "time_entry", "comment"),
+    ("comment", "Text", "activity", "comment"),
+    ("ongoing", True, "time_entry", "ongoing"),
+    ("user", "5", "time_entry", "user"),
+    ("user", "5", "time_entry", "user_id"),
+    ("activity", "Support", "time_entry", "activity"),
+]
+
+
+def _hiding_te(field: str, entity: str = "time_entry"):
+    return dataclasses.replace(make_settings(), hidden_fields={entity: (field,)})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "entity", "field"), _TE_KEYS)
+async def test_a_time_entry_create_refuses_a_hidden_owner_before_any_lookup(parameter, value, entity, field) -> None:
+    api = _FakeTimeEntryApi()
+    resolve_project = _resolve_project_ref_ok()
+    resolve_user = _resolve_principal_id_ok()
+    service = _service(
+        api=api,
+        settings=_hiding_te(field, entity),
+        resolve_project_ref=resolve_project,
+        resolve_principal_id=resolve_user,
+    )
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.create(project="demo", **{**_BASE, parameter: value}, confirm=False)
+
+    assert resolve_project.calls == [("demo", True)]
+    assert resolve_user.calls == []
+    assert api.fetch_activities_for_entity_calls == []
+    assert api.validate_create_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parameter", "value", "entity", "field"), _TE_KEYS)
+async def test_a_time_entry_update_refuses_a_hidden_owner_after_the_target_read(
+    parameter, value, entity, field
+) -> None:
+    api = _FakeTimeEntryApi()
+    resolve_user = _resolve_principal_id_ok()
+    service = _service(api=api, settings=_hiding_te(field, entity), resolve_principal_id=resolve_user)
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(time_entry_id=7, **{parameter: value}, confirm=False)
+
+    assert api.get_raw_calls == [7]
+    assert resolve_user.calls == []
+    assert api.validate_update_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["entity_type", "entity_id", "entity_name", "entity"])
+async def test_a_time_entry_on_a_work_package_refuses_every_name_of_the_entity(field: str) -> None:
+    api = _FakeTimeEntryApi()
+    lookup = _FakeWorkPackageLookupApi()
+    service = _service(api=api, work_package_lookup_api=lookup, settings=_hiding_te(field))
+
+    with pytest.raises(InvalidInputError, match="'work_package_id' is hidden"):
+        await service.create(work_package_id=42, **_BASE, confirm=False)
+
+    assert lookup.get_calls == ["42"]
+    assert api.fetch_activities_for_entity_calls == []
+    assert api.validate_create_calls == []
+
+
+@pytest.mark.asyncio
+async def test_the_project_is_no_key_while_a_work_package_carries_the_entry() -> None:
+    api = _FakeTimeEntryApi()
+    service = _service(api=api, settings=_hiding_te("project"))
+
+    result = await service.create(project="demo", work_package_id=42, **_BASE, confirm=False)
+
+    assert result.ready is True
+    assert api.validate_create_calls != []
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_time_entry_write() -> None:
+    api = _FakeTimeEntryApi()
+    service = _service(api=api, settings=_hiding_te("comment"))
+
+    result = await service.update(time_entry_id=7, hours="PT2H", confirm=False)
+
+    assert result.ready is True
+    assert api.validate_update_calls != []
+
+
+@pytest.mark.asyncio
+async def test_a_time_entry_outside_the_write_scope_is_refused_before_the_hide() -> None:
+    api = _FakeTimeEntryApi(project_link={"href": "/api/v3/projects/20", "title": "Other"})
+    settings = dataclasses.replace(make_settings(), write_projects=("demo",), hidden_fields={"time_entry": ("hours",)})
+    service = _service(api=api, settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.update(time_entry_id=7, hours="PT2H", confirm=False)
+
+    assert api.validate_update_calls == []
+
+
+# --- the `until` origin: hours computed from an end time, ongoing=False set by the service ----------------------
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_hours_field_refuses_an_until_create_under_the_name_end_time() -> None:
+    api = _FakeTimeEntryApi()
+    service = _service(api=api, settings=_hiding_te("hours"))
+
+    with pytest.raises(InvalidInputError, match="'end_time' is hidden"):
+        await service.create(project="demo", **_BASE, start_time="2026-03-20T09:00:00Z", until=True, confirm=False)
+
+    assert api.validate_create_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_hours_field_refuses_an_until_update_under_the_name_end_time() -> None:
+    api = _FakeTimeEntryApi()
+    service = _service(api=api, settings=_hiding_te("hours"))
+
+    with pytest.raises(InvalidInputError, match="'end_time' is hidden"):
+        await service.update(time_entry_id=7, hours="PT1H", start_time="2026-03-20T09:00:00Z", until=True)
+
+    assert api.validate_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_ongoing_field_refuses_an_until_update_under_the_fixed_label() -> None:
+    api = _FakeTimeEntryApi()
+    service = _service(api=api, settings=_hiding_te("ongoing"))
+
+    with pytest.raises(InvalidInputError, match="the default for ongoing"):
+        await service.update(time_entry_id=7, hours="PT1H", until=True)
+
+    assert api.validate_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_ongoing_field_leaves_an_until_create_alone() -> None:
+    api = _FakeTimeEntryApi()
+    service = _service(api=api, settings=_hiding_te("ongoing"))
+
+    result = await service.create(project="demo", **_BASE, until=True, confirm=False)
+
+    assert result.ready is True
+    assert "ongoing" not in api.validate_create_calls[0]
+
+
+@pytest.mark.asyncio
+async def test_an_until_update_sends_ongoing_false() -> None:
+    api = _FakeTimeEntryApi()
+    service = _service(api=api)
+
+    await service.update(time_entry_id=7, hours="PT1H", start_time="2026-03-20T09:00:00Z", until=True, confirm=False)
+
+    assert api.validate_update_calls[0][1]["ongoing"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("arguments", [{"ongoing": True, "hours": "PT1H"}, {"comment": "Text"}])
+async def test_an_until_update_refuses_a_caller_ongoing_and_a_missing_hours(arguments: dict) -> None:
+    service = _service()
+
+    with pytest.raises(ValueError, match="until update"):
+        await service.update(time_entry_id=7, until=True, **arguments)
+
+
+@pytest.mark.asyncio
+async def test_an_until_create_refuses_a_caller_ongoing_before_any_request() -> None:
+    api = _FakeTimeEntryApi()
+    resolve_project = _resolve_project_ref_ok()
+    service = _service(api=api, resolve_project_ref=resolve_project)
+
+    with pytest.raises(ValueError, match="until create"):
+        await service.create(project="demo", **_BASE, until=True, ongoing=True, confirm=False)
+
+    assert resolve_project.calls == []
+    assert api.validate_create_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_hidden_end_time_owns_no_key_so_both_until_writes_go_through() -> None:
+    api = _FakeTimeEntryApi()
+    service = _service(api=api, settings=_hiding_te("end_time"))
+
+    created = await service.create(project="demo", **_BASE, until=True, confirm=False)
+    updated = await service.update(time_entry_id=7, hours="PT2H", until=True, confirm=False)
+
+    assert created.ready is True
+    assert updated.ready is True
+    assert api.validate_create_calls[0]["hours"] == "PT1H"
+    assert api.validate_update_calls[0] == (7, {"hours": "PT2H", "ongoing": False})
+
+
+@pytest.mark.asyncio
+async def test_an_activity_only_update_under_a_hidden_project_reads_the_stored_project_for_the_lookup() -> None:
+    api = _FakeTimeEntryApi()
+    service = _service(api=api, settings=_hiding_te("project"))
+
+    result = await service.update(time_entry_id=7, activity="Development", confirm=False)
+
+    assert result.ready is True
+    assert api.get_raw_calls == [7]
+    assert api.fetch_activities_for_entity_calls == [(1, None)]
+    assert [call[0] for call in api.validate_update_calls] == [7]
+    assert list(api.validate_update_calls[0][1]["_links"]) == ["activity"]

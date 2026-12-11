@@ -293,8 +293,127 @@ refusal messages leave out any other hidden field (`project`, `subject`) as well
 ## User `status`/`locked`: a coupled field pair
 
 `locked` is derived from `status` (`status` is the value `locked` for a locked account), so the two names are one
-fact. Hiding either one via `OPENPROJECT_HIDE_USER_FIELDS` hides both in every user result, and `create_user` (which
-writes `status`) and `set_user_locked` refuse while either is hidden.
+fact. Hiding either one via `OPENPROJECT_HIDE_USER_FIELDS` hides both in every user result, and `set_user_locked` and a
+`create_user` that names `status` refuse while either is hidden.
+
+## Writes: every key a tool sends
+
+A write is refused when a field that owns a key the write sends is hidden, except for the sends named under "What a write
+does not refuse" and the limits at the end of this section. The keys are the ones the caller names and the defaults and
+derived values that the tool sends itself (the list below gives examples), wherever they go: the body, an association (`_links.<name>`), the URL
+(`path.<name>`) or an action (`action.<name>`). The fields that own each key are declared once and every check reads
+that declaration: hiding `meeting_section_id` stops an agenda item from being linked to a
+section, and hiding `parent_id` stops a work package or a project from being moved under another one. The refusal comes
+before the preview and again on confirm. It names the parameter the caller used
+(`OpenProject field 'meeting_section_id' is hidden by OPENPROJECT_HIDE_MEETING_AGENDA_ITEM_FIELDS and cannot be written.`)
+or, where no single parameter sets the value, a fixed label (`the default for ongoing`,
+`add_user_ids or remove_user_ids`). Custom fields follow their own rule (above).
+
+- **Which values are checked.** A parameter that is left out refuses nothing, with exceptions where the tool fills in a
+  value itself and checks it as the field it sets (a value that the tool sends back unchanged, below, is never
+  refused). Examples: a group update derives the member list from `add_user_ids` and `remove_user_ids`; a working-hours create sends every weekday
+  it leaves out as `0.0` and refuses while that `<day>_hours` is hidden (`the default for monday_hours`);
+  `update_time_entry_until` sets `ongoing` to false (`the default for ongoing`); the `_until` tools compute `hours`
+  from `end_time`, and `create_board` computes `showHierarchies` from `group_by`, so the refusal names those
+  parameters.
+- **What a write does not refuse.** The record it addresses by a value in the URL or by a lookup (the id of an update or
+  delete, the user of a schedule update or delete or of a watcher removal, the source of a project copy), a value sent
+  back unchanged so that the server keeps it (`lockVersion`, the title of a recurring meeting) and a parameter that
+  only steers the server (`notify` of a comment).
+- **Clear values.** Where a tool passes `""` or `[]` on as the clear value (the lists and filters of a board, the
+  summary and description of news, the description of a document or a version, the note of a reminder), it is a write
+  and is checked. Where a tool turns an empty value into "not named" (the description of an attachment, an empty
+  `user_ids` of a group), nothing is sent and nothing is refused.
+- **One key, several fields.** A key that several fields own refuses when any of them is hidden (hiding `name` also
+  refuses writing `firstname` and `lastname` of a user, hiding `entity_type` also refuses setting the work package of a
+  time entry), and a coupled pair stays one fact (`status` and `locked`).
+- **A setting written with an older name keeps refusing.** The checks used to look for a name that is not the field's
+  (`parent` for `parent_id`, `meeting` for `meeting_id`, `meeting_section` for `meeting_section_id`, `work_package` for
+  `work_package_id`, `entity` for a time entry's work package); those names still refuse next to the field names.
+- **Order.** Where an operation checks a scope or a capability before it checks the hide settings, that check still
+  comes first. Which operations do, and the order of the refusal against the reads of an operation, is not part of the
+  contract; the refusal says only that the named parameter is hidden.
+- **A required association refuses every write that sets it.** With `meeting_id` hidden no agenda item or section can
+  be created; with `work_package_id` hidden no reminder or wiki link can be added to a work package, and with
+  `container_id` or `container_type` hidden no attachment; with `from_id` or `to_id` hidden no relation can be
+  created. A schedule write that only finds its user in the URL (update and delete) is not refused; a create is, under
+  `user_id` and `user_name`. Initialising or cancelling an occurrence of a recurring meeting is refused while the
+  meeting `state`, `start_time` or `recurring_meeting_id` is hidden. An upload is not refused while `file_size_bytes`
+  is hidden: the server computes it from the file.
+- **Rules that now refuse less.** `create_user` checks `admin` and `status` only when the caller names them, so hiding
+  either no longer blocks every user creation: leave the parameter out (`locked` is derived and cannot be named);
+  `set_user_locked` still refuses while `status` or `locked` is hidden. `add_work_package_comment` sends `internal` only
+  when it is named.
+
+In the table below a hidden field refuses a write that the checks before this one let through; refusals that existed
+before are not listed. A key is shown as the tool sends it; the refusal names the parameter. An owner in another
+entity is written `entity.field`.
+
+| Entity | Key the tool sends | Refused while this field is hidden |
+| --- | --- | --- |
+| `attachment` | `path.container` | `container_id`, `container_type` |
+| `attachment` | `path.work_package` | `container_id`, `container_type` |
+| `board` | `_links.project` | `project_id` |
+| `emoji_reaction` | `reaction` | `reaction` |
+| `meeting` | `_links.project` | `project_id` |
+| `meeting_agenda_item` | `_links.meeting` | `meeting_id` |
+| `meeting_agenda_item` | `_links.section` | `meeting_section_id` |
+| `meeting_agenda_item` | `_links.workPackage` | `work_package_id` |
+| `meeting_outcome` | `_links.agendaItem` | `meeting_agenda_item_id` |
+| `meeting_outcome` | `_links.workPackage` | `work_package_id` |
+| `meeting_section` | `_links.meeting` | `meeting_id` |
+| `membership` | `_links.principal` | `principal_id` |
+| `membership` | `_links.project` | `project_id` |
+| `membership` | `_links.roles` | `role_ids` |
+| `news` | `_links.project` | `project`, `project_id` |
+| `notification` | `action.mark_all_read` | `read` |
+| `notification` | `action.mark_all_unread` | `read` |
+| `notification` | `action.mark_read` | `read` |
+| `notification` | `action.mark_unread` | `read` |
+| `project` | `_links.parent` | `parent_id`, `parent_name` |
+| `project` | `action.favorite` | `favorited` |
+| `recurring_meeting` | `_links.project` | `project_id` |
+| `recurring_meeting` | `action.cancel` | `meeting.state` |
+| `recurring_meeting` | `action.end` | `end_after`, `end_date` |
+| `recurring_meeting` | `action.init` | `meeting.state` |
+| `recurring_meeting` | `path.recurring_meeting` | `meeting.recurring_meeting_id` |
+| `recurring_meeting` | `path.start_time` | `meeting.start_time` |
+| `relation` | `_links.to` | `from_id`, `to_id` |
+| `relation` | `path.work_package` | `from_id`, `to_id` |
+| `reminder` | `path.work_package` | `work_package_id` |
+| `time_entry` | `_links.user` | `user_id` |
+| `time_entry` | `_links.workPackage` | `entity_id`, `entity_name`, `entity_type` |
+| `user` | `firstName` | `name` |
+| `user` | `lastName` | `name` |
+| `user_non_working_time` | `path.user` | `user_id`, `user_name` |
+| `user_working_hours` | `path.user` | `user_id`, `user_name` |
+| `view` | `action.set_starred` | `board.starred`, `starred` |
+| `watcher` | `_links.user` | `id` |
+| `wiki_page_link` | `path.work_package` | `work_package_id` |
+| `work_package` | `_links.parent` | `parent_display_id`, `parent_id` |
+| `work_package` | `_links.project` | `project` |
+
+Behaviour that has not changed and is not covered. These are recorded limits, not a decision that they are safe:
+
+- **Values the tool does not take from a caller.** A create of a board or a time entry commits the server's form
+  answer as given, so a value the server fills in is not checked against its field by this rule (the initial filters
+  of a board, which are only checked as the stored query they become, and the user of a time entry). The tool sends
+  the author of a wiki page link from the current user. A create under a parent puts the
+  parent link into the request of the second form and commits that request. The project of a subtask comes from its
+  parent and is checked up front. A project copy commits the form's echo without the custom comment keys. The values
+  derived when a work package is closed (`percentage_done`, `remaining_time`) are skipped while their field is hidden.
+- **Recurring meetings.** An update that leaves `title` out sends the series title it read before the request, so a
+  change of the title made in between is reset when the update succeeds. The title sent replaces the template's title,
+  and when it differs from the title the server holds for the series, the server also changes the title of the
+  occurrences that already exist, lie in the future and are not cancelled. An `init` first sets a template in the
+  state `draft` to `open` and can fail afterwards, which leaves the template open. Initialising a cancelled occurrence resets its title, location,
+  duration and participants from the template.
+- **Lookups.** A write that only finds a record by a value (the user of a schedule update or delete, the user of a
+  watcher removal, the source of a project copy) can confirm by its success or its failure that a record exists or
+  relates to another one. The repeated field values are masked; the outcome is not. Adding a watcher is refused only
+  while `id` is hidden: the `name` and `login` of the watching user are not checked.
+- **Error texts.** Rejected writes of the entities that "Server error texts" does not list keep the redaction they had,
+  which hides more than necessary (the template update of an `init` included).
 
 ## Write previews: the `payload` of a result
 
@@ -341,6 +460,17 @@ delete, the `error` of a failed bulk item, the text of a rejected read.
   known (other entities, a delete) a name pattern hides the entry, so it never leaves a title behind. A pattern is
   a name pattern unless it is exactly a raw key without wildcards (`customField5`); `cf_5` is a name pattern
   here, unlike in sorts and filters; a `customComment<N>` pattern counts as a raw key and hides the error of that comment, not the error of its field.
+- **Which entities show the reason of a visible field.** The agenda item, section, outcome, news, document, reminder,
+  emoji reaction, user non-working time and user working hours judge a known attribute by the fields it is about (the
+  title of an agenda item also by its item type, the notes of an outcome by its kind, the working hours `days` error by
+  all seven weekday hours), so a rejected write shows the reasons of the visible fields. Apart from the constant
+  `UpdateConflict` text and the custom field rules above, every `base` error of these entities and every attribute they
+  have no row for stays hidden while any hide setting is active (the `reactable` of an emoji reaction has a row without
+  a field and stays readable). So does every ordinary attributed error of an entity without a table (recurring meeting,
+  group, storage, attachment, wiki page link, file link, watcher, notification, user preferences): their messages can
+  quote a value of another field or record. The constant `UpdateConflict` text and the custom field rules apply to those
+  entities too. Of a wrapper error (several errors in one) the outer sentence is kept and each entry is judged alone; a
+  form's `validation_errors` follow the same attribute rules, without an error code.
 - **An error the policy cannot attribute is hidden while any hide setting is active:** an attribute no table
   knows, and an error without attribute (a malformed request, a filter error). The cost: with only `user.email`
   hidden, the text of a rejected filter loses its reason, while an error about a known attribute keeps its own.

@@ -605,6 +605,14 @@ class AttachmentService:
             )
         )
 
+    def _ensure_upload_metadata_writable(self, description: str | None) -> None:
+        hidden_fields.ensure_payload_key_writable("attachment", "multipart.metadata.fileName", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("attachment", "multipart.file", settings=self._settings)
+        if description is not None:
+            hidden_fields.ensure_payload_key_writable(
+                "attachment", "multipart.metadata.description", settings=self._settings
+            )
+
     async def create(
         self,
         *,
@@ -615,6 +623,8 @@ class AttachmentService:
         confirm: bool = False,
     ) -> AttachmentWriteResult:
         access.ensure_read_enabled("work_package", settings=self._settings)
+        hidden_fields.ensure_payload_key_writable("attachment", "path.work_package", settings=self._settings)
+        self._ensure_upload_metadata_writable(description)
         resolved, target = await resolved_target(
             work_package_id,
             resolve=self._resolve_work_package_record,
@@ -643,6 +653,8 @@ class AttachmentService:
         confirm: bool = False,
     ) -> ContainerAttachmentWriteResult:
         container_path, scope = await self._authorize_container(container_type, container_id, write=True)
+        hidden_fields.ensure_payload_key_writable("attachment", "path.container", settings=self._settings)
+        self._ensure_upload_metadata_writable(description)
         outcome = await self._upload(
             file_path=file_path,
             description=description,
@@ -678,10 +690,6 @@ class AttachmentService:
     ) -> _WriteOutcome[AttachmentSummary | None]:
         """The upload state machine shared by work-package and other-container
         uploads, run after the caller has authorized the target container."""
-        hidden_fields.ensure_field_writable("attachment", "file_name", settings=self._settings)
-        hidden_fields.ensure_field_writable("attachment", "title", settings=self._settings)
-        if description is not None:
-            hidden_fields.ensure_field_writable("attachment", "description", settings=self._settings)
         # Stat and validate the size BEFORE reading file bytes into memory:
         # reading bytes unconditionally would let an oversized upload be
         # fully buffered in memory before being rejected. File bytes are
@@ -712,11 +720,15 @@ class AttachmentService:
             committed_payload["fileName"] = confirmed_file_info.file_name
             committed_payload["fileSize"] = len(confirmed_file_info.file_bytes)
             committed_payload["description"] = description
+            metadata = {
+                "fileName": confirmed_file_info.file_name,
+                **({"description": {"format": "markdown", "raw": description}} if description is not None else {}),
+            }
+            hidden_fields.guard_built_payload(
+                "attachment", metadata, prefix="multipart.metadata.", settings=self._settings
+            )
             record = await upload(
-                metadata={
-                    "fileName": confirmed_file_info.file_name,
-                    **({"description": {"format": "markdown", "raw": description}} if description is not None else {}),
-                },
+                metadata=metadata,
                 file_name=confirmed_file_info.file_name,
                 file_bytes=confirmed_file_info.file_bytes,
                 content_type=confirmed_file_info.content_type,

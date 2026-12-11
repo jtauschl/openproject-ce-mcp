@@ -210,3 +210,49 @@ async def test_update_sends_only_the_four_preference_keys() -> None:
     assert [set(payload) for payload in api.commit_update_calls] == [
         {"timeZone", "commentSortDescending", "warnOnLeavingUnsaved", "autoHidePopups"}
     ]
+
+
+# ----------------------------------------------------------------------
+# Write keys: a hidden owner refuses a key after the capability gate and before anything is sent
+# ----------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("parameter", "value"),
+    [
+        ("time_zone", "Europe/Berlin"),
+        ("comment_sort_descending", True),
+        ("warn_on_leaving_unsaved", True),
+        ("auto_hide_popups", True),
+    ],
+)
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_a_preference_write_refuses_a_hidden_owner_before_the_commit(parameter, value, confirm) -> None:
+    api = _FakeUserPreferencesApi()
+    settings = _settings(hidden_fields={"user_preferences": (parameter,)})
+    service = _service(api, settings=settings)
+
+    with pytest.raises(InvalidInputError, match=f"'{parameter}' is hidden"):
+        await service.update(**{parameter: value}, confirm=confirm)
+
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_preference_write_with_personal_write_off_is_a_permission_error_before_the_hide() -> None:
+    settings = _settings(enable_personal_write=False, hidden_fields={"user_preferences": ("time_zone",)})
+    service = _service(settings=settings)
+
+    with pytest.raises(PermissionDeniedError):
+        await service.update(time_zone="Europe/Berlin", confirm=False)
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_hide_does_not_refuse_a_preference_write() -> None:
+    api = _FakeUserPreferencesApi()
+    service = _service(api, settings=_settings(hidden_fields={"user_preferences": ("auto_hide_popups",)}))
+
+    await service.update(time_zone="Europe/Berlin", confirm=True)
+
+    assert api.commit_update_calls == [{"timeZone": "Europe/Berlin"}]

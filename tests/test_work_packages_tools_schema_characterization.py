@@ -1131,7 +1131,7 @@ def test_add_work_package_comment_schema() -> None:
     tool = _tools(create_app(_make_settings()))["add_work_package_comment"]
     assert (
         tool.description
-        == "Add a comment to a work package.\n\nnotify=false avoids change emails by default. Leave off the user-content tags a read adds.\nThe result never includes `details`/`created_at`, even on an ordinary,\nnon-aggregated comment: OpenProject can aggregate a new comment into an\nexisting, more recent journal entry (e.g. a prior status change) instead\nof always creating a fresh one, which would otherwise surface that\nunrelated change's details and timestamp here, and there is no reliable\nway to tell an aggregated response from a fresh one, so both fields are\nomitted unconditionally rather than only when aggregation is suspected;\n`details_omitted` is true.\n`user` is normally populated, but on rare cases where OpenProject's own\nwrite response omits it, a best-effort follow-up lookup fills it in; if\nthat also comes back empty, `user` stays null even though the comment was\nsaved successfully.\n"
+        == "Add a comment to a work package.\n\nnotify=false avoids change emails by default. internal is sent only when you name it; OpenProject\nposts a public comment otherwise. Leave off the user-content tags a read adds.\nThe result never includes `details`/`created_at`, even on an ordinary,\nnon-aggregated comment: OpenProject can aggregate a new comment into an\nexisting, more recent journal entry (e.g. a prior status change) instead\nof always creating a fresh one, which would otherwise surface that\nunrelated change's details and timestamp here, and there is no reliable\nway to tell an aggregated response from a fresh one, so both fields are\nomitted unconditionally rather than only when aggregation is suspected;\n`details_omitted` is true.\n`user` is normally populated, but on rare cases where OpenProject's own\nwrite response omits it, a best-effort follow-up lookup fills it in; if\nthat also comes back empty, `user` stays null even though the comment was\nsaved successfully.\n"
     )
     assert tool.output_schema is None
     assert tool.parameters == {
@@ -1142,7 +1142,7 @@ def test_add_work_package_comment_schema() -> None:
                 "title": "Work Package Id",
             },
             "comment": {"title": "Comment", "type": "string"},
-            "internal": {"default": False, "title": "Internal", "type": "boolean"},
+            "internal": {"anyOf": [{"type": "boolean"}, {"type": "null"}], "default": None, "title": "Internal"},
             "notify": {"default": False, "title": "Notify", "type": "boolean"},
             "expect_display_id": {
                 "anyOf": [{"type": "string"}, {"type": "null"}],

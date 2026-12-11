@@ -442,11 +442,14 @@ class HttpxWorkPackageApi:
         await self._transport.delete(f"work_packages/{safe_ref}")
 
     async def post_comment(
-        self, work_package_ref: str, *, comment: str, internal: bool, notify: bool
+        self, work_package_ref: str, *, comment: str, internal: bool | None, notify: bool
     ) -> dict[str, Any]:
         safe_ref = _valid_work_package_ref(work_package_ref)
+        body: dict[str, Any] = {"comment": {"raw": comment}}
+        if internal is not None:
+            body["internal"] = internal
         return await self._transport.post_json(
             f"work_packages/{safe_ref}/activities",
             params={"notify": str(notify).lower()},
-            json_body={"comment": {"raw": comment}, "internal": internal},
+            json_body=body,
         )
