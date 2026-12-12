@@ -64,6 +64,9 @@ and 0.2.0 the first one published to PyPI.
 - Writes read only the options of the fields they set; an update on a project with thousands of possible parents took over a minute (#66).
 - A confirmed `bulk_create_work_packages` or `bulk_update_work_packages` no longer returns an item's `payload` when `select` names it.
 - Writes refuse parents, agenda item links, relations, user names and more while the field that owns them is hidden; some were not checked before ([list](docs/field-hiding.md#writes-every-key-a-tool-sends)).
+- The occurrence `filter`, the project `lft` and `typeahead` sorts and the version sort and group columns follow every hidden field they select by.
+- The five storage filters, `relatable` and `ancestor` of a saved query follow every hidden field they select by ([which](docs/field-hiding.md)).
+- `spent_time`, `spent_units`, the occurrence `state` and the template values of a recurring meeting are left out while the field they copy is hidden; `execute_query` rows too.
 
 ### Security
 

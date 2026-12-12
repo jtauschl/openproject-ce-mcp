@@ -11,7 +11,7 @@ of the hidden values.
 
 The expectation is a literal table here, not read from `OTHER_ENTITY_OWNERS_OF_*`: a removed row fails a test instead
 of removing its own case. Stated boundary: the sort definitions of the core columns were read in the server source for
-16.0 to 17.9 (identical for these columns; `target_versions` and `observed_in_versions` appear with 17.8 and 17.9);
+16.0 to 17.9 (identical for these columns; `target_versions` appears with 17.8, `observed_in_versions` with 17.9);
 those of `sprint` and `backlog_bucket` were read once from the upstream default branch and not per release; "before any request" is asserted on the call lists of the work package fake only; a
 project phase is not a pair (the row leaves out an inactive phase, as the sort does).
 """
@@ -46,7 +46,9 @@ COLUMN_PAIRS = {
     "status": (("status", "position"),),
     "type": (("type", "position"),),
     "priority": (("priority", "position"),),
-    "observed_in_versions": (("version", "name"),),
+    "version": (("version", "id"),),
+    "target_versions": (("version", "id"),),
+    "observed_in_versions": (("version", "name"), ("version", "id")),
     "sprint": (("sprint", "start_date"), ("sprint", "finish_date")),
     "backlog_bucket": (("backlog_bucket", "name"),),
     "author": (("user", "id"), ("principal", "id")),
@@ -121,8 +123,9 @@ def test_a_column_whose_value_another_entity_shows_is_closed_by_that_entity_for_
 
     assert str(sort_refusal.value) == _refusal(entity, field, "sort", column)
     assert str(group_refusal.value) == _refusal(entity, field, "group", column)
-    other = "id" if field == "name" else "name"
-    ensure_query_allowed(settings=_hiding(entity, other), filters=[], sort_fields=[column], group_by=column)
+    owned = {f for e, f in COLUMN_PAIRS[column] if e == entity}
+    unrelated = next(f.name for f in dataclasses.fields(SUMMARY_OF[entity]) if f.name not in owned)
+    ensure_query_allowed(settings=_hiding(entity, unrelated), filters=[], sort_fields=[column], group_by=column)
 
 
 # The columns the work package row names, with the settings that must NOT close them: the names are decided by the work
@@ -130,8 +133,8 @@ def test_a_column_whose_value_another_entity_shows_is_closed_by_that_entity_for_
 NAME_COLUMNS = {
     "project": {"project": ("*",)},
     "category": {"category": ("*",)},
-    "version": {"version": ("*",)},
-    "target_versions": {"version": ("*",)},
+    "version": {"version": ("name", "status")},
+    "target_versions": {"version": ("name", "status")},
     "author": {"user": ("firstname", "lastname", "name", "login")},
     "assigned_to": {"user": ("firstname", "lastname", "name"), "group": ("name",), "principal": ("name",)},
     "assignee": {"user": ("firstname", "lastname", "name"), "group": ("name",), "principal": ("name",)},

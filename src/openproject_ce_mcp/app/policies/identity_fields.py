@@ -10,7 +10,12 @@ a row of another class (`meeting_id` of an occurrence), a URL built from an id (
 result as well (`hidden_fields.hidden_identity_keys`). A member names the fields that carry its value, and hiding any
 of them hides it; it lists several only where they carry the same value (the id and the display id of a work package, the series id of an occurrence in two entities).
 An id that a row carries as its own member (`from_id`, `parent_id`, `container_id`) belongs to the row's own entity;
-a member that echoes the record the tool is about belongs to that record's entity.
+a member that echoes the record the tool is about belongs to that record's entity. A member of an entity's own record
+is listed too when the server fills it from a field of a second entity and the record has no value of its own: the
+state of an occurrence is the state of its meeting, the location, duration and notify flag of a recurring meeting are
+the template meeting's, `spent_time` of a work package is the sum of the hours of its time entries and its
+descendants', `spent_units` of a costs-by-type row the sum of the cost entries' units. An aggregate is owned by the
+field it sums; the inputs that only decide which records are summed are not owners.
 
 `IDENTITY_FIELDS[result class][member]` lists the (entity, model field) pairs that own the member; a member that can
 hold a work package reference in two spellings (the id or the display id the caller typed) lists both fields and is
@@ -26,6 +31,7 @@ _WORK_PACKAGE_REFERENCE = (("work_package", "id"), ("work_package", "display_id"
 _RELATION_ENDS = (("relation", "from_id"), ("relation", "to_id"))
 _OCCURRENCE_START = (("recurring_meeting", "start_time"), ("meeting", "start_time"))
 _OCCURRENCE_SERIES = (("recurring_meeting", "id"), ("meeting", "recurring_meeting_id"))
+_OCCURRENCE_STATE = (("meeting", "state"),)
 _RELATION_TARGETS = _RELATION_ENDS + (("relation", "from_subject"), ("relation", "to_subject"))
 _PARENT = (("work_package", "parent_id"), ("work_package", "parent_display_id"))
 _PROJECT_PARENT = (("project", "parent_id"), ("project", "parent_name"))
@@ -162,10 +168,22 @@ READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
     "QueryOperatorSummary": {"url": (("query_operator", "id"),)},
     "QuerySortBySummary": {"url": (("query_sort_by", "id"),)},
     "RecurringMeetingOccurrenceListResult": {"recurring_meeting_id": _OCCURRENCE_SERIES},
-    "RecurringMeetingOccurrenceSummary": {"meeting_id": (("meeting", "id"),), "start_time": _OCCURRENCE_START},
+    "RecurringMeetingOccurrenceSummary": {
+        "meeting_id": (("meeting", "id"),),
+        "start_time": _OCCURRENCE_START,
+        "state": _OCCURRENCE_STATE,
+    },
+    "RecurringMeetingSummary": {
+        "location": (("meeting", "location"),),
+        "duration": (("meeting", "duration"),),
+        "notify": (("meeting", "notify"),),
+    },
     "UserDetail": {"avatar_url": (("user", "id"),)},
     "UserSummary": {"avatar_url": (("user", "id"),)},
+    "WorkPackageCostsByTypeElement": {"spent_units": (("cost_entry", "spent_units"),)},
     "WorkPackageCostsByTypeResult": {"work_package_id": _WORK_PACKAGE_REFERENCE},
+    "WorkPackageDetail": {"spent_time": (("time_entry", "hours"),)},
+    "WorkPackageSummary": {"spent_time": (("time_entry", "hours"),)},
 }
 
 # The rows of a list member that are plain dicts (`children`, `ancestors`): `ROW_KEYS[(class, member)][key]` lists the

@@ -4,8 +4,9 @@ The field is left out of every result, but a filter that selects by its value wo
 query at a time (`list_users(search="@rival.com")` with the email hidden). Projects and work packages have
 their own policies for this (`project_query_policy`, `work_package_query_policy`); this table covers every
 other list. A parameter is a filter when it is optional on a list that also exists unfiltered; a
-parameter the caller must give (a container, a path, a record id) selects nothing the argument did not
-already name and is not in the table. Pure, no I/O.
+parameter the caller must give (a container, a path, a record id) is not in the table unless the server decides
+the membership of the container through another record: what the argument names is then not all it selects
+(the versions that `get_project_work_package_context` lists for its project are a known gap). Pure, no I/O.
 """
 
 from __future__ import annotations
@@ -23,7 +24,9 @@ from . import hidden_fields
 class FilterRow:
     """The result fields a filter parameter selects by. `always`: the call selects by them whether or not
     the caller passed the parameter, because its default selects (the current year, `upcoming`). `also`: the
-    (entity, field) pairs of other owners of the same value in the result, hidden through their own setting."""
+    further (entity, field) pairs the call selects by, hidden through their own setting: another owner of the
+    same value in the result, or a field of a second entity that the server's predicate reads (the occurrence
+    filters read the state of the materialized meeting and the schedule of its series)."""
 
     entity: str
     fields: tuple[str, ...]
@@ -69,7 +72,31 @@ FILTER_FIELDS: Mapping[tuple[str, str], FilterRow] = {
     ("list_meetings", "project"): FilterRow("meeting", _PROJECT_OF),
     ("list_recurring_meetings", "project"): FilterRow("recurring_meeting", _PROJECT_OF),
     ("list_recurring_meeting_occurrences", "filter"): FilterRow(
-        "recurring_meeting", ("start_time", "state"), always=True, also=(("meeting", "start_time"),)
+        "recurring_meeting",
+        ("start_time", "state"),
+        always=True,
+        also=(
+            ("meeting", "start_time"),
+            ("meeting", "state"),
+            ("meeting", "duration"),
+            ("meeting", "end_time"),
+            ("meeting", "template"),
+            ("recurring_meeting", "duration"),
+            *(
+                ("recurring_meeting", field)
+                for field in (
+                    "frequency",
+                    "monthly_day",
+                    "monthly_ordinal",
+                    "monthly_weekday",
+                    "interval",
+                    "end_after",
+                    "end_date",
+                    "iterations",
+                    "time_zone",
+                )
+            ),
+        ),
     ),
     ("list_notifications", "unread_only"): FilterRow("notification", ("read",)),
     ("list_relations", "relation_type"): FilterRow("relation", ("type",)),

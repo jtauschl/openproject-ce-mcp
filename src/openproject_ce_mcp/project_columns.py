@@ -54,19 +54,23 @@ def sort_by_description() -> str:
     )
 
 
+# `lft` is the position in the project tree, and `typeahead` orders by it (`TypeaheadOrder` is `lft asc`). The tree
+# keeps the siblings sorted by name, so the order shows the names, the parent and the chain of ancestors (`ancestors`
+# is carried by the project detail only).
+_TREE_POSITION = ("name", "parent_id", "parent_name", "ancestors")
+
 # The result fields that show what a sort column orders by: a hidden field closes the column too. A
-# column without an entry orders by a value no result field carries.
+# column without an entry orders by a value no project result field carries.
 COLUMN_RESULT_FIELDS: dict[str, tuple[str, ...]] = {
     "id": ("id",),
     "identifier": ("identifier",),
     "name": ("name",),
-    "typeahead": ("name",),
+    "typeahead": _TREE_POSITION,
     "public": ("public",),
     "created_at": ("created_at",),
     "updated_at": ("updated_at",),
     "project_status": ("status",),
-    # `lft` is the position in the project tree, which the parent of the project shows.
-    "lft": ("parent_id", "parent_name"),
+    "lft": _TREE_POSITION,
 }
 
 # The result field of each filter parameter of the list tool.

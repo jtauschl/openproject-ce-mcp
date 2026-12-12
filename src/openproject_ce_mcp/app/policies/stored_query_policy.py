@@ -38,12 +38,23 @@ def _wp(*fields: str) -> Owners:
 _RELATION: Owners = (("relation", "type"), ("relation", "from_id"), ("relation", "to_id"))
 _HIERARCHY: Owners = _wp("parent_id", "ancestors", "children")
 _VERSION_STATES: Owners = (("version", "status"),)
+# The storage filters select through the project of the work package and the storage the project is paired with
+# (a file link joins `project_storages` on its storage id); a url filter compares the host of that storage.
+_STORAGE_PAIRING: Owners = _wp("project") + (
+    ("project_storage", "project_id"),
+    ("project_storage", "project"),
+    ("project_storage", "storage_id"),
+    ("project_storage", "storage_name"),
+)
+_FILE_LINK_STORAGE: Owners = (("file_link", "storage_id"), ("file_link", "storage_name"))
+_STORAGE_HOST: Owners = (("storage", "host"),)
 
 # Stored filter (API name of its key) -> the (entity, field) pairs whose value it selects by. The rule of
 # `OTHER_ENTITY_OWNERS_OF_FILTER`: the work package field when the row shows the value, a field of another entity when
 # the row does not and that entity shows it.
 STORED_FILTER_OWNERS: dict[str, Owners] = {
-    "ancestor": _HIERARCHY,
+    # `ancestor` and `relatable` drop the ids they were given from the result (`where.not`), so the id selects too.
+    "ancestor": _HIERARCHY + _wp("id"),
     "assignedToRole": _wp("assignee")
     + (("membership", "principal_id"), ("membership", "role_ids"), ("membership", "role_names")),
     "assignee": _wp("assignee"),
@@ -65,12 +76,13 @@ STORED_FILTER_OWNERS: dict[str, Owners] = {
     "duplicates": _RELATION,
     "duration": _wp("duration", "type") + (("type", "is_milestone"),),
     "estimatedTime": _wp("estimated_time"),
+    "fileLinkOrigin": _STORAGE_PAIRING + _FILE_LINK_STORAGE,
     "follows": _RELATION,
     "id": _wp("id"),
     "includes": _RELATION,
     "isMilestone": _wp("type") + (("type", "is_milestone"),),
-    "linkableToStorage": (("project_storage", "storage_id"), ("project_storage", "storage_name")),
-    "linkableToStorageUrl": (("storage", "host"),),
+    "linkableToStorage": _STORAGE_PAIRING,
+    "linkableToStorageUrl": _STORAGE_PAIRING + _STORAGE_HOST,
     "memberOfGroup": _wp("assignee") + (("group", "members"),),
     "observedInVersion": (("version", "name"),),
     "onlySubproject": _wp("project") + PROJECT_HIERARCHY_OWNERS,
@@ -81,7 +93,7 @@ STORED_FILTER_OWNERS: dict[str, Owners] = {
     "priority": _wp("priority"),
     "project": _wp("project"),
     "projectPhaseDefinition": _wp("project_phase"),
-    "relatable": _RELATION + _HIERARCHY + _wp("project"),
+    "relatable": _RELATION + _HIERARCHY + _wp("project", "id"),
     "relates": _RELATION,
     "required": _RELATION,
     "requires": _RELATION,
@@ -91,8 +103,8 @@ STORED_FILTER_OWNERS: dict[str, Owners] = {
     "sprint": _wp("sprint"),
     "startDate": _wp("start_date"),
     "status": _wp("status"),
-    "storage": (("file_link", "storage_id"), ("file_link", "storage_name")),
-    "storageUrl": (("storage", "host"),),
+    "storage": _STORAGE_PAIRING + _FILE_LINK_STORAGE,
+    "storageUrl": _STORAGE_PAIRING + _FILE_LINK_STORAGE + _STORAGE_HOST,
     "subject": _wp("subject"),
     "subjectOr": _wp("subject", "id"),
     "subprojectId": _wp("project") + PROJECT_HIERARCHY_OWNERS,
@@ -122,7 +134,6 @@ OPERATORS_WITHOUT_OWNERS: frozenset[tuple[str, str]] = frozenset({("subprojectId
 NOT_HIDEABLE_FILTERS: dict[str, str] = {
     "attachmentContent": "the extracted text of an attachment is returned only by get_attachment_content, which no hide setting names",
     "bcfIssueAssociated": "whether a work package has a BCF issue is shown by no field",
-    "fileLinkOrigin": "the id of a file in its storage is shown by no field",
     "budget": "the budget of a work package is shown by no field",
     "manualSort": "the position in the manual order is shown by no field",
     "sharedWithMe": "the sharing of a work package with a user is shown by no field",

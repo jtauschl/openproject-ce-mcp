@@ -348,3 +348,28 @@ async def test_execute_keeps_the_hidden_field_stamp_after_the_parent_is_left_out
 
     assert result.results[0].parent_id is None
     assert result.results[0]._hidden_keys == frozenset({"subject"})
+
+
+class _SpentTimeWorkPackageApi:
+    def to_record(self, payload: dict, *, text_limit: int | None) -> WorkPackageRecord:
+        return _record(dataclasses.replace(_summary(payload["id"]), spent_time="PT3H"), payload)
+
+
+@pytest.mark.asyncio
+async def test_execute_leaves_out_the_spent_time_that_sums_hidden_time_entry_hours() -> None:
+    from openproject_ce_mcp.presentation import _to_payload
+
+    def serialized(settings):
+        service = _service(
+            api=_FakeQueryExecutionApi([[_raw_wp(1)]]), settings=settings, work_package_api=_SpentTimeWorkPackageApi()
+        )
+        return service.execute(7)
+
+    shown = _to_payload(await serialized(make_settings()), elide_none=False)
+    hidden = _to_payload(
+        await serialized(dataclasses.replace(make_settings(), hidden_fields={"time_entry": ("hours",)})),
+        elide_none=False,
+    )
+
+    assert shown["results"][0]["spent_time"] == "PT3H"
+    assert "spent_time" not in hidden["results"][0]

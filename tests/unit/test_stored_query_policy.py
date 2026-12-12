@@ -41,10 +41,21 @@ def _wp(*fields: str) -> tuple[tuple[str, str], ...]:
 
 
 WP_HIERARCHY = _wp("parent_id", "ancestors", "children")
+# The five storage filters select through the project of the work package and the storage the project is paired
+# with; the two url filters and the file link filters add the entity whose value they compare.
+STORAGE_PAIRING = (
+    *_wp("project"),
+    ("project_storage", "project_id"),
+    ("project_storage", "project"),
+    ("project_storage", "storage_id"),
+    ("project_storage", "storage_name"),
+)
+FILE_LINK_STORAGE = (("file_link", "storage_id"), ("file_link", "storage_name"))
+STORAGE_HOST = (("storage", "host"),)
 
 
 FILTER_OWNERS = {
-    "ancestor": WP_HIERARCHY,
+    "ancestor": (*WP_HIERARCHY, *_wp("id")),
     "assignedToRole": (
         *_wp("assignee"),
         ("membership", "principal_id"),
@@ -70,12 +81,13 @@ FILTER_OWNERS = {
     "duplicates": RELATION,
     "duration": (*_wp("duration", "type"), ("type", "is_milestone")),
     "estimatedTime": _wp("estimated_time"),
+    "fileLinkOrigin": (*STORAGE_PAIRING, *FILE_LINK_STORAGE),
     "follows": RELATION,
     "id": _wp("id"),
     "includes": RELATION,
     "isMilestone": (*_wp("type"), ("type", "is_milestone")),
-    "linkableToStorage": (("project_storage", "storage_id"), ("project_storage", "storage_name")),
-    "linkableToStorageUrl": (("storage", "host"),),
+    "linkableToStorage": STORAGE_PAIRING,
+    "linkableToStorageUrl": (*STORAGE_PAIRING, *STORAGE_HOST),
     "memberOfGroup": (*_wp("assignee"), ("group", "members")),
     "observedInVersion": (("version", "name"),),
     "onlySubproject": (*_wp("project"), *PROJECT_HIERARCHY),
@@ -86,7 +98,7 @@ FILTER_OWNERS = {
     "priority": _wp("priority"),
     "project": _wp("project"),
     "projectPhaseDefinition": _wp("project_phase"),
-    "relatable": (*RELATION, *WP_HIERARCHY, *_wp("project")),
+    "relatable": (*RELATION, *WP_HIERARCHY, *_wp("project"), *_wp("id")),
     "relates": RELATION,
     "required": RELATION,
     "requires": RELATION,
@@ -100,8 +112,8 @@ FILTER_OWNERS = {
     "sprint": _wp("sprint"),
     "startDate": _wp("start_date"),
     "status": _wp("status"),
-    "storage": (("file_link", "storage_id"), ("file_link", "storage_name")),
-    "storageUrl": (("storage", "host"),),
+    "storage": (*STORAGE_PAIRING, *FILE_LINK_STORAGE),
+    "storageUrl": (*STORAGE_PAIRING, *FILE_LINK_STORAGE, *STORAGE_HOST),
     "subject": _wp("subject"),
     "subjectOr": _wp("subject", "id"),
     "subprojectId": (*_wp("project"), *PROJECT_HIERARCHY),
@@ -116,7 +128,6 @@ NOT_HIDEABLE = {
     "attachmentContent",
     "bcfIssueAssociated",
     "budget",
-    "fileLinkOrigin",
     "manualSort",
     "sharedWithMe",
     "sharedWithUser",
@@ -143,9 +154,9 @@ COLUMN_OWNERS = {
     "responsible": (*_wp("responsible"), ("user", "id"), ("group", "id"), ("principal", "id")),
     "updatedAt": _wp("updated_at"),
     "category": _wp("category"),
-    "version": _wp("version", "target_versions"),
-    "targetVersions": _wp("version", "target_versions"),
-    "observedInVersions": (("version", "name"),),
+    "version": (*_wp("version", "target_versions"), ("version", "id")),
+    "targetVersions": (*_wp("version", "target_versions"), ("version", "id")),
+    "observedInVersions": (("version", "name"), ("version", "id")),
     "startDate": _wp("start_date"),
     "dueDate": _wp("due_date"),
     "estimatedTime": _wp("estimated_time"),
@@ -235,6 +246,32 @@ def test_a_filter_no_entity_shows_passes_while_other_fields_are_hidden(key: str)
     settings = dataclasses.replace(make_settings(), hidden_fields={WP: ("*",), "status": ("*",)})
 
     ensure_stored_query_allowed(_definition(filters=(StoredFilter(key, "="),)), settings=settings)
+
+
+STORAGE_FILTERS = ("fileLinkOrigin", "linkableToStorage", "linkableToStorageUrl", "storage", "storageUrl")
+
+
+EVERY_STORAGE_OWNER = {*STORAGE_PAIRING, *FILE_LINK_STORAGE, *STORAGE_HOST}
+
+
+@pytest.mark.parametrize("key", [key for key in STORAGE_FILTERS if key != "storageUrl"])
+def test_a_storage_filter_stays_open_while_a_field_it_does_not_select_by_is_hidden(key: str) -> None:
+    untouched = EVERY_STORAGE_OWNER - set(FILTER_OWNERS[key])
+    definition = _definition(filters=(StoredFilter(key, "="),))
+
+    assert untouched
+    for entity, field in sorted(untouched):
+        ensure_stored_query_allowed(definition, settings=_hiding(entity, field))
+
+
+def test_the_storage_url_filter_selects_by_every_storage_owner() -> None:
+    """Guards the exclusion of `storageUrl` above, not the policy: the equality pin on the two url filters does that."""
+    assert EVERY_STORAGE_OWNER <= set(FILTER_OWNERS["storageUrl"])
+
+
+def test_the_two_url_filters_differ_by_the_file_link_the_stored_filter_matches() -> None:
+    assert set(FILTER_OWNERS["storageUrl"]) - set(FILTER_OWNERS["linkableToStorageUrl"]) == set(FILE_LINK_STORAGE)
+    assert set(FILTER_OWNERS["storage"]) - set(FILTER_OWNERS["linkableToStorage"]) == set(FILE_LINK_STORAGE)
 
 
 @pytest.mark.parametrize(
