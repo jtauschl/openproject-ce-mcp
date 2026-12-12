@@ -54,7 +54,7 @@ the sharpest case: with the address hidden from every result, the rows that matc
 | `list_time_entries` | `project`, `work_package_id`, `user`, `spent_on_from`, `spent_on_to` | time entry `project`, `entity_type`/`entity_id`, `user`/`user_id`, `spent_on` |
 | `list_meetings`, `list_recurring_meetings` | `project` | `project_id`/`project` |
 | `list_meetings` | `title` | meeting `title`, recurring meeting `title` (the title of the series is matched too) |
-| `list_recurring_meeting_occurrences` | `filter` (always) | recurring meeting `start_time` or `state`, meeting `start_time` |
+| `list_recurring_meeting_occurrences` | `filter` (always) | recurring meeting `start_time`, `state`, `duration` or a schedule field (`frequency`, `monthly_day`, `monthly_ordinal`, `monthly_weekday`, `interval`, `end_after`, `end_date`, `iterations`, `time_zone`), meeting `start_time`, `state`, `duration`, `end_time` or `template` |
 | `list_work_package_available_relation_candidates` | `query`, `relation_type` (always) | `query`: work package `subject`, `id`, `display_id`, `project`, `type` or `status`, status `is_closed`; `relation_type`: relation `type`, `from_id` or `to_id`, work package `parent_id`, `ancestors`, `children` or `project` |
 | `list_notifications` | `unread_only` | notification `read` |
 | `list_relations` | `relation_type` | relation `type` |
@@ -70,7 +70,9 @@ or the `parent_id`, `ancestors`, `children` or `project` of the work package, is
 off, the server keeps only the candidates in the project of the anchor). The `query` row names the fields of the
 newest pinned server; an older server matches fewer of them, so it refuses a little more than it must. A parameter the caller must give names a container and is not
 refused: the `project` of `list_categories` and `list_project_memberships`, the user of the schedule tools; a row that the caller recognises
-elsewhere by its id is tied to that container. `user` and `principal` have separate hide settings, so hiding `email`
+elsewhere by its id is tied to that container. A container whose membership the server decides through another
+record should be refused too; the one case, the versions that `get_project_work_package_context` lists for its
+project, is not refused yet (see [Known limits](#known-limits)). `user` and `principal` have separate hide settings, so hiding `email`
 of users does not hide it in `list_principals`. Hiding `email` of users also refuses the search by name:
 leave the field visible, or list without the filter. `include_images` of `list_work_package_attachments` is refused
 while the attachment `content_type` or `file_size_bytes` is hidden: those two choose the images that are inlined.
@@ -82,13 +84,20 @@ that does:
 - the sort and group columns `status`, `type` and `priority` by the `position` of that entity;
 - `sprint` by the sprint `start_date` and `finish_date` (the sort orders by the name, which the row shows, and then by
   the dates), `backlog_bucket` by the `name` of the bucket;
+- `version`, `target_versions` and `observed_in_versions` by the version `id`: the server breaks a tie between equal
+  names by the ids and groups by them (`target_versions` from 17.8 and `observed_in_versions` from 17.9 group by the
+  list of the ids; the older `version` column of 17.8 and 17.9 sorts by the name of the lowest id and groups by that
+  id). Releases before 17.8 group by the id and sort by the name, so there a hidden version `id` refuses a sort the
+  server would not have decided by it;
 - `author`, `assignee`, `assigned_to` and `responsible` by the `id` of the user and of the principal (and of the
   group for the last three): the sort orders by the names, which the row shows, and then by the id, so a hidden id
   closes these sorts;
-- the project column `lft` by `parent_id` and `parent_name`.
+- the project columns `lft` and `typeahead` (which orders by `lft`) by `name`, `parent_id`, `parent_name` and
+  `ancestors`: the tree keeps the siblings sorted by name, so the order shows the names and the place of the project.
 
-A column whose value the row shows under its own field (project, category, version, the names of the users and the
-sprint, the phase, which the row leaves out while it is inactive) is decided by the work package setting. Not
+A column whose value the row shows under its own field (project, category, version for the name, the names of the
+users and the sprint, the phase, which the row leaves out while it is inactive) is decided by the work package
+setting. Not
 covered: the order of a list the caller does not choose (the sort by the work package `id` and the default
 order, see [Order of a list](#order-of-a-list)), and a name, login or display id that the caller types as a reference.
 
@@ -100,7 +109,13 @@ milestone flag of a type), is refused with the name of the part. A filter is jud
 whatever value it stores: a filter that reaches the hierarchy or the relations for one of its values is refused when
 either is hidden, also for a value that does not. The `relatable` filter is refused while the work package `project`
 is hidden as well: with cross-project relations off, the server limits it to the project of the work package it
-names. A text search is refused while any custom field is hidden, one
+names. The `relatable` and `ancestor` filters are also refused while the work package `id` is hidden: both remove the
+ids they were given from the result, so the result shows which ids were stored. The five storage filters
+(`linkableToStorage`, `linkableToStorageUrl`, `storage`, `storageUrl`, `fileLinkOrigin`) select through the project of
+the work package and the storage the project is paired with, so they are refused while the work package `project` or
+the project storage `project_id`, `project`, `storage_id` or `storage_name` is hidden; `storage`, `storageUrl` and
+`fileLinkOrigin` also while the file link `storage_id` or `storage_name` is hidden, and the two url filters while the
+storage `host` is hidden (the two `linkable` filters stay usable while only a file link field is hidden). A text search is refused while any custom field is hidden, one
 pattern of `OPENPROJECT_HIDE_CUSTOM_FIELDS` included, because it matches their values. A query bound to a project
 selects by the project of the rows and is refused while the work package `project` is hidden, whatever the flag
 says. The flag `includeSubprojects` selects without a filter and follows the same rule: with the flag on, a project
@@ -549,8 +564,14 @@ tool is about belongs to that record's entity.
   sort criterion and filter instance schema, `avatar_url` of a user) goes with that record's `id`. The perspective of
   a relation (`queried_perspective`) goes with `from_id`, `to_id` and `type`.
 - **An occurrence names two entities**: `recurring_meeting_id` of an occurrence list goes with the recurring meeting
-  `id` or the meeting's `recurring_meeting_id`, `start_time` of an occurrence with the `start_time` of either, and
-  `meeting_id` of an occurrence with the meeting `id`.
+  `id` or the meeting's `recurring_meeting_id`, `start_time` of an occurrence with the `start_time` of either,
+  `state` of an occurrence with the meeting `state`, and `meeting_id` of an occurrence with the meeting `id`.
+- **A member that copies or sums a field of a second entity** goes with that field: `location`, `duration` and `notify`
+  of a recurring meeting are the template meeting's values (meeting `location`, `duration`, `notify`), `spent_time` of a
+  work package (also in `execute_query` rows and in a confirmed write result) is the sum of the hours of its time
+  entries and its descendants' (time entry `hours`), and `spent_units` of a costs-by-type row the sum of the cost entries' units (cost entry
+  `spent_units`). An aggregate is owned by the field it sums; the inputs that only decide which records are summed
+  are not owners.
 - **The rows of `children` and `ancestors`** are the work packages (or projects) around the record: `href` follows
   the `id` and `display_id`, `title` the `subject`, `display_id` the `display_id` (a project row: `href` follows
   the project `id`, `title` the `name`). The row of the parent also follows `parent_id` and `parent_display_id`
@@ -569,6 +590,41 @@ tool is about belongs to that record's entity.
   `budget`; any other collection, `placeholder_users` included, reads `record`), and a value that is no link reads
   `record (name withheld)`. The reference the server sent is never shown, in scope or not. A write preview of the
   board still echoes the stored references of its filters (a known limit of every write preview, tracked on its own).
+
+## Known limits
+
+The tables above name the owner of every filter, sort, group and copied member this server has been checked against.
+These selectors and members still show or order by a value that the hide setting named for them does not close; each
+stays open until it is closed on its own:
+
+- The project sort columns `latest_activity_at` and `required_disk_space` order by values that other entities carry
+  (`latest_activity_at` is the latest of the `updated_at` of the project, its work packages, time entries, meetings,
+  news and other records, and the news shows it as `created_at`; `required_disk_space` adds up the attachment sizes
+  among others), and hiding those fields does not close the sort. `project_phase_<id>` joins the active phases.
+- `custom_field_filters` and the `cf_<id>` sort of a custom field of the user or version format select or order by a
+  member of that record (a group, a mail, a version name), not by the value the row shows.
+- `list_versions` and `list_sprints` bound to a project select the versions and sprints through the project hierarchy
+  and the sharing, and `get_project_work_package_context` lists the versions of its project without the refusal that
+  `list_versions` applies while a version `defining_project` or `sharing` is hidden.
+- `list_types` and the filter schema list with a project select the types the project enables.
+- Every stored filter whose values are ids of another record selects by ids that the row shows as names only: an
+  assignee, a role, a group, a category, a sprint, a status, a type, a watcher, a version, a project (`subprojectId`,
+  `onlySubproject`), an author, a responsible user, a priority, a shared-with user, and the storage ids that
+  `linkableToStorage` compares.
+- The `derived_*` members of a work package (`derived_estimated_time`, `derived_remaining_time`, `derived_start_date`,
+  `derived_due_date`, `derived_percentage_done`) include the values of its descendants: hiding `estimated_time`,
+  `remaining_time`, `start_date`, `due_date` or `percentage_done` does not hide them; hide each `derived_*` member by
+  its own name.
+- The results of a time entry, cost entry, relation, attachment, notification, storage, file link, membership,
+  capability, category, document, news, board, version, sprint, backlog bucket, group, watcher, reminder, wiki page
+  link, grid and user are not checked against the server's representer yet; their members are judged only by their
+  own setting. The `overallCosts`, `laborCosts` and `materialCosts` sums of a work package list sum the costs of the
+  time and cost entries of each work package and its descendants, and no setting hides them.
+- The default order and the semantic `id` sort of a list follow the id, and the occurrence list follows the working
+  days of the instance (see [Order of a list](#order-of-a-list)).
+- A value that a record delegates to another (the link label of a view, a cost sum) is judged by the record's own
+  setting, not by the setting of the entity it was taken from, except the members listed under
+  [Read results](#read-results-copies-of-a-hidden-value-outside-the-record).
 
 ## Help text `attribute_caption` and `caption`
 

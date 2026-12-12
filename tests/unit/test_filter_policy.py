@@ -69,10 +69,29 @@ EXPECTED: dict[tuple[str, str], tuple[str, tuple[str, ...], bool]] = {
     ),
 }
 
-# The other owners of the same value in the result: the start time of an occurrence is also the meeting's.
+# The other owners of the same value in the result: the start time of an occurrence is also the meeting's. The rest
+# are the facts the occurrence selection depends on without any occurrence member showing them: the state and the
+# end of a materialized meeting, whether it is a template, the duration of a meeting and of its series template, and
+# the schedule fields that generate the planned times.
 ALSO: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("list_meetings", "title"): (("recurring_meeting", "title"),),
-    ("list_recurring_meeting_occurrences", "filter"): (("meeting", "start_time"),),
+    ("list_recurring_meeting_occurrences", "filter"): (
+        ("meeting", "start_time"),
+        ("meeting", "state"),
+        ("meeting", "duration"),
+        ("meeting", "end_time"),
+        ("meeting", "template"),
+        ("recurring_meeting", "duration"),
+        ("recurring_meeting", "frequency"),
+        ("recurring_meeting", "monthly_day"),
+        ("recurring_meeting", "monthly_ordinal"),
+        ("recurring_meeting", "monthly_weekday"),
+        ("recurring_meeting", "interval"),
+        ("recurring_meeting", "end_after"),
+        ("recurring_meeting", "end_date"),
+        ("recurring_meeting", "iterations"),
+        ("recurring_meeting", "time_zone"),
+    ),
     ("list_work_package_available_relation_candidates", "query"): (("status", "is_closed"),),
     ("list_work_package_available_relation_candidates", "relation_type"): (
         ("work_package", "parent_id"),
@@ -240,13 +259,29 @@ def test_a_coupled_pair_refuses_when_either_member_is_hidden() -> None:
     ("tool", "parameter", "entity", "field"),
     [(tool, parameter, entity, field) for (tool, parameter), owners in ALSO.items() for entity, field in owners],
 )
-def test_another_owner_of_the_same_value_refuses_the_parameter_too(
+def test_every_further_owner_of_a_filter_refuses_the_parameter_too(
     tool: str, parameter: str, entity: str, field: str
 ) -> None:
     with pytest.raises(InvalidInputError) as refusal:
         filter_policy.ensure_filter_allowed(tool, settings=_hiding(entity, field), **{parameter: VALUE[parameter]})
 
     assert f"OpenProject {entity.replace('_', ' ')} field '{field}' is hidden by" in str(refusal.value)
+
+
+@pytest.mark.parametrize(
+    ("tool", "parameter", "entity", "field"),
+    [
+        (tool, parameter, entity, field)
+        for (tool, parameter), owners in ALSO.items()
+        if EXPECTED[(tool, parameter)][2]
+        for entity, field in owners
+    ],
+)
+def test_a_default_that_selects_is_refused_by_a_further_owner_too(
+    tool: str, parameter: str, entity: str, field: str
+) -> None:
+    with pytest.raises(InvalidInputError):
+        filter_policy.ensure_filter_allowed(tool, settings=_hiding(entity, field))
 
 
 def test_every_owner_of_a_field_the_result_repeats_refuses_the_parameter() -> None:

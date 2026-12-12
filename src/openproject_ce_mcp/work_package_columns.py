@@ -147,11 +147,18 @@ COLUMN_RESULT_FIELDS: dict[str, tuple[str, ...]] = {
 }
 # The same rule for a value of another entity: a column that orders or labels by a value the work package field
 # does not show, and some other entity does, is closed by that entity's setting too. A name or other value that
-# the work package field shows (project, category, version, the users) is decided by the work package setting.
+# the work package field shows (project, category, the version names, the users) is decided by the work package
+# setting. The version columns also depend on the version id, which the row does not show: `target_versions` (17.8)
+# and `observed_in_versions` (17.9) break a tie by the ids and group by the list of their ids, and the legacy `version`
+# column of 17.8 and 17.9 sorts by the name of the lowest id and groups by that id. The older releases sort by the name
+# and group by the id, so there the id owner only over-refuses the sort.
 OTHER_ENTITY_OWNERS_OF_COLUMN: dict[str, tuple[tuple[str, str], ...]] = {
     "status": (("status", "position"),),
     "type": (("type", "position"),),
     "priority": (("priority", "position"),),
+    "version": (("version", "id"),),
+    "target_versions": (("version", "id"),),
+    "observed_in_versions": (("version", "id"),),
     # The users sort by lastname, firstname, then id: the work package row shows the names, not the id that breaks a
     # tie between equal names; an assignee or responsible can be a group. The sprint sorts by its name (shown by the
     # work package) and then by its dates; a bucket by its name, which the row does not show.

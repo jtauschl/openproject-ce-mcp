@@ -39,7 +39,7 @@ from _read_tool_harness import (
 )
 from _tools_test_helpers import FakeContext
 
-from openproject_ce_mcp import tools, tools_runtime
+from openproject_ce_mcp import models, tools, tools_runtime
 from openproject_ce_mcp.app.adapters._text import NamelessKind
 from openproject_ce_mcp.app.policies import filter_policy
 from openproject_ce_mcp.app.policies.identity_fields import READ_IDENTITY_FIELDS
@@ -145,6 +145,8 @@ def _tracked(value: Any) -> bool:
 def _present(text: str, value: Any) -> bool:
     if isinstance(value, int):
         return re.search(rf"(?<!\d){value}(?!\d)", text) is not None
+    if isinstance(value, float):
+        return re.search(rf"(?<!\d){re.escape(str(value))}(?!\d)", text) is not None
     return value in text
 
 
@@ -280,7 +282,10 @@ PROBES: dict[str, tuple[str, dict[str, Any]]] = {
         {"recurring_meeting_id": ARGUMENT_ID},
     ),
     "RecurringMeetingOccurrenceSummary": ("list_recurring_meeting_occurrences", {"recurring_meeting_id": ARGUMENT_ID}),
+    "RecurringMeetingSummary": ("list_recurring_meetings", {}),
+    "WorkPackageCostsByTypeElement": ("get_work_package_costs_by_type", {"work_package_id": DISPLAY_ID}),
     "WorkPackageCostsByTypeResult": ("get_work_package_costs_by_type", {"work_package_id": DISPLAY_ID}),
+    "WorkPackageSummary": ("list_work_packages", {"project": "demo"}),
     "WorkPackageDetail": ("get_work_package", {"work_package_id": ARGUMENT_ID}),
     "ProjectDetail": ("get_project", {"project": "demo"}),
 }
@@ -420,6 +425,13 @@ INDEPENDENT_OWNERS: dict[tuple[str, str], set[tuple[str, str]]] = {
         ("meeting", "recurring_meeting_id"),
     },
     ("RecurringMeetingOccurrenceSummary", "meeting_id"): {("meeting", "id")},
+    ("RecurringMeetingOccurrenceSummary", "state"): {("meeting", "state")},
+    ("RecurringMeetingSummary", "location"): {("meeting", "location")},
+    ("RecurringMeetingSummary", "duration"): {("meeting", "duration")},
+    ("RecurringMeetingSummary", "notify"): {("meeting", "notify")},
+    ("WorkPackageCostsByTypeElement", "spent_units"): {("cost_entry", "spent_units")},
+    ("WorkPackageDetail", "spent_time"): {("time_entry", "hours")},
+    ("WorkPackageSummary", "spent_time"): {("time_entry", "hours")},
     ("RecurringMeetingOccurrenceSummary", "start_time"): {
         ("recurring_meeting", "start_time"),
         ("meeting", "start_time"),
@@ -544,9 +556,8 @@ NOT_AN_IDENTITY_READ: dict[str, dict[str, str]] = {
         "filter": "the caller's own filter word",
         "limit_reached": "a count of the rows the server computed against the caller's own limit, no field value",
     },
-    "RecurringMeetingOccurrenceSummary": {"state": "stamped by `RecurringMeetingService._stamp_occurrence` by name"},
     "TimeEntryListResult": {
-        "total_hours": "an aggregate of the list, not a copy of one record's field",
+        "total_hours": "the sum of `hours`, nulled by hand in `TimeEntryService._sum_hours` while `hours` is hidden",
         "total_hours_truncated": "a flag",
     },
     "WorkPackageListResult": {
@@ -598,6 +609,17 @@ async def test_every_member_of_a_class_without_an_entity_is_classified() -> None
     assert set(NOT_AN_IDENTITY_READ) <= set(found), "a row for a class no read tool returns"
 
 
+def test_no_member_is_both_classified_and_exempt() -> None:
+    """An exemption survives its own fix otherwise: the union check above passes with the member on both sides."""
+    both = [
+        f"{cls_name}.{member}"
+        for cls_name, exempt in sorted(NOT_AN_IDENTITY_READ.items())
+        for member in sorted(set(exempt) & set(READ_IDENTITY_FIELDS.get(cls_name, {})))
+    ]
+
+    assert both == []
+
+
 def test_no_class_of_the_tables_is_frozen() -> None:
     """A frozen class cannot take the `_hidden_keys` stamp: it would be skipped, not hidden."""
     from openproject_ce_mcp import models
@@ -639,9 +661,29 @@ def test_every_owner_is_a_real_field_of_a_hide_entity() -> None:
         assert member in {f.name for f in dataclasses.fields(getattr(models, cls_name))}, (cls_name, member)
 
 
+def _reachable_classes(names: set[str]) -> set[str]:
+    """The names of `models` classes that a return annotation names or reaches through the member types of the
+    classes it names: `execute_query` returns a list result whose rows are the summaries the tables are about."""
+    reached: set[str] = set()
+    pending = [name for name in names if dataclasses.is_dataclass(getattr(models, name, None))]
+    while pending:
+        name = pending.pop()
+        if name in reached:
+            continue
+        reached.add(name)
+        for field in dataclasses.fields(getattr(models, name)):
+            pending += [
+                member
+                for member in re.findall(r"[A-Za-z_]+", str(field.type))
+                if dataclasses.is_dataclass(getattr(models, member, None))
+            ]
+    return reached
+
+
 def test_every_service_that_returns_a_tabled_class_stamps_it() -> None:
-    """A public async method whose return annotation names a class of the tables puts its service under
-    `stamped_results`; otherwise the row of that class is dead."""
+    """A public async method whose return annotation names a class of the tables, or reaches one through the
+    members of the class it names, puts its service under `stamped_results`; otherwise the row of that class is
+    dead."""
     import ast
     from pathlib import Path
 
@@ -662,7 +704,8 @@ def test_every_service_that_returns_a_tabled_class_stamps_it() -> None:
                     or method.returns is None
                 ):
                     continue
-                if set(re.findall(r"[A-Za-z_]+", ast.unparse(method.returns))) & tabled and not decorated:
+                named = set(re.findall(r"[A-Za-z_]+", ast.unparse(method.returns)))
+                if (named | _reachable_classes(named)) & tabled and not decorated:
                     undecorated.append(f"{path.name}:{node.name}.{method.name}")
     assert undecorated == []
 

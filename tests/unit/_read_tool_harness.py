@@ -74,6 +74,8 @@ def item(kind: str, number: int, project_id: int, marker: str) -> dict[str, Any]
         "createdAt": "2026-01-01T00:00:00Z",
         "updatedAt": "2026-01-01T00:00:00Z",
         "active": True,
+        **({"spentTime": "PT3H"} if kind == "WorkPackage" else {}),
+        **({"location": marker, "duration": 2, "notify": True, "spentUnits": "5 units"} if kind == "Thing" else {}),
         "_links": {
             "self": {"href": f"/api/v3/x/{number}"},
             "project": project,

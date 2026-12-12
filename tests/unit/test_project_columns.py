@@ -13,7 +13,7 @@ from openproject_ce_mcp.app.errors import InvalidInputError
 from openproject_ce_mcp.app.policies import hidden_fields
 from openproject_ce_mcp.app.policies.project_query_policy import ensure_query_allowed
 from openproject_ce_mcp.app.services.project_service import ProjectService
-from openproject_ce_mcp.models import ProjectSummary
+from openproject_ce_mcp.models import ProjectDetail, ProjectSummary
 from openproject_ce_mcp.project_columns import (
     COLUMN_FLOORS,
     COLUMN_RESULT_FIELDS,
@@ -110,11 +110,13 @@ def test_every_filter_parameter_of_the_list_is_classified() -> None:
     assert set(FILTER_RESULT_FIELDS) == parameters
 
 
-def test_every_named_result_field_exists_on_the_project_summary() -> None:
+def test_every_named_result_field_exists_on_the_project_summary_or_detail() -> None:
     summary_fields = {field.name for field in dataclasses.fields(ProjectSummary)}
+    detail_fields = {field.name for field in dataclasses.fields(ProjectDetail)}
     named = {f for fields in (*COLUMN_RESULT_FIELDS.values(), *FILTER_RESULT_FIELDS.values()) for f in fields}
 
-    assert named <= summary_fields
+    assert named <= detail_fields
+    assert detail_fields - summary_fields >= {"ancestors"}
 
 
 def _hiding(**kwargs):
@@ -126,6 +128,9 @@ def _hiding(**kwargs):
     [
         ("name", [], ["name"]),
         ("name", [], ["typeahead"]),
+        ("parent_id", [], ["typeahead"]),
+        ("parent_name", [], ["typeahead"]),
+        ("ancestors", [], ["typeahead"]),
         ("name", ["search"], []),
         ("identifier", ["search"], []),
         ("identifier", [], ["identifier"]),
@@ -134,8 +139,10 @@ def _hiding(**kwargs):
         ("created_at", [], ["created_at"]),
         ("updated_at", [], ["updated_at"]),
         ("status", [], ["project_status"]),
+        ("name", [], ["lft"]),
         ("parent_id", [], ["lft"]),
         ("parent_name", [], ["lft"]),
+        ("ancestors", [], ["lft"]),
         ("custom_fields", ["custom_field_filters"], []),
         ("custom_fields", [], ["cf_4"]),
     ],
