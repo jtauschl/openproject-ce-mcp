@@ -3214,6 +3214,21 @@ async def test_add_comment_works_with_read_disabled() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("call", ["list", "search"])
+async def test_a_custom_field_filter_is_refused_while_the_group_members_are_hidden(call: str) -> None:
+    settings = dataclasses.replace(make_settings(), hidden_fields={"group": ("members",)})
+    service, api = _service(settings=settings)
+    arguments: dict[str, Any] = {"custom_field_filters": {"cf_3": {"operator": "=", "values": ["me"]}}}
+    if call == "search":
+        arguments["search"] = "x"
+
+    with pytest.raises(InvalidInputError, match="group field 'members' is hidden"):
+        await getattr(service, call)(**arguments)
+
+    assert api.list_calls == []
+
+
+@pytest.mark.asyncio
 async def test_list_custom_field_filters_plain_value_int_format() -> None:
     # "Plain-value" representative per the ticket's acceptance criterion.
     service, api = _service()

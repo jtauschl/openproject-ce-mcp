@@ -1551,6 +1551,18 @@ async def test_a_write_result_shows_the_attributes_of_the_committed_project_scop
 
 
 @pytest.mark.asyncio
+async def test_a_custom_field_filter_is_refused_while_the_group_members_are_hidden() -> None:
+    api = _FakeProjectApi()
+    settings = dataclasses.replace(make_settings(), hidden_fields={"group": ("members",)})
+    service = _service(api, settings=settings)
+
+    with pytest.raises(InvalidInputError, match="group field 'members' is hidden"):
+        await service.list(custom_field_filters={"cf_3": {"operator": "=", "values": ["x"]}})
+
+    assert api.list_calls == []
+
+
+@pytest.mark.asyncio
 async def test_list_passes_the_custom_field_filters_and_the_order_to_the_api() -> None:
     api = _FakeProjectApi()
     service = _service(api)

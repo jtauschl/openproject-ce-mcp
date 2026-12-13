@@ -20,8 +20,8 @@ from ..policies import hidden_fields
 from ..policies.custom_field_keys import looks_like_custom_key
 from ..policies.identity_fields import ROW_KEYS
 from ..policies.scope import id_from_href
-from ..policies.stored_query_policy import filter_values_withheld
-from ..stored_query import filter_key_of
+from ..policies.stored_query_policy import filter_value_refusal, filter_values_withheld
+from ..stored_query import filter_key_of, filter_values_of
 from ._custom_field_masking import without_hidden_custom_fields
 
 # The entities whose form echo carries the filters of a stored query (`filters[]`).
@@ -29,15 +29,21 @@ STORED_QUERY_ECHO_ENTITIES = frozenset({"board"})
 
 
 def without_hidden_filter_values(payload: dict[str, Any], *, settings: Settings) -> dict[str, Any]:
-    """The echo of a stored query with the values of every filter whose owner is hidden left out: the scalar `values`
-    and `_links.values` (the server renders one of them per filter). Key, operator and the rest of the filter stay,
-    so the caller sees that a filter is there but not what it selects."""
+    """The echo of a stored query with the values of every filter left out whose owner is hidden or that holds the id of
+    a hidden entity: the scalar `values` and `_links.values` (the server renders one of them per filter). Key, operator
+    and the rest of the filter stay, so the caller sees that a filter is there but not what it selects."""
     filters = payload.get("filters")
     if not isinstance(filters, list):
         return payload
 
+    def values_unusable(item: dict[str, Any]) -> bool:
+        key = filter_key_of(item) or ""
+        return filter_values_withheld(key, settings=settings) or (
+            filter_value_refusal(key, filter_values_of(item), settings=settings) is not None
+        )
+
     def shown(item: Any) -> Any:
-        if not isinstance(item, dict) or not filter_values_withheld(filter_key_of(item) or "", settings=settings):
+        if not isinstance(item, dict) or not values_unusable(item):
             return item
         masked = {key: value for key, value in item.items() if key != "values"}
         if isinstance(masked.get("_links"), dict):

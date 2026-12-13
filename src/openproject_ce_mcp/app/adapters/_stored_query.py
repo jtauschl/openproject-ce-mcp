@@ -9,42 +9,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ..stored_query import (
-    LinkValue,
-    StoredFilter,
-    StoredQuery,
-    StoredSort,
-    StoredValue,
-    UnidentifiedValue,
-    filter_key_of,
-    link_slug,
-)
+from ..stored_query import StoredFilter, StoredQuery, StoredSort, filter_key_of, filter_values_of, link_slug
 
 # OpenProject renders a project link from the workspace type of the project (`/projects` and on 17.x `/programs` or
 # `/portfolios`), all in one id space.
 _PROJECT_HREF = re.compile(r"/(?:projects|programs|portfolios)/[1-9][0-9]*\Z")
-
-
-def _linked_value(link: Any) -> LinkValue | UnidentifiedValue | None:
-    """A linked value by its href; the server renders `href: nil` for an object class without a path helper, then the
-    title (the object's name) is all there is and names no record. Neither: unknown."""
-    if not isinstance(link, dict):
-        return None
-    if isinstance(link.get("href"), str):
-        return LinkValue(link["href"])
-    return UnidentifiedValue(link["title"]) if isinstance(link.get("title"), str) else None
-
-
-def _values(item: dict[str, Any], item_links: dict[str, Any]) -> tuple[StoredValue, ...] | None:
-    """What the filter compares against, as the server renders it: the scalar `values` and the linked values. None when
-    a member is present in a shape this reader does not know, so that two unknown values never read as equal."""
-    scalars, linked = item.get("values", []), item_links.get("values", [])
-    if not isinstance(scalars, list) or not isinstance(linked, list):
-        return None
-    linked_values = [_linked_value(link) for link in linked]
-    if None in linked_values:
-        return None
-    return (*(str(value) for value in scalars), *(value for value in linked_values if value is not None))
 
 
 def read_stored_query(payload: dict[str, Any]) -> StoredQuery | None:
@@ -70,7 +39,7 @@ def read_stored_query(payload: dict[str, Any]) -> StoredQuery | None:
         key, operator, values = (
             filter_key_of(item),
             link_slug(item_links.get("operator")),
-            _values(item, item_links),
+            filter_values_of(item),
         )
         if key is None or operator is None or values is None:
             return None

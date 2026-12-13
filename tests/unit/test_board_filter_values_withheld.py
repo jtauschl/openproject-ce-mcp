@@ -549,6 +549,16 @@ async def test_a_get_board_shows_no_value_of_a_filter_with_a_hidden_owner(hidden
 
 
 @pytest.mark.asyncio
+async def test_hiding_the_id_of_an_entity_keeps_the_title_of_its_value_in_a_get_board() -> None:
+    service, http_client = _service(_stored_router(_board_of_three()), hidden_fields={"user": ("id",)})
+    async with http_client:
+        shown = _to_payload(await service.get(1), elide_none=False)
+
+    by_key = {item["key"]: item for item in shown["filters"]}
+    assert by_key["assignee"]["values"] == [ALICE]
+
+
+@pytest.mark.asyncio
 async def test_a_confirmed_update_and_a_delete_show_no_value_of_a_filter_with_a_hidden_owner() -> None:
     sent: list[dict[str, Any]] = []
     service, http_client = _service(_stored_router(_board_of_three(), sent=sent), **_hiding("assignee"))

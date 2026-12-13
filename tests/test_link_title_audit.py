@@ -11,7 +11,7 @@ from __future__ import annotations
 import ast
 
 import pytest
-from _source_scan import ADAPTERS, constant_key_reads, matching_nodes, reads_key
+from _source_scan import ADAPTERS, APP, constant_key_reads, matching_nodes, reads_key
 
 _INSTANCE_WIDE = "the resource is seen alike by every user of the instance"
 _ANCHOR = "the project the record itself belongs to, which the service checks"
@@ -121,7 +121,7 @@ _OWN = "the record's own title, not a link"
 _INSTANCE = "names a resource every user of the instance sees alike"
 _REDUCED_BY_SERVICE = "the service leaves it out for a project the read scope does not cover"
 OTHER_TITLE_READS: dict[str, str] = {
-    "_stored_query.py:_linked_value": "only compared for equality inside the stored definition, never output or logged",
+    "stored_query.py:_linked_value": "only compared for equality inside the stored definition, never output or logged",
     "httpx_backlog_bucket_api.py:_defining_workspace_link": "the defining project, checked per record by the policy",
     "httpx_sprint_api.py:_defining_workspace_link": "the defining project, checked per record by the policy",
     "httpx_document_api.py:normalize_document": _OWN,
@@ -156,7 +156,7 @@ OTHER_TITLE_READS: dict[str, str] = {
 
 
 def _other_title_reads() -> dict[str, int]:
-    return constant_key_reads(("title", "displayId", "display_id"))
+    return constant_key_reads(("title", "displayId", "display_id"), directories=(ADAPTERS, APP))
 
 
 def test_every_other_read_of_a_title_or_display_id_is_classified() -> None:

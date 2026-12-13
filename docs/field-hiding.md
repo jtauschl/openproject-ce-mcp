@@ -128,18 +128,35 @@ is (a rename, other columns) is not judged again, so a board stored before the f
 `execute_query` still refuses to run it; an update that changes the selection (a filter or its values, the sort,
 the group-by, the project or the subproject expansion) is judged on the merge with what is stored. A stored value that
 the server renders without a reference (a deleted user) names no record, so a board that holds one is judged on every
-update, and is refused if (and only if) its selection uses a hidden field. `get_board` shows the filter key, not rows.
+update, and is refused while any hide setting is active (a value the server renders without a reference is one this server cannot read). `get_board` shows the filter key, not rows.
 While a hide setting is active, a filter whose own field is hidden (the owners of its key, a hidden custom field, the
 text `search` while a custom field is hidden, or a key this server does not know) shows no values: the write echo
 leaves out its `values` and `_links.values`, and `get_board` and the `result` of a write leave out its `values`. The
 filter's key, name and operator stay, so the caller sees that the filter is there but not what it selects. The commit
 still sends the stored values.
 
+A stored filter also selects by the id its value holds, and the row shows the record by its name only, so the id is an
+owner of the value. The value decides, not the key: a value that links to a user is closed by `user` `id`, `principal`
+`id` and `watcher` `id`; a group by `group` `id` and `principal` `id`; a placeholder user by `principal` `id`; a version,
+project (a program or portfolio included), status, type, priority, category, sprint, backlog bucket, role, custom
+option, project phase definition or work package by its own `id`. The ids of the two storage filters (`storage`,
+`linkableToStorage`) are plain values and are closed by storage `id`. This holds for a custom field filter and for
+`sharedWithUser` as well. The value `me`, a templated work package value, the items of a hierarchy field, the budgets
+and the backlog types name no id that a setting hides. A value this server cannot read (a deleted or system user, an
+unknown collection) is refused while any hide setting is active. The price is wide on purpose: while `status` `id` is
+hidden, every stored query that filters by a status is refused, and the write echo leaves out the values of that filter;
+`get_board` and the `result` of a write show titles only and keep the rule of the key. A custom field filter that holds a
+user, a group or `me` is also refused while `group` `members` is hidden: the server expands such a value by the group
+membership, both ways.
+
 A hidden custom field column is closed the same way: with `custom_fields` named in the entity's
 hide setting, or the field matched by `OPENPROJECT_HIDE_CUSTOM_FIELDS`, a `cf_<N>` entry in
 `sort_by`, `group_by` or `custom_field_filters` is refused on work packages and projects. Naming
 `custom_fields` in `OPENPROJECT_HIDE_WORK_PACKAGE_FIELDS` or `OPENPROJECT_HIDE_PROJECT_FIELDS` also
-refuses writes to `custom_fields` on that entity.
+refuses writes to `custom_fields` on that entity. This server does not read the format of a field, so a `cf_<N>` sort or group (a custom
+field of the user format orders by the person's mail) is also refused while `user` `email` or `principal` `email` is
+hidden, whatever the format, and the typed `custom_field_filters` of work packages and projects (a user field expands
+by group membership) are refused while `group` `members` is hidden, whatever the format.
 
 ## Order of a list
 
@@ -561,7 +578,7 @@ tool is about belongs to that record's entity.
   `budget`; any other collection, `placeholder_users` included, reads `record`), and a value that is no link reads
   `record (name withheld)`. The reference the server sent is never shown, in scope or not. A write preview of the
   board still echoes the stored references of the filters whose field is visible, in or out of the read scope (a known
-  limit of every write preview, tracked on its own); the values of a filter whose field is hidden are left out.
+  limit of every write preview, tracked on its own); the values of a filter are left out when its field is hidden, when a value holds the id of a hidden entity, when a custom field filter's group expansion is hidden, or when a value cannot be read.
 
 ## Known limits
 
@@ -573,16 +590,16 @@ stays open until it is closed on its own:
   (`latest_activity_at` is the latest of the `updated_at` of the project, its work packages, time entries, meetings,
   news and other records, and the news shows it as `created_at`; `required_disk_space` adds up the attachment sizes
   among others), and hiding those fields does not close the sort. `project_phase_<id>` joins the active phases.
-- `custom_field_filters` and the `cf_<id>` sort of a custom field of the user or version format select or order by a
-  member of that record (a group, a mail, a version name), not by the value the row shows.
+- A custom field of the hierarchy or weighted list format selects and orders by the item tree and its position, and the
+  enablement of a custom field is joined by the filter; no setting names them. The `calculated_value` derivation is not
+  judged. On 16.0 to 17.0 a user field filter has no group expansion, so it is refused for nothing there.
+- An id a caller types by hand in a list or search call (`assignee` `5`) is the caller's own value: with `user` `id` hidden it still returns rows
+  that show the assignee's name, so the id-to-name link stays open. A saved query whose server-side reduction drops
+  values the user may not see (project membership, version sharing) is not judged.
 - `list_versions` and `list_sprints` bound to a project select the versions and sprints through the project hierarchy
   and the sharing, and `get_project_work_package_context` lists the versions of its project without the refusal that
   `list_versions` applies while a version `defining_project` or `sharing` is hidden.
 - `list_types` and the filter schema list with a project select the types the project enables.
-- Every stored filter whose values are ids of another record selects by ids that the row shows as names only: an
-  assignee, a role, a group, a category, a sprint, a status, a type, a watcher, a version, a project (`subprojectId`,
-  `onlySubproject`), an author, a responsible user, a priority, a shared-with user, and the storage ids that
-  `linkableToStorage` compares.
 - The `derived_*` members of a work package (`derived_estimated_time`, `derived_remaining_time`, `derived_start_date`,
   `derived_due_date`, `derived_percentage_done`) include the values of its descendants: hiding `estimated_time`,
   `remaining_time`, `start_date`, `due_date` or `percentage_done` does not hide them; hide each `derived_*` member by
