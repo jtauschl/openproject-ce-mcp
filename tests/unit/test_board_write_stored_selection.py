@@ -18,7 +18,7 @@ from test_app_query_execution_service import _service as _execution_service
 
 from openproject_ce_mcp.app.errors import InvalidInputError
 from openproject_ce_mcp.app.policies import stored_query_policy
-from openproject_ce_mcp.app.stored_query import StoredFilter, StoredQuery, StoredSort
+from openproject_ce_mcp.app.stored_query import LinkValue, StoredFilter, StoredQuery, StoredSort, UnidentifiedValue
 
 BY_ASSIGNEE = dataclasses.replace(PLAIN_DEFINITION, filters=(StoredFilter("assignee", "*"),))
 ASSIGNEE_HIDDEN = dataclasses.replace(make_settings(), hidden_fields={"work_package": ("assignee",)})
@@ -106,10 +106,12 @@ async def test_an_update_that_leaves_the_stored_selection_is_not_judged_again() 
 
 @pytest.mark.asyncio
 async def test_an_update_that_changes_only_a_filter_value_of_a_hidden_field_is_refused() -> None:
-    stored = dataclasses.replace(BY_ASSIGNEE, filters=(StoredFilter("assignee", "=", ("/api/v3/users/5",)),))
+    stored = dataclasses.replace(BY_ASSIGNEE, filters=(StoredFilter("assignee", "=", (LinkValue("/api/v3/users/5"),)),))
     api = _api(stored=stored)
     api.update_form_follows_stored = False
-    api.form_definition = dataclasses.replace(stored, filters=(StoredFilter("assignee", "=", ("/api/v3/users/7",)),))
+    api.form_definition = dataclasses.replace(
+        stored, filters=(StoredFilter("assignee", "=", (LinkValue("/api/v3/users/7"),)),)
+    )
 
     with pytest.raises(InvalidInputError) as refusal:
         await _service(api, settings=ASSIGNEE_HIDDEN).update(board_id=1, filters=[{"_links": {}}], confirm=True)
@@ -226,3 +228,89 @@ async def test_a_board_create_and_execute_query_agree_for_every_filter_and_owner
         await _service(_api(echo=definition), settings=settings).create(name="Board", project="demo")
 
     assert str(write_refusal.value) == str(run_refusal.value)
+
+
+# --- a change of one part of the selection is judged on its own; an unchanged selection is not ----------------------
+#
+# Each case changes exactly one member of the stored definition, and the part it changes to is the hidden one. The
+# paired case stores that part already and changes nothing: the same settings, no refusal.
+
+
+def _stored_with(**changes) -> StoredQuery:
+    return dataclasses.replace(PLAIN_DEFINITION, **changes)
+
+
+ONE_PART_CASES = {
+    "the direction of a sort": (
+        _stored_with(sort_by=(StoredSort("assignee", "asc"),)),
+        _stored_with(sort_by=(StoredSort("assignee", "desc"),)),
+        ASSIGNEE_HIDDEN,
+        "sort 'assignee'",
+    ),
+    "the column of a sort": (
+        _stored_with(sort_by=(StoredSort("status", "asc"),)),
+        _stored_with(sort_by=(StoredSort("assignee", "asc"),)),
+        ASSIGNEE_HIDDEN,
+        "sort 'assignee'",
+    ),
+    "the group-by": (
+        _stored_with(group_by="status"),
+        _stored_with(group_by="assignee"),
+        ASSIGNEE_HIDDEN,
+        "group 'assignee'",
+    ),
+    "the operator of a filter": (
+        _stored_with(filters=(StoredFilter("status", "="),)),
+        _stored_with(filters=(StoredFilter("status", "o"),)),
+        dataclasses.replace(make_settings(), hidden_fields={"status": ("is_closed",)}),
+        "filter 'status'",
+    ),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("part", ONE_PART_CASES)
+async def test_an_update_that_changes_only_one_part_to_a_hidden_one_is_refused(part: str) -> None:
+    stored, changed, settings, subject = ONE_PART_CASES[part]
+    api = _api(stored=stored)
+    api.update_form_follows_stored = False
+    api.form_definition = changed
+
+    with pytest.raises(InvalidInputError, match=rf"saved query \({subject}\)"):
+        await _service(api, settings=settings).update(board_id=1, name="Renamed", confirm=True)
+    assert api.commit_update_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("part", ONE_PART_CASES)
+async def test_an_update_that_leaves_that_part_as_stored_is_not_judged(part: str) -> None:
+    _, stored, settings, _ = ONE_PART_CASES[part]
+    api = _api(stored=stored, echo=dataclasses.replace(stored))
+
+    result = await _service(api, settings=settings).update(board_id=1, name="Renamed", confirm=True)
+
+    assert result.state == "confirmed"
+
+
+@pytest.mark.asyncio
+async def test_a_stored_value_without_an_identity_is_never_unchanged_so_the_update_is_judged() -> None:
+    """A deleted user renders no href; two such values of one title may be two users, so no two reads are equal."""
+    unidentified = StoredFilter("assignee", "=", (UnidentifiedValue("Deleted user"),))
+    linked = StoredFilter("assignee", "=", (LinkValue("/api/v3/users/5"),))
+    judged = _api(stored=dataclasses.replace(BY_ASSIGNEE, filters=(unidentified,)))
+    judged.update_form_follows_stored = False
+    judged.form_definition = dataclasses.replace(
+        BY_ASSIGNEE, filters=(StoredFilter("assignee", "=", (UnidentifiedValue("Deleted user"),)),)
+    )
+    kept = _api(stored=dataclasses.replace(BY_ASSIGNEE, filters=(linked,)))
+    kept.update_form_follows_stored = False
+    kept.form_definition = dataclasses.replace(
+        BY_ASSIGNEE, filters=(StoredFilter("assignee", "=", (LinkValue("/api/v3/users/5"),)),)
+    )
+
+    with pytest.raises(InvalidInputError) as refusal:
+        await _service(judged, settings=ASSIGNEE_HIDDEN).update(board_id=1, name="Renamed", confirm=True)
+    result = await _service(kept, settings=ASSIGNEE_HIDDEN).update(board_id=1, name="Renamed", confirm=True)
+
+    assert str(refusal.value) == ASSIGNEE_MESSAGE
+    assert result.state == "confirmed"

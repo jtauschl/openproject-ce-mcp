@@ -126,7 +126,14 @@ includes what the server adds, a create without `filters` is judged on the defau
 while the work package `status` or the status `is_closed` is hidden. An update that leaves the stored selection as it
 is (a rename, other columns) is not judged again, so a board stored before the field was hidden stays editable and
 `execute_query` still refuses to run it; an update that changes the selection (a filter or its values, the sort,
-the group-by, the project or the subproject expansion) is judged on the merge with what is stored. `get_board` shows the filter key, not rows.
+the group-by, the project or the subproject expansion) is judged on the merge with what is stored. A stored value that
+the server renders without a reference (a deleted user) names no record, so a board that holds one is judged on every
+update, and is refused if (and only if) its selection uses a hidden field. `get_board` shows the filter key, not rows.
+While a hide setting is active, a filter whose own field is hidden (the owners of its key, a hidden custom field, the
+text `search` while a custom field is hidden, or a key this server does not know) shows no values: the write echo
+leaves out its `values` and `_links.values`, and `get_board` and the `result` of a write leave out its `values`. The
+filter's key, name and operator stay, so the caller sees that the filter is there but not what it selects. The commit
+still sends the stored values.
 
 A hidden custom field column is closed the same way: with `custom_fields` named in the entity's
 hide setting, or the field matched by `OPENPROJECT_HIDE_CUSTOM_FIELDS`, a `cf_<N>` entry in
@@ -553,7 +560,8 @@ tool is about belongs to that record's entity.
   collection reads `<kind> (name withheld)` (`version`, `project`, `work package`, `category`, `custom option`,
   `budget`; any other collection, `placeholder_users` included, reads `record`), and a value that is no link reads
   `record (name withheld)`. The reference the server sent is never shown, in scope or not. A write preview of the
-  board still echoes the stored references of its filters (a known limit of every write preview, tracked on its own).
+  board still echoes the stored references of the filters whose field is visible, in or out of the read scope (a known
+  limit of every write preview, tracked on its own); the values of a filter whose field is hidden are left out.
 
 ## Known limits
 

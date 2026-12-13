@@ -97,7 +97,11 @@ class BoardService:
         self._origin = origin
 
     def _stamp(self, value: Any) -> Any:
-        return hidden_fields.apply_hidden_fields("board", value, settings=self._settings)
+        stamped = hidden_fields.apply_hidden_fields("board", value, settings=self._settings)
+        for board_filter in getattr(stamped, "filters", ()):
+            if stored_query_policy.filter_values_withheld(board_filter.key or "", settings=self._settings):
+                board_filter._hidden_keys = getattr(board_filter, "_hidden_keys", frozenset()) | {"values"}
+        return stamped
 
     def _resolve_query_reference_href(self, reference: str, *, kind: str) -> str:
         normalized = str(reference).strip()

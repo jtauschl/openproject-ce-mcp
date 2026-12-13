@@ -241,7 +241,7 @@ def _board_with_foreign_filters(board_id: int = 1) -> dict[str, Any]:
     )
 
 
-def _service(handler) -> tuple[BoardService, httpx.AsyncClient]:
+def _service(handler, **hide: Any) -> tuple[BoardService, httpx.AsyncClient]:
     http_client = _client(handler)
 
     async def resolve_project_ref(project_ref: str, *, write: bool = False, context=None) -> dict:
@@ -249,7 +249,7 @@ def _service(handler) -> tuple[BoardService, httpx.AsyncClient]:
 
     service = BoardService(
         api=HttpxBoardApi(HttpxTransport(http_client, redact_server_text=False)),
-        settings=dataclasses.replace(make_settings(), read_projects=("demo",), write_projects=("demo",)),
+        settings=dataclasses.replace(make_settings(), read_projects=("demo",), write_projects=("demo",), **hide),
         project_id_to_identifier={6: "demo"},
         resolve_project_ref=resolve_project_ref,
         api_prefix="/api/v3/",
@@ -407,8 +407,8 @@ def test_no_module_imports_without_titles_it_is_used_inside_link_titles_only() -
 BOARD_ADAPTER_HREF_READS = {
     (
         "_normalize_board_filter",
-        4,
-    ): "the filter key and the operator are read as slugs of the filter and operator links",
+        2,
+    ): "the operator is read as the slug of its link (the key is read by `filter_key_of`)",
     ("_filter_value_label", 1): "the collection of the link decides the label; the reference is never shown",
     ("_normalize_query_link_label", 2): "a column, group-by or sort label is the slug of a query property, no record",
     ("normalize_board", 2): "the project id member of the project link; the name is its title",
@@ -431,3 +431,227 @@ def test_every_href_read_of_the_board_adapter_is_a_row_with_a_reason_and_a_count
                 reads[function.name] = reads.get(function.name, 0) + 1
 
     assert set(reads.items()) == set(BOARD_ADAPTER_HREF_READS)
+
+
+# --- the values of a filter whose owner is hidden are withheld on every path --------------------------------------
+#
+# The policy refuses a stored selection that uses a hidden field, except an update that leaves the stored selection as
+# it was. That update still shows the form echo and, once confirmed, the stored board: its filters on a hidden owner
+# must show none of their values, scalar or linked, whatever the key and the owner.
+
+ALICE = "Alice"
+SECRET_WORDS = "secret words"
+
+
+def _scalar_filter(key: str, values: list[Any]) -> dict[str, Any]:
+    return {
+        "_links": {
+            "filter": {"href": f"/api/v3/queries/filters/{key}", "title": key.title()},
+            "operator": {"href": "/api/v3/queries/operators/%3D", "title": "is"},
+        },
+        "values": values,
+    }
+
+
+def _stored(filters: list[dict[str, Any]], board_id: int = 1) -> dict[str, Any]:
+    """A board payload the policy can read: a definition needs the sort, group and subproject members."""
+    board = _board_payload(filters, board_id)
+    board["includeSubprojects"] = False
+    board["_links"].update({"sortBy": [], "groupBy": {"href": None}})
+    return board
+
+
+def _board_of_three(board_id: int = 1) -> dict[str, Any]:
+    return _stored(
+        [
+            _filter("assignee", [_link("/api/v3/users/5", ALICE)]),
+            _scalar_filter("subject", [SECRET_WORDS]),
+            _filter("status", [_link("/api/v3/statuses/1", "Open")]),
+        ],
+        board_id,
+    )
+
+
+def _stored_router(board: dict[str, Any], *, errors: dict[str, str] | None = None, sent: list | None = None):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path.endswith("/form"):
+            form = {"payload": json.loads(request.content or b"{}") | board, "validationErrors": errors or {}}
+            return httpx.Response(200, json={"_embedded": form}, request=request)
+        if request.method == "PATCH":
+            if sent is not None:
+                sent.append(json.loads(request.content))
+            return httpx.Response(200, json=board, request=request)
+        if request.method == "DELETE":
+            return httpx.Response(204, request=request)
+        return httpx.Response(200, json=board, request=request)
+
+    return handler
+
+
+def _hiding(field: str) -> dict[str, Any]:
+    return {"hidden_fields": {"work_package": (field,)}}
+
+
+def _key_of(item: dict[str, Any]) -> str:
+    return item["_links"]["filter"]["href"].rsplit("/", 1)[-1]
+
+
+def _echo_values(item: dict[str, Any]) -> Any:
+    """What an echoed filter carries: the scalar members or the hrefs of the linked ones, None when it has neither."""
+    if "values" in item:
+        return item["values"]
+    if "values" in item["_links"]:
+        return [value["href"] for value in item["_links"]["values"]]
+    return None
+
+
+EXPECTED_ECHO = {"assignee": ["/api/v3/users/5"], "subject": [SECRET_WORDS], "status": ["/api/v3/statuses/1"]}
+# (the hidden field, the key whose values go); `description` closes none of the three filters
+HIDDEN_FIELD_CASES = [("assignee", "assignee"), ("subject", "subject"), ("status", "status"), ("description", None)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("errors", [{}, {"name": "Name can't be blank."}], ids=["preview", "rejected"])
+@pytest.mark.parametrize(("hidden", "withheld"), HIDDEN_FIELD_CASES)
+async def test_an_unchanged_update_echoes_no_value_of_a_filter_with_a_hidden_owner(
+    hidden: str, withheld: str | None, errors: dict[str, str]
+) -> None:
+    service, http_client = _service(_stored_router(_board_of_three(), errors=errors), **_hiding(hidden))
+    async with http_client:
+        result = await service.update(board_id=1, name="Renamed")
+
+    assert result.state == ("rejected" if errors else "preview")
+    shown = {_key_of(item): item for item in result.payload["filters"]}
+    assert set(shown) == set(EXPECTED_ECHO)
+    for key, item in shown.items():
+        if key == withheld:
+            assert _echo_values(item) is None
+            assert not any(text in json.dumps(item) for text in (ALICE, SECRET_WORDS, "users/5", "statuses/1"))
+            assert item["_links"]["filter"]["href"] and item["_links"]["operator"]["href"]
+        else:
+            assert _echo_values(item) == EXPECTED_ECHO[key]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hidden", ["assignee", "status", "description"])
+async def test_a_get_board_shows_no_value_of_a_filter_with_a_hidden_owner(hidden: str) -> None:
+    service, http_client = _service(_stored_router(_board_of_three()), **_hiding(hidden))
+    async with http_client:
+        shown = _to_payload(await service.get(1), elide_none=False)
+
+    by_key = {item["key"]: item for item in shown["filters"]}
+    assert set(by_key) == {"assignee", "subject", "status"}
+    for key, expected in {"assignee": [ALICE], "subject": [], "status": ["Open"]}.items():
+        if key == hidden:
+            assert "values" not in by_key[key]
+        else:
+            assert by_key[key]["values"] == expected
+
+
+@pytest.mark.asyncio
+async def test_a_confirmed_update_and_a_delete_show_no_value_of_a_filter_with_a_hidden_owner() -> None:
+    sent: list[dict[str, Any]] = []
+    service, http_client = _service(_stored_router(_board_of_three(), sent=sent), **_hiding("assignee"))
+    async with http_client:
+        updated = await service.update(board_id=1, name="Renamed", confirm=True)
+        deleted = await service.delete(board_id=1, confirm=True)
+
+    for result in (updated.result, deleted.result):
+        shown = _to_payload(result, elide_none=True)
+        assert ALICE not in json.dumps(shown) and "Open" in json.dumps(shown)
+        assert "values" not in {item["key"]: item for item in shown["filters"]}["assignee"]
+    [body] = sent
+    assert _echo_values(
+        {item["_links"]["filter"]["href"]: item for item in body["filters"]}["/api/v3/queries/filters/assignee"]
+    ) == ["/api/v3/users/5"]
+
+
+@pytest.mark.asyncio
+async def test_the_values_a_commit_sends_are_the_raw_ones() -> None:
+    sent: list[dict[str, Any]] = []
+    service, http_client = _service(_stored_router(_board_of_three(), sent=sent), **_hiding("subject"))
+    async with http_client:
+        await service.update(board_id=1, name="Renamed", confirm=True)
+
+    [body] = sent
+    assert {_key_of(item): _echo_values(item) for item in body["filters"]}["subject"] == [SECRET_WORDS]
+
+
+@pytest.mark.asyncio
+async def test_nothing_is_withheld_while_no_hide_setting_is_active() -> None:
+    service, http_client = _service(_stored_router(_board_of_three()))
+    async with http_client:
+        preview = await service.update(board_id=1, name="Renamed")
+        shown = _to_payload(await service.get(1), elide_none=False)
+
+    assert {_key_of(item): _echo_values(item) for item in preview.payload["filters"]} == EXPECTED_ECHO
+    assert {item["key"]: item["values"] for item in shown["filters"]} == {
+        "assignee": [ALICE],
+        "subject": [],
+        "status": ["Open"],
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_filter_of_an_unknown_key_is_withheld_only_while_a_setting_is_active() -> None:
+    board = _stored([_scalar_filter("noSuchFilter", ["x"]), _filter("noSuchLinked", [_link("/api/v3/users/5", ALICE)])])
+
+    service, http_client = _service(_stored_router(board), **_hiding("description"))
+    async with http_client:
+        hidden_echo = await service.update(board_id=1, name="Renamed")
+        hidden_get = _to_payload(await service.get(1), elide_none=False)
+    service, http_client = _service(_stored_router(board))
+    async with http_client:
+        plain_echo = await service.update(board_id=1, name="Renamed")
+        plain_get = _to_payload(await service.get(1), elide_none=False)
+
+    assert [_echo_values(item) for item in hidden_echo.payload["filters"]] == [None, None]
+    assert all("values" not in item for item in hidden_get["filters"])
+    assert [_echo_values(item) for item in plain_echo.payload["filters"]] == [["x"], ["/api/v3/users/5"]]
+    assert [item["values"] for item in plain_get["filters"]] == [[], [ALICE]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("key", "hide", "other_hide"),
+    [
+        ("customField5", {"hide_custom_fields": ("customField5",)}, {"hide_custom_fields": ("customField6",)}),
+        ("customField5", {"hidden_fields": {"work_package": ("custom_fields",)}}, _hiding("status")),
+        ("search", {"hide_custom_fields": ("customField9",)}, _hiding("status")),
+    ],
+)
+async def test_the_values_of_a_custom_field_filter_and_of_the_text_search_follow_the_custom_field_settings(
+    key: str, hide: dict[str, Any], other_hide: dict[str, Any]
+) -> None:
+    board = _stored([_scalar_filter(key, ["alpha"])])
+    echoes = []
+    for settings in (hide, other_hide):
+        service, http_client = _service(_stored_router(board), **settings)
+        async with http_client:
+            echoes.append(
+                [_echo_values(item) for item in (await service.update(board_id=1, name="Renamed")).payload["filters"]]
+            )
+
+    assert echoes[0] == [None]
+    assert echoes[1] == [["alpha"]]
+
+
+def _owner_pairs() -> list[tuple[str, str, str]]:
+    from openproject_ce_mcp.app.policies.stored_query_policy import STORED_FILTER_OWNERS
+
+    return sorted((key, entity, field) for key, owners in STORED_FILTER_OWNERS.items() for entity, field in owners)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("key", "entity", "field"), _owner_pairs())
+async def test_every_filter_withholds_its_values_while_any_of_its_owners_is_hidden(
+    key: str, entity: str, field: str
+) -> None:
+    board = _stored([_scalar_filter(key, ["x"]), _filter(key, [_link("/api/v3/users/5", ALICE)])])
+    service, http_client = _service(_stored_router(board), hidden_fields={entity: (field,)})
+    async with http_client:
+        echo = await service.update(board_id=1, name="Renamed")
+        shown = _to_payload(await service.get(1), elide_none=False)
+
+    assert [_echo_values(item) for item in echo.payload["filters"]] == [None, None]
+    assert all("values" not in item for item in shown["filters"])

@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 from openproject_ce_mcp.app.adapters.httpx_query_execution_api import HttpxQueryExecutionApi
-from openproject_ce_mcp.app.stored_query import StoredFilter, StoredQuery, StoredSort
+from openproject_ce_mcp.app.stored_query import LinkValue, StoredFilter, StoredQuery, StoredSort, UnidentifiedValue
 from openproject_ce_mcp.app.transport.httpx_transport import HttpxTransport
 
 BASE_URL = "https://op.example.com"
@@ -77,7 +77,7 @@ async def _definition(payload: dict[str, Any]) -> StoredQuery | None:
 async def test_the_definition_is_read_from_a_real_shaped_response() -> None:
     assert await _definition(_payload()) == StoredQuery(
         filters=(
-            StoredFilter("status", "=", ("/api/v3/statuses/7",)),
+            StoredFilter("status", "=", (LinkValue("/api/v3/statuses/7"),)),
             StoredFilter("dueDate", "<>d"),
             StoredFilter("customField5", "o"),
         ),
@@ -122,24 +122,58 @@ async def test_a_filter_carries_its_scalar_and_its_linked_values_and_the_project
     definition = await _definition(payload)
 
     assert definition is not None
-    assert [f.values for f in definition.filters] == [("alpha", "5"), ("/api/v3/users/5",)]
+    assert [f.values for f in definition.filters] == [("alpha", "5"), (LinkValue("/api/v3/users/5"),)]
     assert definition.project_href == "/api/v3/projects/3"
 
 
 @pytest.mark.asyncio
-async def test_a_linked_value_without_a_path_is_read_by_its_title_so_two_such_values_differ() -> None:
-    """The server renders `href: nil` for a value object class without a path helper; the title is its name."""
+async def test_a_linked_value_without_a_path_carries_its_title_and_equals_no_other_read_of_it() -> None:
+    """The server renders `href: nil` for a value object class without a path helper (a deleted user); the title is
+    its name and no identity: two such values of one title may be two records, so no two reads of them are equal."""
 
     def definition_of(title: str):
         payload = _payload()
         payload["filters"] = [_filter("assignee", "%3D", [{"href": None, "title": title}])]
         return _definition(payload)
 
-    first, second = await definition_of("Alice"), await definition_of("Bob")
+    first, again, other = (
+        await definition_of("Deleted user"),
+        await definition_of("Deleted user"),
+        await definition_of("Bob"),
+    )
 
-    assert first is not None and second is not None
-    assert first.filters[0].values == ("title:Alice",)
-    assert first != second
+    assert first is not None and again is not None and other is not None
+    [value] = first.filters[0].values
+    assert isinstance(value, UnidentifiedValue) and value.title == "Deleted user"
+    assert first != again
+    assert first != other
+
+
+@pytest.mark.asyncio
+async def test_two_reads_of_a_definition_whose_values_all_have_an_identity_are_equal() -> None:
+    payload = _payload()
+    payload["filters"] = [
+        {**_filter("subject", "~"), "values": ["alpha"]},
+        _filter("assignee", "%3D", [{"href": "/api/v3/users/5"}]),
+    ]
+
+    assert await _definition(payload) == await _definition(copy.deepcopy(payload))
+
+
+@pytest.mark.asyncio
+async def test_a_scalar_and_a_link_of_the_same_text_are_different_values() -> None:
+    def definition_of(filter_item: dict[str, Any]):
+        payload = _payload()
+        payload["filters"] = [filter_item]
+        return _definition(payload)
+
+    scalar = await definition_of({**_filter("subject", "~"), "values": ["/api/v3/users/5"]})
+    linked = await definition_of(_filter("subject", "~", [{"href": "/api/v3/users/5"}]))
+    titled = await definition_of({**_filter("subject", "~"), "values": ["title:Alice"]})
+    untitled = await definition_of(_filter("subject", "~", [{"href": None, "title": "Alice"}]))
+
+    assert scalar != linked
+    assert titled != untitled
 
 
 @pytest.mark.asyncio
