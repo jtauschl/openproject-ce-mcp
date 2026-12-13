@@ -22,6 +22,8 @@ from openproject_ce_mcp.app.policies.stored_query_policy import (
     STORED_COLUMN_OWNERS,
     STORED_FILTER_OWNERS,
     ensure_stored_query_allowed,
+    filter_key_refusal,
+    filter_values_withheld,
 )
 from openproject_ce_mcp.app.policies.stored_query_policy import (
     OPERATORS_WITHOUT_OWNERS as POLICY_OPERATORS_WITHOUT_OWNERS,
@@ -530,3 +532,93 @@ def test_an_explicit_project_filter_expands_to_the_descendants_whatever_the_subp
         ensure_stored_query_allowed(definition, settings=_hiding("project", "parent_id"))
 
     assert str(refusal.value) == _refusal("project", "parent_id", "it includes subprojects")
+
+
+# --- the values of a filter are withheld by the key alone ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("key", "entity", "field"),
+    [(key, entity, field) for key, pairs in sorted(FILTER_OWNERS.items()) for entity, field in pairs],
+)
+def test_the_values_of_a_filter_are_withheld_while_one_of_its_owners_is_hidden(
+    key: str, entity: str, field: str
+) -> None:
+    assert filter_values_withheld(key, settings=_hiding(entity, field)) is True
+    assert filter_values_withheld(key, settings=_hiding(entity, UNRELATED)) is False
+    assert filter_values_withheld(key, settings=make_settings()) is False
+
+
+@pytest.mark.parametrize("key", sorted(NOT_HIDEABLE))
+def test_the_values_of_a_filter_no_field_shows_are_never_withheld(key: str) -> None:
+    assert filter_values_withheld(key, settings=_hiding(WP, UNRELATED)) is False
+
+
+def test_the_values_of_an_unknown_key_are_withheld_only_while_a_setting_is_active() -> None:
+    assert filter_values_withheld("noSuchFilter", settings=_hiding(WP, UNRELATED)) is True
+    assert filter_values_withheld("", settings=_hiding(WP, UNRELATED)) is True
+    assert filter_values_withheld("noSuchFilter", settings=make_settings()) is False
+
+
+@pytest.mark.parametrize(
+    ("key", "settings", "withheld"),
+    [
+        ("customField5", dataclasses.replace(make_settings(), hide_custom_fields=("customField5",)), True),
+        ("customField6", dataclasses.replace(make_settings(), hide_custom_fields=("customField5",)), False),
+        ("customField6", _hiding(WP, "custom_fields"), True),
+        ("customField6", make_settings(), False),
+        ("search", dataclasses.replace(make_settings(), hide_custom_fields=("x",)), True),
+        ("search", _hiding(WP, "custom_fields"), True),
+        ("search", _hiding(WP, UNRELATED), False),
+    ],
+)
+def test_the_values_of_a_custom_field_filter_and_of_the_text_search_follow_the_custom_field_settings(
+    key: str, settings: Any, withheld: bool
+) -> None:
+    assert filter_values_withheld(key, settings=settings) is withheld
+
+
+def test_the_values_of_a_filter_are_withheld_exactly_when_the_key_is_refused() -> None:
+    """The consistency of the two predicates only; the claim that a filter's values are withheld is pinned per key and
+    per owner above and by the service-level tests of the board paths."""
+    keys = [*FILTER_OWNERS, *NOT_HIDEABLE, "customField5", "noSuchFilter"]
+    for key in keys:
+        for entity, field in (*FILTER_OWNERS.get(key, ()), (WP, UNRELATED)):
+            settings = _hiding(entity, field)
+            assert filter_values_withheld(key, settings=settings) is (
+                filter_key_refusal(key, settings=settings) is not None
+            )
+
+
+def test_the_values_of_a_filter_follow_its_key_not_its_operator() -> None:
+    """The operators that name a state (`o`, `c`, `l`) and `!*` of the subproject filter carry no values, so the extra
+    owners they add (`status.is_closed`) do not decide which values are withheld."""
+    assert filter_values_withheld("status", settings=_hiding(WP, "status")) is True
+    assert filter_values_withheld("status", settings=_hiding("status", "is_closed")) is False
+    assert filter_values_withheld("subprojectId", settings=_hiding(WP, "project")) is True
+
+
+@pytest.mark.parametrize(
+    ("key", "hidden", "message"),
+    [
+        (
+            "status",
+            {WP: ("status",), "status": ("is_closed",)},
+            _refusal(WP, "status", "filter 'status'"),
+        ),
+        (
+            "version",
+            {WP: ("version",), "version": ("status",)},
+            _refusal(WP, "version", "filter 'version'"),
+        ),
+    ],
+)
+def test_a_state_operator_names_the_owner_of_the_key_before_the_owner_of_the_state(
+    key: str, hidden: dict[str, tuple[str, ...]], message: str
+) -> None:
+    settings = dataclasses.replace(make_settings(), hidden_fields=hidden)
+
+    with pytest.raises(InvalidInputError) as refusal:
+        ensure_stored_query_allowed(_definition(filters=(StoredFilter(key, "o"),)), settings=settings)
+
+    assert str(refusal.value) == message

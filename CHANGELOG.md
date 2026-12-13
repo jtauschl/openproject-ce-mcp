@@ -149,6 +149,7 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - Read results no longer repeat a hidden field's value outside its record (batch `id`, costs, attachments, `url`s, project copies, `ancestors` rows); batch items gain `index`.
 - Records the server sends without a name are labelled `Unnamed <kind>`, no longer with a text built from their id, which repeated a hidden `id`.
 - A project allowlist pattern matches the trimmed name of a project in every path, as it does in a list.
+- `get_board`, `update_board` previews and board write results no longer show the values of a filter whose field is hidden.
 - Server error texts, `validation_errors`, rejected commits and bulk items no longer name a field hidden by `OPENPROJECT_HIDE_*`; a name pattern now redacts work package errors.
 - `list_boards` honours `offset` and `limit`: without a filter it ignored both, because the boards collection is unpaginated.
 - `list_reminders` takes `offset` and `limit`: it returned the first page with a `next_offset` the caller could not pass back.

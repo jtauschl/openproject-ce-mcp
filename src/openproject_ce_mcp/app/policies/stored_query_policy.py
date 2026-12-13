@@ -179,18 +179,30 @@ def _refuse_owner(entity: str, field: str, subject: str) -> InvalidInputError:
     )
 
 
-def _ensure_owners(owners: Owners, subject: str, *, settings: Settings) -> None:
+def _owners_refusal(owners: Owners, subject: str, *, settings: Settings) -> InvalidInputError | None:
     hidden = _hidden(owners, settings=settings)
-    if hidden is not None:
-        raise _refuse_owner(*hidden, subject)
+    return None if hidden is None else _refuse_owner(*hidden, subject)
 
 
-def _ensure_custom_field(column: str, subject: str, *, settings: Settings) -> None:
+def _ensure_owners(owners: Owners, subject: str, *, settings: Settings) -> None:
+    refusal = _owners_refusal(owners, subject, settings=settings)
+    if refusal is not None:
+        raise refusal
+
+
+def _custom_field_refusal(column: str, subject: str, *, settings: Settings) -> InvalidInputError | None:
     if hidden_fields.custom_field_column_hidden(column, entity="work_package", settings=settings):
-        raise InvalidInputError(
+        return InvalidInputError(
             f"OpenProject custom field '{column}' is hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS or by the custom_fields "
             f"field of the work package hide setting and cannot be used by the saved query ({subject})."
         )
+    return None
+
+
+def _ensure_custom_field(column: str, subject: str, *, settings: Settings) -> None:
+    refusal = _custom_field_refusal(column, subject, settings=settings)
+    if refusal is not None:
+        raise refusal
 
 
 def _unknown(subject: str) -> InvalidInputError:
@@ -200,24 +212,39 @@ def _unknown(subject: str) -> InvalidInputError:
     )
 
 
-def _ensure_filter(key: str, operator: str, *, settings: Settings) -> None:
+def filter_key_refusal(key: str, *, settings: Settings) -> InvalidInputError | None:
+    """Why a filter of this key cannot be used while a field is hidden, or None: a hidden owner of its key, a hidden
+    custom field, the text `search` while a custom field is hidden, or a key this MCP does not know. The key alone,
+    whatever the operator; the caller decides whether any setting is active."""
     subject = f"filter '{key}'"
     custom_field = _CUSTOM_FIELD_FILTER.match(key)
     if custom_field:
-        _ensure_custom_field(f"cf_{custom_field.group(1)}", subject, settings=settings)
-    elif key in STORED_FILTER_OWNERS:
-        if (key, operator) in OPERATORS_WITHOUT_OWNERS:
-            return
+        return _custom_field_refusal(f"cf_{custom_field.group(1)}", subject, settings=settings)
+    if key in STORED_FILTER_OWNERS:
         if key == "search" and settings.hide_custom_fields:
-            raise InvalidInputError(
+            return InvalidInputError(
                 f"OpenProject custom fields are hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS and the saved query's text "
                 f"search ({subject}) matches their values."
             )
-        _ensure_owners(
-            STORED_FILTER_OWNERS[key] + STATE_OPERATOR_OWNERS.get((key, operator), ()), subject, settings=settings
-        )
-    elif key not in NOT_HIDEABLE_FILTERS:
-        raise _unknown(subject)
+        return _owners_refusal(STORED_FILTER_OWNERS[key], subject, settings=settings)
+    return None if key in NOT_HIDEABLE_FILTERS else _unknown(subject)
+
+
+def filter_values_withheld(key: str, *, settings: Settings) -> bool:
+    """True when the values of a stored filter of this key are not shown: a setting is active and the key's own owners
+    are hidden (or the key is not known). The operators that add owners (`o`, `c`, `l`) and `!*` of the subproject
+    filter carry no values, so the key alone decides."""
+    return hidden_fields.any_hide_active(settings) and filter_key_refusal(key, settings=settings) is not None
+
+
+def _ensure_filter(key: str, operator: str, *, settings: Settings) -> None:
+    if key in STORED_FILTER_OWNERS and (key, operator) in OPERATORS_WITHOUT_OWNERS:
+        return
+    refusal = filter_key_refusal(key, settings=settings) or _owners_refusal(
+        STATE_OPERATOR_OWNERS.get((key, operator), ()), f"filter '{key}'", settings=settings
+    )
+    if refusal is not None:
+        raise refusal
 
 
 def _ensure_column(use: str, api_name: str, *, settings: Settings) -> None:

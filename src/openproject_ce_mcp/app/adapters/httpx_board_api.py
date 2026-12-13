@@ -28,6 +28,7 @@ from typing import Any
 from ...models import BoardDetail, BoardFilter, BoardSummary
 from ..link_titles import KEPT_TITLE_COLLECTIONS, collection_of
 from ..ports.board_api import BoardFormResult, BoardRecord
+from ..stored_query import filter_key_of
 from ..transport.protocol import Transport
 from ._stored_query import read_stored_query
 from ._text import SUBJECT_LIMIT, unnamed, withheld_label_for
@@ -69,9 +70,8 @@ def _normalize_filter_values(values: Any) -> list[str]:
 
 def _normalize_board_filter(payload: dict[str, Any]) -> BoardFilter:
     links = payload.get("_links", {})
-    key = _slug_from_href(links.get("filter", {}).get("href"))
     return BoardFilter(
-        key=key,
+        key=filter_key_of(payload),
         name=_link_title(links.get("filter")),
         operator=_link_title(links.get("operator")) or _slug_from_href(links.get("operator", {}).get("href")),
         values=_normalize_filter_values(links.get("values")),

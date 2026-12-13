@@ -8,32 +8,34 @@ from __future__ import annotations
 
 import re
 from typing import Any
-from urllib.parse import unquote
 
-from ..stored_query import StoredFilter, StoredQuery, StoredSort
+from ..stored_query import (
+    LinkValue,
+    StoredFilter,
+    StoredQuery,
+    StoredSort,
+    StoredValue,
+    UnidentifiedValue,
+    filter_key_of,
+    link_slug,
+)
 
 # OpenProject renders a project link from the workspace type of the project (`/projects` and on 17.x `/programs` or
 # `/portfolios`), all in one id space.
 _PROJECT_HREF = re.compile(r"/(?:projects|programs|portfolios)/[1-9][0-9]*\Z")
 
 
-def _slug(link: Any) -> str | None:
-    """The last path segment of a `{"href": ...}` link, URL-unescaped (`/api/v3/queries/operators/%3D` is `=`)."""
-    href = link.get("href") if isinstance(link, dict) else None
-    return (unquote(href.rsplit("/", 1)[-1]) if isinstance(href, str) else "") or None
-
-
-def _linked_value(link: Any) -> str | None:
+def _linked_value(link: Any) -> LinkValue | UnidentifiedValue | None:
     """A linked value by its href; the server renders `href: nil` for an object class without a path helper, then the
-    title (the object's name) stands for it. Neither: unknown."""
+    title (the object's name) is all there is and names no record. Neither: unknown."""
     if not isinstance(link, dict):
         return None
     if isinstance(link.get("href"), str):
-        return str(link["href"])
-    return f"title:{link['title']}" if isinstance(link.get("title"), str) else None
+        return LinkValue(link["href"])
+    return UnidentifiedValue(link["title"]) if isinstance(link.get("title"), str) else None
 
 
-def _values(item: dict[str, Any], item_links: dict[str, Any]) -> tuple[str, ...] | None:
+def _values(item: dict[str, Any], item_links: dict[str, Any]) -> tuple[StoredValue, ...] | None:
     """What the filter compares against, as the server renders it: the scalar `values` and the linked values. None when
     a member is present in a shape this reader does not know, so that two unknown values never read as equal."""
     scalars, linked = item.get("values", []), item_links.get("values", [])
@@ -66,8 +68,8 @@ def read_stored_query(payload: dict[str, Any]) -> StoredQuery | None:
         if not isinstance(item, dict) or not isinstance(item_links, dict):
             return None
         key, operator, values = (
-            _slug(item_links.get("filter")),
-            _slug(item_links.get("operator")),
+            filter_key_of(item),
+            link_slug(item_links.get("operator")),
             _values(item, item_links),
         )
         if key is None or operator is None or values is None:
@@ -75,11 +77,11 @@ def read_stored_query(payload: dict[str, Any]) -> StoredQuery | None:
         filters.append(StoredFilter(key=key, operator=operator, values=values))
     sorts = []
     for item in raw_sorts:
-        column, _, direction = (_slug(item) or "").rpartition("-")
+        column, _, direction = (link_slug(item) or "").rpartition("-")
         if not column or direction not in ("asc", "desc"):
             return None
         sorts.append(StoredSort(column=column, direction=direction))
-    group = _slug(group_link)
+    group = link_slug(group_link)
     if group_link["href"] is not None and group is None:
         return None
     return StoredQuery(
