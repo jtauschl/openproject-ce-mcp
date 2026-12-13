@@ -25,7 +25,8 @@ from ...work_package_columns import (
     PROJECT_HIERARCHY_OWNERS,
 )
 from ..errors import InvalidInputError
-from ..stored_query import StoredQuery
+from ..link_titles import collection_of
+from ..stored_query import StoredQuery, StoredValue, UnidentifiedValue, link_slug
 from . import hidden_fields
 
 Owners = tuple[tuple[str, str], ...]
@@ -152,6 +153,47 @@ STORED_COLUMN_OWNERS: dict[str, Owners] = {
     "typeahead": _wp("updated_at"),
 }
 
+# The collection a linked value points into -> the (entity, field) pairs that show the id it holds. A stored filter
+# selects by the ids it holds while the work package row shows the name of a record, so the id of the entity is an owner
+# of the value (`work_package_columns.OTHER_ENTITY_OWNERS_OF_COLUMN` lists the same ids for the sorts). `users` also
+# names the watching user and the principal; a placeholder user is listed by the principal list only.
+COLLECTION_ID_OWNERS: dict[str, Owners] = {
+    "users": (("user", "id"), ("principal", "id"), ("watcher", "id")),
+    "groups": (("group", "id"), ("principal", "id")),
+    "placeholder_users": (("principal", "id"),),
+    "versions": (("version", "id"),),
+    "projects": (("project", "id"),),
+    "programs": (("project", "id"),),
+    "portfolios": (("project", "id"),),
+    "statuses": (("status", "id"),),
+    "types": (("type", "id"),),
+    "priorities": (("priority", "id"),),
+    "categories": (("category", "id"),),
+    "sprints": (("sprint", "id"),),
+    "backlog_buckets": (("backlog_bucket", "id"),),
+    "roles": (("role", "id"),),
+    "custom_options": (("custom_option", "id"),),
+    "project_phase_definitions": (("project_phase_definition", "id"),),
+    "work_packages": (("work_package", "id"),),
+    "budgets": (("budget", "id"),),
+}
+
+# Collections a stored value may point into whose records no hide setting gives an id: the items of a hierarchy field
+# and the story, task and impediment types of the backlogs.
+COLLECTIONS_WITHOUT_ID_OWNER: frozenset[str] = frozenset({"custom_field_items", "backlogs_types"})
+
+# The two filters whose values the server renders as scalars (they are not `ar_object_filter?`): the ids of storages.
+SCALAR_ID_FILTER_OWNERS: dict[str, Owners] = {
+    "storage": (("storage", "id"),),
+    "linkableToStorage": (("storage", "id"),),
+}
+
+# A value that stands for the caller or for a work package of the caller's choosing, not for an id.
+_NAMELESS_VALUES = frozenset({("users", "me"), ("work_packages", "{id}")})
+# The values the server expands by group membership under a custom field filter: users and groups (a placeholder user
+# is in no group and has no members).
+_USER_VALUE_COLLECTIONS = frozenset({"users", "groups"})
+
 _CUSTOM_FIELD_FILTER = re.compile(r"customField(\d+)\Z")
 _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
@@ -237,12 +279,51 @@ def filter_values_withheld(key: str, *, settings: Settings) -> bool:
     return hidden_fields.any_hide_active(settings) and filter_key_refusal(key, settings=settings) is not None
 
 
-def _ensure_filter(key: str, operator: str, *, settings: Settings) -> None:
-    if key in STORED_FILTER_OWNERS and (key, operator) in OPERATORS_WITHOUT_OWNERS:
-        return
-    refusal = filter_key_refusal(key, settings=settings) or _owners_refusal(
-        STATE_OPERATOR_OWNERS.get((key, operator), ()), f"filter '{key}'", settings=settings
-    )
+def filter_value_refusal(
+    key: str, values: tuple[StoredValue, ...] | None, *, settings: Settings
+) -> InvalidInputError | None:
+    """Why the values of a stored filter cannot be used while a field is hidden, or None: the id of an entity a value
+    names is hidden, a user, group or `me` value of a custom field filter while the group membership is hidden, or a
+    value nothing is known about (an unknown collection, a record without an href, a shape the reader did not know:
+    `values` None) while any setting is active. The key decides only the two cases that depend on it: the scalar ids
+    of the storage filters and the group expansion of a custom field filter. A filter without values has none to judge."""
+    subject = f"filter '{key}'"
+    if values is None:
+        return _unknown(subject) if hidden_fields.any_hide_active(settings) else None
+    custom_field = _CUSTOM_FIELD_FILTER.match(key) is not None
+    owners: list[tuple[str, str]] = []
+    unknown = False
+    for value in values:
+        if isinstance(value, str):
+            owners.extend(SCALAR_ID_FILTER_OWNERS.get(key, ()))
+        elif isinstance(value, UnidentifiedValue):
+            unknown = True
+        else:
+            collection = collection_of(value.href)
+            if collection is None:
+                unknown = True
+                continue
+            nameless = (collection, link_slug({"href": value.href})) in _NAMELESS_VALUES
+            if custom_field and collection in _USER_VALUE_COLLECTIONS:
+                owners.extend(hidden_fields.CUSTOM_FIELD_FILTER_OWNERS)
+            if not nameless:
+                if collection in COLLECTION_ID_OWNERS:
+                    owners.extend(COLLECTION_ID_OWNERS[collection])
+                elif collection not in COLLECTIONS_WITHOUT_ID_OWNER:
+                    unknown = True
+    refusal = _owners_refusal(tuple(owners), subject, settings=settings)
+    if refusal is None and unknown and hidden_fields.any_hide_active(settings):
+        return _unknown(subject)
+    return refusal
+
+
+def _ensure_filter(key: str, operator: str, values: tuple[StoredValue, ...] | None, *, settings: Settings) -> None:
+    refusal = None
+    if not (key in STORED_FILTER_OWNERS and (key, operator) in OPERATORS_WITHOUT_OWNERS):
+        refusal = filter_key_refusal(key, settings=settings) or _owners_refusal(
+            STATE_OPERATOR_OWNERS.get((key, operator), ()), f"filter '{key}'", settings=settings
+        )
+    refusal = refusal or filter_value_refusal(key, values, settings=settings)
     if refusal is not None:
         raise refusal
 
@@ -252,6 +333,7 @@ def _ensure_column(use: str, api_name: str, *, settings: Settings) -> None:
     column = column_name(api_name)
     if column.startswith("cf_"):
         _ensure_custom_field(column, subject, settings=settings)
+        _ensure_owners(hidden_fields.CUSTOM_FIELD_ORDER_OWNERS, subject, settings=settings)
         return
     known = (
         COLUMN_RESULT_FIELDS.keys()
@@ -277,7 +359,7 @@ def ensure_stored_query_allowed(definition: StoredQuery | None, *, settings: Set
     if definition is None:
         raise _unknown("the definition could not be read")
     for stored in definition.filters:
-        _ensure_filter(stored.key, stored.operator, settings=settings)
+        _ensure_filter(stored.key, stored.operator, stored.values, settings=settings)
     for sort in definition.sort_by:
         _ensure_column("sort", sort.column, settings=settings)
     if definition.group_by is not None:

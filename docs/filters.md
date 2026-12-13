@@ -284,7 +284,8 @@ network request, not silently dropped from the filter list (unlike the read-side
 value-masking behavior, which silently omits rather than rejects).
 Both canonical spellings of the field's key (`cf_<N>` and `customField<N>`) are
 checked against configured hide patterns, since a pattern might have been
-written using either form.
+written using either form. `custom_field_filters` is also rejected while the group `members` field is hidden, whatever
+the format of the field (see [Field hiding](field-hiding.md)).
 
 ### Friendly names not supported
 

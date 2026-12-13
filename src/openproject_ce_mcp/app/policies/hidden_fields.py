@@ -482,9 +482,31 @@ def custom_field_column_hidden(column: str, *, entity: str, settings: Settings) 
     )
 
 
+# The records a sort, a group or a typed filter by a custom field reads besides the field itself. The format of the field
+# is not known here (a sort key carries none), so the owners of every format count: a user field orders by the mail of
+# the user (all releases) and selects through group membership (17.1 and later; the order of a version field is its
+# name, which the row shows as the value, and a list or hierarchy field orders by a position no field shows).
+CUSTOM_FIELD_ORDER_OWNERS: tuple[tuple[str, str], ...] = (("user", "email"), ("principal", "email"))
+CUSTOM_FIELD_FILTER_OWNERS: tuple[tuple[str, str], ...] = (("group", "members"),)
+
+
+def first_hidden_owner(owners: Iterable[tuple[str, str]], *, settings: Settings) -> tuple[str, str] | None:
+    return next(((entity, field) for entity, field in owners if field_hidden(entity, field, settings=settings)), None)
+
+
 def ensure_custom_field_column_usable(column: str, use: str, *, entity: str, settings: Settings) -> None:
     if custom_field_column_hidden(column, entity=entity, settings=settings):
         raise InvalidInputError(
             f"OpenProject custom field '{column}' is hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS "
             f"or by the custom_fields field of the {entity.replace('_', ' ')} hide setting and cannot be used to {use}."
+        )
+    owner = (
+        first_hidden_owner(CUSTOM_FIELD_ORDER_OWNERS, settings=settings)
+        if _CUSTOM_FIELD_COLUMN.fullmatch(column)
+        else None
+    )
+    if owner is not None:
+        raise InvalidInputError(
+            f"OpenProject {owner[0].replace('_', ' ')} field '{owner[1]}' is hidden by {HIDE_FIELD_ENV_BY_ENTITY[owner[0]]} "
+            f"and cannot be used to {use} ('{column}')."
         )

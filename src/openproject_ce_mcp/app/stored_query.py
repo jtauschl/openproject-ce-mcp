@@ -38,6 +38,32 @@ class UnidentifiedValue:
 StoredValue = str | LinkValue | UnidentifiedValue
 
 
+def _linked_value(link: Any) -> LinkValue | UnidentifiedValue | None:
+    """A linked value by its href; the server renders `href: nil` for an object class without a path helper, then the
+    title (the object's name) is all there is and names no record. Neither: unknown."""
+    if not isinstance(link, dict):
+        return None
+    if isinstance(link.get("href"), str):
+        return LinkValue(link["href"])
+    return UnidentifiedValue(link["title"]) if isinstance(link.get("title"), str) else None
+
+
+def filter_values_of(item: Any) -> tuple[StoredValue, ...] | None:
+    """What a filter of the server's rendering compares against: the scalar `values` and the linked values
+    (`_links.values`). None when a member is present in a shape this reader does not know, so that two unknown values
+    never read as equal; the adapter that reads a definition and the masking of an echo share this one reading."""
+    item_links = item.get("_links") if isinstance(item, dict) else None
+    if not isinstance(item, dict) or not isinstance(item_links, dict):
+        return None
+    scalars, linked = item.get("values", []), item_links.get("values", [])
+    if not isinstance(scalars, list) or not isinstance(linked, list):
+        return None
+    linked_values = [_linked_value(link) for link in linked]
+    if None in linked_values:
+        return None
+    return (*(str(value) for value in scalars), *(value for value in linked_values if value is not None))
+
+
 @dataclass(frozen=True)
 class StoredFilter:
     """A filter of the stored query: the API name of the filter (`assignee`, `dueDate`, `customField5`), the slug of

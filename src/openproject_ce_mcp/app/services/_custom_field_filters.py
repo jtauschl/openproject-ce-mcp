@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ...config import Settings
+from ...config import HIDE_FIELD_ENV_BY_ENTITY, Settings
 from ..errors import InvalidInputError
 from ..policies import hidden_fields
 
@@ -40,6 +40,12 @@ def append_custom_field_filters(
             raise InvalidInputError(
                 f"OpenProject custom field '{cf_key}' is hidden by OPENPROJECT_HIDE_CUSTOM_FIELDS "
                 "and cannot be filtered."
+            )
+        owner = hidden_fields.first_hidden_owner(hidden_fields.CUSTOM_FIELD_FILTER_OWNERS, settings=settings)
+        if owner is not None:
+            raise InvalidInputError(
+                f"OpenProject {owner[0].replace('_', ' ')} field '{owner[1]}' is hidden by "
+                f"{HIDE_FIELD_ENV_BY_ENTITY[owner[0]]} and cannot be used to filter by custom field '{cf_key}'."
             )
         if not isinstance(spec, dict):
             raise InvalidInputError(f"custom_field_filters['{raw_key}'] must be an object.")
