@@ -1,4 +1,12 @@
-"""A hidden work package field cannot be used to filter, sort or group either."""
+"""A hidden work package field cannot be used to filter, sort or group either.
+
+Every sort and group column (`SORTABLE_FIELDS` and `GROUPABLE_FIELDS`) has an owner, an entry of the registry of open
+selectors, or a reason in `COLUMNS_WITHOUT_RESULT_FIELD` that says why no field shows its value.
+
+Stated boundary: the reasons and the owners are read from the policy tables, so a wrong owner reading is outside this
+file (the registry's probe covers the open columns only); the dispositions are checked for presence and for the
+`no owner:` wording, not for truth.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +15,7 @@ import inspect
 
 import pytest
 from _client_test_helpers import make_settings
+from _open_selectors import OPEN
 
 from openproject_ce_mcp.app.errors import InvalidInputError
 from openproject_ce_mcp.app.policies.work_package_query_policy import ensure_query_allowed
@@ -18,6 +27,7 @@ from openproject_ce_mcp.work_package_columns import (
     COLUMNS_WITHOUT_RESULT_FIELD,
     FILTER_RESULT_FIELDS,
     GROUPABLE_FIELDS,
+    OTHER_ENTITY_OWNERS_OF_COLUMN,
     SORTABLE_FIELDS,
 )
 
@@ -29,9 +39,31 @@ def _hiding(*fields: str):
 
 
 def test_every_sort_column_is_classified_as_a_result_field_or_as_without_one() -> None:
-    assert set(COLUMN_RESULT_FIELDS) | COLUMNS_WITHOUT_RESULT_FIELD == SORTABLE_FIELDS
-    assert not set(COLUMN_RESULT_FIELDS) & COLUMNS_WITHOUT_RESULT_FIELD
+    assert set(COLUMN_RESULT_FIELDS) | COLUMNS_WITHOUT_RESULT_FIELD.keys() == SORTABLE_FIELDS
+    assert not set(COLUMN_RESULT_FIELDS) & COLUMNS_WITHOUT_RESULT_FIELD.keys()
     assert GROUPABLE_FIELDS <= SORTABLE_FIELDS
+    assert [
+        name for name, fields in (*COLUMN_RESULT_FIELDS.items(), *FILTER_RESULT_FIELDS.items()) if not fields
+    ] == [], "an empty owner tuple names the column and refuses nothing"
+
+
+def test_every_column_without_a_result_field_is_owned_elsewhere_open_or_says_no_owner() -> None:
+    """One disposition per column: another table owns it, the registry lists it as open, or its reason says that
+    no field shows the value."""
+    open_columns = {
+        member.partition(":")[2]
+        for universe, member, _ in OPEN
+        if universe == "column" and member.startswith("work_package:")
+    }
+
+    for column, reason in COLUMNS_WITHOUT_RESULT_FIELD.items():
+        dispositions = [
+            column in OTHER_ENTITY_OWNERS_OF_COLUMN,
+            column in open_columns,
+            reason.startswith("no owner:"),
+        ]
+        assert reason.strip()
+        assert dispositions.count(True) == 1, (column, dispositions)
 
 
 def test_every_filter_parameter_of_the_list_and_search_tools_is_classified() -> None:

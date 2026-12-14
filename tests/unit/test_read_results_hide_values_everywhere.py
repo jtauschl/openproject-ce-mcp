@@ -8,6 +8,13 @@ runs again through the serializer a caller sees, and the sentinel must be nowher
 a wrapper, not in a row of another class, not inside a URL or a text, not in a nested row. The visible run counts
 the places that hold the value, so a fake that stops echoing it cannot turn the scan into a pass.
 
+Instrument C (static completeness): the classes are the union of the runtime scan and a walk from the return
+annotations of the read tools through member types; a member typed `Any` (`ANY_MEMBERS`) and a return type that is no
+`models` class (`NON_MODEL_RETURNS`) stop that walk, so each is listed with the classes it carries, in both directions;
+a member typed with any other class fails until the walk can follow it.
+A reason in `NOT_AN_IDENTITY_READ` states why no owner field exists; the test checks that it is written, not that it is
+true.
+
 Stated boundary: one generic call per tool; the first and the second row of a list plus the wrapper; values the fake
 gives a sentinel (strings, numbers, dates; booleans and enums are not searchable); the project ids stay 1, 97 to 99
 because the scope checks need them, so a copy of a project id is not found here. The scan finds copies the fake can
@@ -519,7 +526,20 @@ async def test_every_table_row_has_a_probe_and_the_tables_show_enough_copies() -
 # Static completeness. A class a read tool returns is an entity record (its fields are judged by that entity's own
 # settings), a wrapper whose members are tabled, or a class whose other members are listed here with the reason no
 # owner field exists. A member added later fails until it is classified.
-_PAGE_MEMBERS = frozenset({"results", "count", "truncated", "next_offset", "offset", "limit", "total"})
+_IDENTIFIER = r"[A-Za-z_][A-Za-z0-9_]*"
+
+
+def _page_members(cls: type) -> frozenset[str]:
+    """The members a class inherits from a paging envelope of `models`, and `results`; no other class has any, and a
+    member a subclass declares again is its own."""
+    bases = [base for base in (models.PageResult, models.CollectionResult) if issubclass(cls, base)]
+    if not bases:
+        return frozenset()
+    own = {field.name: field for field in dataclasses.fields(cls)}
+    inherited = {field.name for base in bases for field in dataclasses.fields(base) if own.get(field.name) is field}
+    return frozenset(inherited | {"results"})
+
+
 NOT_AN_IDENTITY_READ: dict[str, dict[str, str]] = {
     "AttachmentContentResult": {
         "file_name": "stamped by hand in `AttachmentService._content_metadata` (the title is its alias)",
@@ -544,7 +564,32 @@ NOT_AN_IDENTITY_READ: dict[str, dict[str, str]] = {
         "succeeded": "a count",
         "failed": "a count",
         "message": "a count in words",
+        "total": "a count of the caller's own items",
+        "results": "the items, records the stamp descends into",
     },
+    "BoardFilter": {
+        "key": "the name of the filter the board stores, no value of a record",
+        "name": "the label of that filter, no value of a record",
+        "operator": "the operator of the filter, no value of a record",
+        "values": "withheld by `BoardService._stamp` through `filter_values_withheld` while a field the key depends on "
+        "is hidden",
+    },
+    "MeetingParticipantSummary": {
+        "id": "a nested record: it follows the `participants` member of the meeting, not a setting of its own",
+        "name": "a nested record: it follows the `participants` member of the meeting, not a setting of its own",
+    },
+    "ProjectFieldSchema": dict.fromkeys(
+        ("key", "name", "type", "required", "writable", "has_default", "location"),
+        "describes a field of the project form, no value of a record",
+    )
+    | {
+        "allowed_values": "option rows: a version the read scope does not cover is dropped by "
+        "`ProjectService._without_uncovered_options`, a hidden custom definition by `without_hidden_custom_definitions`"
+    },
+    "ProjectRef": dict.fromkeys(
+        ("id", "identifier", "name"),
+        "stamped as a `project` record by `_stamp_project`: it follows the setting of the same name",
+    ),
     "QueriedRelationPerspective": {
         "queried_work_package_id": "a field of its own of the relation answer; `from_id` and `to_id` carry the same id",
         "direction": "no id",
@@ -552,13 +597,45 @@ NOT_AN_IDENTITY_READ: dict[str, dict[str, str]] = {
         "predecessor_id": "not built by `RelationService._stamp` while `from_id` or `to_id` is hidden",
         "successor_id": "not built by `RelationService._stamp` while `from_id` or `to_id` is hidden",
     },
+    "NotificationDetailValue": {
+        "property": "names the detail; `NotificationService._stamp_detail` keeps only a property that "
+        "`_DETAIL_HIDE_FIELDS` maps to fields, so an unmapped one is never shown",
+        "value": "dropped with its property by `NotificationService._stamp_detail` while a field the property maps to "
+        "is hidden",
+    },
+    "NotificationListResult": {
+        "count": "a count of the rows of the page",
+        "total": "the number of rows of the page after the read scope's cut, or the server's total under an open scope",
+        "truncated": "a flag of the page",
+        "next_offset": "the position of the next page in the caller's own paging",
+        "results": "the rows, records the stamp descends into",
+    },
     "RecurringMeetingOccurrenceListResult": {
+        "count": "a count of the rows",
+        "results": "the rows, records the stamp descends into",
         "filter": "the caller's own filter word",
         "limit_reached": "a count of the rows the server computed against the caller's own limit, no field value",
     },
     "TimeEntryListResult": {
         "total_hours": "the sum of `hours`, nulled by hand in `TimeEntryService._sum_hours` while `hours` is hidden",
         "total_hours_truncated": "a flag",
+    },
+    "WorkPackageCostsByTypeResult": {
+        "count": "a count of the rows",
+        "results": "the rows, grouped by cost type: a value delegated by the cost type, a limit the known limits list",
+    },
+    "WorkPackageFieldSchema": dict.fromkeys(
+        ("key", "name", "type", "required", "writable", "has_default", "placeholder", "location"),
+        "describes a field of the work package form, no value of a record",
+    )
+    | {
+        "allowed_values": "option rows of the form, the rows of the context's `available_*` lists; a hidden custom "
+        "definition is dropped by `without_hidden_custom_definitions`"
+    },
+    "WorkPackageGroupSums": {
+        "count": "the number of work packages in the group, a count",
+        "value": "`groups_for_result` replaces the label of a group that names a reference the result may not name",
+        "sums": "judged by `work_package_query_policy.sums_without_hidden_fields`",
     },
     "WorkPackageListResult": {
         "groups": "judged by `work_package_query_policy` against the hidden fields",
@@ -589,24 +666,122 @@ def _classes(node: Any, found: dict[str, type]) -> None:
             _classes(entry, found)
 
 
+# A name in a return annotation that is no `models` class, with the class it carries instead.
+NON_MODEL_RETURNS: dict[str, str] = {
+    "ContentBundle": "a tool result with native content blocks; its body is an `AttachmentContentResult` or an "
+    "`AttachmentListResult`, reached through the annotation of `list_work_package_attachments`",
+}
+_TYPING_NAMES = frozenset({"Any", "None"})
+_PLAIN_TYPES = frozenset({"bool", "dict", "float", "int", "list", "str"})
+# (class, member) -> the classes a member typed `Any` can carry: the walk through the member types stops at it, so
+# the runtime scan stays in the union.
+ANY_MEMBERS: dict[tuple[str, str], str] = {
+    ("ActivitySummary", "details"): "dict rows of the journal details, judged by the activity stamp",
+    ("ProjectDetail", "custom_fields"): "the values of the custom fields, judged by the custom field policy",
+    ("ProjectSummary", "custom_fields"): "the values of the custom fields, judged by the custom field policy",
+    ("WorkPackageDetail", "custom_fields"): "the values of the custom fields, judged by the custom field policy",
+    ("WorkPackageSummary", "custom_fields"): "the values of the custom fields, judged by the custom field policy",
+    ("WorkPackageGroupSums", "sums"): "the sums, judged by `work_package_query_policy.sums_without_hidden_fields`",
+    ("WorkPackageListResult", "total_sums"): "the sums, judged by `sums_without_hidden_fields`",
+    ("ContentBundle", "body"): "an `AttachmentContentResult` or an `AttachmentListResult`, both reached by annotation",
+    ("ContentBundle", "blocks"): "native content blocks of the SDK, no model class",
+}
+
+
+def _return_annotation_names() -> set[str]:
+    names: set[str] = set()
+    for name in READ_TOOLS:
+        if name in tools_runtime._TOOL_FUNCTIONS:
+            annotation = inspect.signature(tools_runtime._TOOL_FUNCTIONS[name]).return_annotation
+            names |= set(re.findall(_IDENTIFIER, str(annotation)))
+    return names
+
+
+def _non_model_returns() -> set[str]:
+    return {
+        name
+        for name in _return_annotation_names()
+        if name[:1].isupper()
+        and name not in _TYPING_NAMES
+        and not dataclasses.is_dataclass(getattr(models, name, None))
+    }
+
+
+def _static_classes() -> set[str]:
+    """The `models` classes the return annotations of the read tools name or reach through member types."""
+    return _reachable_classes(_return_annotation_names())
+
+
+def _any_members() -> set[tuple[str, str]]:
+    from openproject_ce_mcp import presentation
+
+    found: set[tuple[str, str]] = set()
+    for name in sorted(_static_classes() | _non_model_returns()):
+        model = getattr(models, name, None) or getattr(presentation, name)
+        found |= {(name, field.name) for field in dataclasses.fields(model) if re.search(r"\bAny\b", str(field.type))}
+    return found
+
+
+def test_every_return_annotation_is_a_model_class_or_listed_with_its_reason() -> None:
+    assert _non_model_returns() == set(NON_MODEL_RETURNS)
+    assert all(reason.strip() for reason in NON_MODEL_RETURNS.values())
+
+
+def test_every_member_typed_any_of_a_returned_class_is_listed_with_what_it_carries() -> None:
+    """The static walk stops at an `Any` member, so each one is a stated boundary, in both directions."""
+    assert _any_members() == set(ANY_MEMBERS)
+    assert all(reason.strip() for reason in ANY_MEMBERS.values())
+
+
+def test_every_member_type_of_a_returned_class_is_a_model_class_or_a_plain_type() -> None:
+    """The walk follows `models` names only: a member typed with any other class (of another module, `object`, a date)
+    would stop it without a trace, so it fails here until the walk can follow it."""
+    stray = sorted(
+        f"{name}.{field.name}: {word}"
+        for name in _static_classes()
+        for field in dataclasses.fields(getattr(models, name))
+        for word in re.findall(_IDENTIFIER, str(field.type))
+        if word not in _TYPING_NAMES
+        and word not in _PLAIN_TYPES
+        and not dataclasses.is_dataclass(getattr(models, word, None))
+    )
+    assert stray == []
+
+
 @pytest.mark.asyncio
 async def test_every_member_of_a_class_without_an_entity_is_classified() -> None:
+    """The classes are the union of the runtime scan (a fake per tool, so a class no fake returns is not seen) and
+    the static walk from the return annotations (a class behind an `Any` member is not seen)."""
     found: dict[str, type] = {}
     for name in READ_TOOLS:
         if name in tools_runtime._TOOL_FUNCTIONS and name not in NO_RECORD:
             run = await _run(name, None)
             if not isinstance(run, str):
                 _classes(run[0], found)
+    found |= {name: getattr(models, name) for name in _static_classes()}
     unclassified: list[str] = []
     for cls_name, cls in sorted(found.items()):
         if _entity_of(cls_name) is not None or cls_name in ROW_CLASSES_OF_THEIR_PARENT:
             continue
-        members = {field.name for field in dataclasses.fields(cls)} - _PAGE_MEMBERS
+        members = {field.name for field in dataclasses.fields(cls)} - _page_members(cls)
         tabled = set(READ_IDENTITY_FIELDS.get(cls_name, {})) | set(NOT_AN_IDENTITY_READ.get(cls_name, {}))
         unclassified += [f"{cls_name}.{member}" for member in sorted(members - tabled)]
     assert unclassified == []
-    assert all(NOT_AN_IDENTITY_READ[cls].values() for cls in NOT_AN_IDENTITY_READ)
     assert set(NOT_AN_IDENTITY_READ) <= set(found), "a row for a class no read tool returns"
+    empty = [
+        f"{cls}.{member}"
+        for cls, exempt in NOT_AN_IDENTITY_READ.items()
+        for member, why in exempt.items()
+        if not why.strip()
+    ]
+    assert empty == [], "an exemption without a reason"
+    stale = [
+        f"{cls}.{member}"
+        for cls, exempt in NOT_AN_IDENTITY_READ.items()
+        for member in exempt
+        if member not in {field.name for field in dataclasses.fields(found[cls])}
+    ]
+    assert stale == [], "an exemption for a member the class no longer has"
 
 
 def test_no_member_is_both_classified_and_exempt() -> None:
@@ -674,7 +849,7 @@ def _reachable_classes(names: set[str]) -> set[str]:
         for field in dataclasses.fields(getattr(models, name)):
             pending += [
                 member
-                for member in re.findall(r"[A-Za-z_]+", str(field.type))
+                for member in re.findall(_IDENTIFIER, str(field.type))
                 if dataclasses.is_dataclass(getattr(models, member, None))
             ]
     return reached
@@ -704,7 +879,7 @@ def test_every_service_that_returns_a_tabled_class_stamps_it() -> None:
                     or method.returns is None
                 ):
                     continue
-                named = set(re.findall(r"[A-Za-z_]+", ast.unparse(method.returns)))
+                named = set(re.findall(_IDENTIFIER, ast.unparse(method.returns)))
                 if (named | _reachable_classes(named)) & tabled and not decorated:
                     undecorated.append(f"{path.name}:{node.name}.{method.name}")
     assert undecorated == []

@@ -6,8 +6,9 @@ without depending on the name of a parameter:
 - the registry: every registered tool is a read tool, a write tool or one of the listed mutation tools;
 - the parameters: every parameter of every read tool function is a filter (the table of `test_filter_policy`), a
   structural parameter (a container the caller must name, a path, a record), a parameter an own policy guards
-  (projects, work packages, the sums), a deferred one with its reason, a record or parent id, or paging and shaping;
-  a stale row fails and no parameter is in two classes;
+  (projects, work packages, the sums), a deliberately open one (the registry of `_open_selectors`, which pins it with a
+  docs entry and, where it names an owner, a probe), a record or parent id, or paging and shaping; a stale row fails
+  and no parameter is in two classes;
 - the call: the service method behind each filter tool calls `ensure_filter_allowed` with exactly the parameters it
   accepts, before its first `await` and before anything that reads;
 - the client-side filters: a function passed to a pagination mechanism, and the condition of a comprehension, in a
@@ -32,6 +33,7 @@ from typing import Any
 
 import pytest
 from _client_test_helpers import _base_settings
+from _open_selectors import OPEN
 from test_filter_policy import EXPECTED
 
 from openproject_ce_mcp import tools, tools_runtime
@@ -42,8 +44,10 @@ from openproject_ce_mcp.work_package_columns import FILTER_RESULT_FIELDS as WORK
 
 SHAPING = frozenset({"offset", "limit", "text_limit", "select"})
 
-CONTAINER = "required or a path the caller names: no unfiltered list exists, the rows tell nothing the argument did not"
-AVAILABILITY = "selects what is enabled or shared into a project: no field of the record"
+CONTAINER = (
+    "required or a path the caller names: no unfiltered list exists and the server decides no membership by another "
+    "record (a container whose membership another record decides is an open entry of the registry)"
+)
 SCHEMA = "picks which schema is returned, not which records"
 STRUCTURAL: dict[tuple[str, str], str] = {
     ("list_categories", "project"): CONTAINER,
@@ -51,8 +55,6 @@ STRUCTURAL: dict[tuple[str, str], str] = {
     ("list_user_non_working_times", "user_ref"): CONTAINER,
     ("list_user_working_hours", "user_ref"): CONTAINER,
     ("get_user_working_hours", "user_ref"): CONTAINER,
-    ("list_types", "project"): AVAILABILITY,
-    ("list_query_filter_instance_schemas", "project"): AVAILABILITY,
     ("get_project_work_package_context", "type"): SCHEMA,
     ("list_project_budgets", "project"): CONTAINER,
     ("list_container_attachments", "container_type"): CONTAINER,
@@ -102,9 +104,14 @@ OWN_POLICY: dict[str, tuple[str, ...]] = {
     "list_work_package_attachments": ("include_total_size",),
 }
 
-# A parameter that selects or orders by a hidden field and that no policy guards yet.
-DEFERRED: dict[tuple[str, str], str] = {
-    ("get_user", "user"): "a login or name typed here resolves to a user whose hidden name the lookup can confirm",
+# A parameter that selects or orders by a hidden field and that no policy guards yet is an entry of the registry of
+# open selectors. A filter row keeps its parameter in the table even when the registry lists further owners of it.
+OPEN_PARAMETERS: dict[tuple[str, str], str] = {
+    (tool, parameter): "an open selector of the registry"
+    for universe, member, _ in OPEN
+    if universe == "parameter"
+    for tool, _, parameter in [member.partition(".")]
+    if (tool, parameter) not in EXPECTED
 }
 
 # A parameter that names a stored selection: the filters, sort and group of the saved query run server-side, and
@@ -145,7 +152,6 @@ NOT_A_FILTER: dict[str, tuple[str, ...]] = {
     "get_project_phase": ("phase_id",),
     "get_project_phase_definition": ("phase_definition_id",),
     "get_project_storage": ("project_storage_id",),
-    "get_project_work_package_context": ("project",),
     "get_query_column": ("column_id",),
     "get_query_filter": ("filter_id",),
     "get_query_filter_instance_schema": ("schema_id",),
@@ -174,7 +180,6 @@ NOT_A_FILTER: dict[str, tuple[str, ...]] = {
     "list_meeting_agenda_items": ("meeting_id",),
     "list_meeting_outcomes": ("agenda_item_id",),
     "list_meeting_sections": ("meeting_id",),
-    "list_recurring_meeting_occurrences": ("recurring_meeting_id",),
     "list_work_package_attachments": ("work_package_id",),
     "list_work_package_cost_entries": ("work_package_id",),
     "list_work_package_file_links": ("work_package_id",),
@@ -224,8 +229,8 @@ def test_every_parameter_of_every_read_tool_is_classified_exactly_once() -> None
     for tool, names in OWN_POLICY.items():
         for name in names:
             add((tool, name), "own policy")
-    for key in DEFERRED:
-        add(key, "deferred")
+    for key in OPEN_PARAMETERS:
+        add(key, "open")
     for key in STORED_SELECTION:
         add(key, "stored selection")
     for tool, names in NOT_A_FILTER.items():

@@ -620,36 +620,67 @@ tool is about belongs to that record's entity.
 
 The tables above name the owner of every filter, sort, group and copied member this server has been checked against.
 These selectors and members still show or order by a value that the hide setting named for them does not close; each
-stays open until it is closed on its own:
+stays open until it is closed on its own. A test ties each limit below to the registry of open selectors: it checks that
+every selector, column and class the registry lists is named here, in the bullet of its limit, and the reverse, not
+that the sentences are true.
 
-- The project sort columns `latest_activity_at` and `required_disk_space` order by values that other entities carry
-  (`latest_activity_at` is the latest of the `updated_at` of the project, its work packages, time entries, meetings,
-  news and other records, and the news shows it as `created_at`; `required_disk_space` adds up the attachment sizes
-  among others), and hiding those fields does not close the sort. `project_phase_<id>` joins the active phases.
-- A custom field of the hierarchy or weighted list format selects and orders by the item tree and its position, and the
-  enablement of a custom field is joined by the filter; no setting names them. The `calculated_value` derivation is not
-  judged. On 16.0 to 17.0 a user field filter has no group expansion, so it is refused for nothing there.
-- An id a caller types by hand in a list or search call (`assignee` `5`) is the caller's own value: with `user` `id` hidden it still returns rows
-  that show the assignee's name, so the id-to-name link stays open. A saved query whose server-side reduction drops
-  values the user may not see (project membership, version sharing) is not judged.
-- `list_versions` and `list_sprints` bound to a project select the versions and sprints through the project hierarchy
-  and the sharing, and `get_project_work_package_context` lists the versions of its project without the refusal that
-  `list_versions` applies while a version `defining_project` or `sharing` is hidden.
-- `list_types` and the filter schema list with a project select the types the project enables.
-- The `derived_*` members of a work package (`derived_estimated_time`, `derived_remaining_time`, `derived_start_date`,
-  `derived_due_date`, `derived_percentage_done`) include the values of its descendants: hiding `estimated_time`,
-  `remaining_time`, `start_date`, `due_date` or `percentage_done` does not hide them; hide each `derived_*` member by
-  its own name.
-- The results of a time entry, cost entry, relation, attachment, notification, storage, file link, membership,
-  capability, category, document, news, board, version, sprint, backlog bucket, group, watcher, reminder, wiki page
-  link, grid and user are not checked against the server's representer yet; their members are judged only by their
-  own setting. The `overallCosts`, `laborCosts` and `materialCosts` sums of a work package list sum the costs of the
-  time and cost entries of each work package and its descendants, and no setting hides them.
-- The default order and the semantic `id` sort of a list follow the id, and the occurrence list follows the working
-  days of the instance (see [Order of a list](#order-of-a-list)).
-- A value that a record delegates to another (the link label of a view, a cost sum) is judged by the record's own
-  setting, not by the setting of the entity it was taken from, except the members listed under
-  [Read results](#read-results-copies-of-a-hidden-value-outside-the-record).
+- The project sort columns `project:latest_activity_at`, `project:required_disk_space` and
+  `project:project_phase_<id>` order by values that other entities carry (`latest_activity_at` is the latest of the
+  `updated_at` of the project, its work packages, time entries, meetings, news and other records, and the news shows it
+  as `created_at`; `required_disk_space` adds up the attachment sizes among others; `project_phase_<id>` joins the
+  active phases), and hiding those fields does not close the sort.
+  <!-- limit: project-sort-columns | project:latest_activity_at, project:required_disk_space, project:project_phase_<id> -->
+- A custom field of the `hierarchy` or `weighted_item_list` format selects and orders by the item tree and its position,
+  and the enablement of a custom field is joined by the filter; no setting names them. The `calculated_value`
+  derivation is not judged. On 16.0 to 17.0 a user field filter has no group expansion, so it is refused for nothing
+  there.
+  <!-- limit: custom-field-joins | hierarchy, weighted_item_list, calculated_value -->
+- An id a caller types by hand in a list or search call (for example `assignee` `5`) is the caller's own
+  value: with `user` `id` hidden it still returns rows that show the assignee's name, so the id-to-name link stays open.
+  A saved query whose server-side reduction drops values the user may not see (project
+  membership, version sharing) is not judged.
+  <!-- limit: typed-ids-and-reductions | typed_id, saved_query_reduction -->
+- `list_versions.project` and `list_sprints.project` select the versions and sprints through the project hierarchy
+  and the sharing, and `get_project_work_package_context.project` lists the versions of its project without the refusal
+  that `list_versions.project` applies while a version `defining_project` or `sharing` is hidden.
+  <!-- limit: project-bound-version-lists | list_versions.project, list_sprints.project, get_project_work_package_context.project -->
+- `list_recurring_meeting_occurrences.recurring_meeting_id` selects the occurrences of a series by its id, which the
+  `recurring_meeting_id` field of a meeting shows.
+  <!-- limit: recurring-meeting-selector | list_recurring_meeting_occurrences.recurring_meeting_id -->
+- `get_user.user` resolves a login without judging it: with `user` `login` or `name` hidden, the answer still confirms
+  whether a typed login names a user.
+  <!-- limit: user-lookup | get_user.user -->
+- `list_types.project` and `list_query_filter_instance_schemas.project` select the types the project enables and the
+  filter schemas that need a category or a visible subproject.
+  <!-- limit: project-bound-type-lists | list_types.project, list_query_filter_instance_schemas.project -->
+- The `operators` and the custom field formats of a stored filter have no list of the server's own that
+  a test compares the owner rows with: a new operator or format is judged only by the rows written for it.
+  <!-- limit: stored-filter-operators-and-formats | operators, cf-formats -->
+- The `WorkPackageSummary.derived_*` and `WorkPackageDetail.derived_*` members of a work package
+  (`derived_estimated_time`, `derived_remaining_time`, `derived_start_date`, `derived_due_date`,
+  `derived_percentage_done`) include the values of its descendants: hiding `estimated_time`, `remaining_time`,
+  `start_date`, `due_date` or `percentage_done` does not hide them; hide each `derived_*` member by its own name.
+  <!-- limit: derived-members | WorkPackageSummary.derived_*, WorkPackageDetail.derived_* -->
+- The rows `TimeEntrySummary`, `CostEntrySummary`, `RelationSummary`, `AttachmentSummary`, `NotificationSummary`,
+  `StorageSummary`, `FileLinkSummary`, `MembershipSummary`, `CapabilitySummary`, `CategorySummary`,
+  `DocumentSummary`, `NewsSummary`, `BoardSummary`, `VersionSummary`, `SprintSummary`, `BacklogBucketSummary`,
+  `GroupSummary`, `WatcherSummary`, `ReminderSummary`, `WikiPageLinkSummary`, `GridSummary` and `UserSummary` are not
+  checked against the server's representer yet; their members are judged only by their own setting. The
+  `overallCosts`, `laborCosts` and `materialCosts` sums of a work package list sum the costs of the time
+  and cost entries of each work package and its descendants, and no setting hides them.
+  <!-- limit: unchecked-result-classes | TimeEntrySummary, CostEntrySummary, RelationSummary, AttachmentSummary, NotificationSummary, StorageSummary, FileLinkSummary, MembershipSummary, CapabilitySummary, CategorySummary, DocumentSummary, NewsSummary, BoardSummary, VersionSummary, SprintSummary, BacklogBucketSummary, GroupSummary, WatcherSummary, ReminderSummary, WikiPageLinkSummary, GridSummary, UserSummary, cost_sums -->
+- The default order of a list follows the id unless [Order of a list](#order-of-a-list) names another member, and the
+  occurrence list follows the working days of the instance. With semantic work package identifiers the `id` sort, the default order of a work
+  package list included (`work_package:id` in a typed list, the stored column `id` of a saved query), orders by the
+  project identifier and the sequence number, which the `identifier` of a project and the `display_id` of a work package show.
+  <!-- limit: default-order-and-id-sort | default_order, work_package:id, id -->
+- A value that a record delegates to another (the link label of a view, a cost sum) is judged by
+  the record's own setting, not by the setting of the entity it was taken from, except the members listed under
+  [Read results](#read-results-copies-of-a-hidden-value-outside-the-record). The classes that have no owner for such a member
+  yet are `ViewSummary` and `ViewDetail` (the name, the public and starred flags, the project and
+  the query label of the query the view wraps), `ProjectPhase` (the name of the phase definition) and
+  `WorkPackageCostsByTypeResult` (the rows group by the cost type).
+  <!-- limit: delegated-values | delegated_values, ViewSummary, ViewDetail, ProjectPhase, WorkPackageCostsByTypeResult -->
 
 ## Help text `attribute_caption` and `caption`
 

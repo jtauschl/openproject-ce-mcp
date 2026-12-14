@@ -169,7 +169,16 @@ OTHER_ENTITY_OWNERS_OF_COLUMN: dict[str, tuple[tuple[str, str], ...]] = {
     "sprint": (("sprint", "start_date"), ("sprint", "finish_date")),
     "backlog_bucket": (("backlog_bucket", "name"),),
 }
-COLUMNS_WITHOUT_RESULT_FIELD = frozenset({"id", "story_points", "position", "backlog_bucket"})
+# The sort and group columns the work package row has no field for, with the reason. A column another table owns says
+# so; a column no field shows starts with "no owner:"; `id` is open under semantic identifiers.
+COLUMNS_WITHOUT_RESULT_FIELD: dict[str, str] = {
+    "id": "the default order of the work package lists is the id sort, so an explicit one shows no order the list "
+    "does not show; with semantic identifiers that sort, the default included, orders by the project identifier and "
+    "the sequence number, which the known limits list",
+    "story_points": "no owner: the story points are shown by no field",
+    "position": "no owner: the position in the backlog is shown by no field",
+    "backlog_bucket": "the bucket is no field of the row; its name closes it through `OTHER_ENTITY_OWNERS_OF_COLUMN`",
+}
 
 # The same for the filter parameters of the list and search tools.
 FILTER_RESULT_FIELDS: dict[str, tuple[str, ...]] = {

@@ -1,4 +1,12 @@
-"""Which columns the project list sorts by, the release each needs, and what a hidden field closes."""
+"""Which columns the project list sorts by, the release each needs, and what a hidden field closes.
+
+Every sort column (`SORTABLE_FIELDS` and the patterns `cf_<id>` and `project_phase_<id>`) has an owner in the policy
+tables, a result field of its own, or an entry of the registry of open selectors; the set without a result field is
+derived, not listed here.
+
+Stated boundary: the owners are the ones the policy tables hold, so a column whose real dependence is wider than its
+owners (the open entries) is judged by the registry's probe and its docs entry, not by this file.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +15,7 @@ import inspect
 
 import pytest
 from _client_test_helpers import make_settings
+from _open_selectors import OPEN
 
 from openproject_ce_mcp import column_floors
 from openproject_ce_mcp.app.errors import InvalidInputError
@@ -18,6 +27,7 @@ from openproject_ce_mcp.project_columns import (
     COLUMN_FLOORS,
     COLUMN_RESULT_FIELDS,
     FILTER_RESULT_FIELDS,
+    PATTERNS,
     SORTABLE_FIELDS,
     floors_used,
     is_sortable,
@@ -97,11 +107,26 @@ def test_the_description_names_every_column_the_family_keys_and_the_floor() -> N
     assert "text" in description
 
 
-def test_every_sort_column_is_classified_as_a_result_field_or_without_one() -> None:
-    without_result_field = {"latest_activity_at", "required_disk_space"}
+def _open_columns() -> set[str]:
+    return {
+        member.partition(":")[2]
+        for universe, member, _ in OPEN
+        if universe == "column" and member.startswith("project:")
+    }
 
-    assert set(COLUMN_RESULT_FIELDS) | without_result_field == SORTABLE_FIELDS
-    assert not set(COLUMN_RESULT_FIELDS) & without_result_field
+
+def test_every_sort_column_is_classified_as_a_result_field_or_open() -> None:
+    without_result_field = SORTABLE_FIELDS - set(COLUMN_RESULT_FIELDS)
+
+    assert set(COLUMN_RESULT_FIELDS) <= SORTABLE_FIELDS
+    assert _open_columns() == without_result_field | {"project_phase_<id>"}, (
+        "a project sort column without a result field is an open entry of the registry, and the other pattern "
+        "(a custom field) is closed by the custom field policy"
+    )
+    assert [
+        name for name, fields in (*COLUMN_RESULT_FIELDS.items(), *FILTER_RESULT_FIELDS.items()) if not fields
+    ] == [], "an empty owner tuple names the column and refuses nothing"
+    assert [pattern.pattern for pattern in PATTERNS] == [r"cf_[1-9]\d*", r"project_phase_[1-9]\d*"]
 
 
 def test_every_filter_parameter_of_the_list_is_classified() -> None:
@@ -158,7 +183,7 @@ def test_columns_without_a_result_field_stay_open_under_any_hide_setting() -> No
     ensure_query_allowed(
         settings=settings,
         filters=[],
-        sort_fields=["latest_activity_at", "required_disk_space", "project_phase_2"],
+        sort_fields=sorted(column.replace("<id>", "2") for column in _open_columns()),
     )
 
 
