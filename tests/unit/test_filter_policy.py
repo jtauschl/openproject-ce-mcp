@@ -95,6 +95,7 @@ VALUE = {
     "unread_only": True,
     "relation_type": "blocks",
     "year": 2030,
+    "recurring_meeting_id": 7,
 }
 
 # The dataclass that carries the fields of each entity here; the occurrences are rows of their own.

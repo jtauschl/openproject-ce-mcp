@@ -177,9 +177,68 @@ COLLECTION_ID_OWNERS: dict[str, Owners] = {
     "work_packages": (("work_package", "id"),),
 }
 
-# Collections a stored value may point into whose records no hide setting gives an id: the items of a hierarchy field,
-# the budgets (no budget entity on this line) and the story, task and impediment types of the backlogs.
-COLLECTIONS_WITHOUT_ID_OWNER: frozenset[str] = frozenset({"custom_field_items", "budgets", "backlogs_types"})
+# Collections a stored value may point into whose records no hide setting gives an id, with the reason.
+COLLECTIONS_WITHOUT_ID_OWNER: dict[str, str] = {
+    "custom_field_items": "the items of a hierarchy field are no entity of this server",
+    "budgets": "no budget entity on this line",
+    "backlogs_types": "the story, task and impediment types of the backlogs are no entity of this server",
+}
+
+_NO_STORED_VALUE = (
+    "no stored filter holds an id of this entity: the object filters of 16.0 to 17.9 point only into the collections "
+    "above"
+)
+# Hide entities whose result carries an `id` and that no collection above owns, with the reason. A new entity with an
+# id needs a collection or a reason here.
+ENTITIES_WITHOUT_ID_COLLECTION: dict[str, str] = {
+    **dict.fromkeys(
+        (
+            "action",
+            "activity",
+            "attachment",
+            "board",
+            "capability",
+            "cost_entry",
+            "cost_type",
+            "document",
+            "file_link",
+            "github_pull_request",
+            "gitlab_issue",
+            "gitlab_merge_request",
+            "grid",
+            "help_text",
+            "job_status",
+            "meeting",
+            "meeting_agenda_item",
+            "meeting_outcome",
+            "meeting_section",
+            "membership",
+            "news",
+            "notification",
+            "post",
+            "project_phase",
+            "project_storage",
+            "query_column",
+            "query_filter",
+            "query_filter_instance_schema",
+            "query_operator",
+            "query_sort_by",
+            "recurring_meeting",
+            "relation",
+            "reminder",
+            "time_entry",
+            "time_entry_activity",
+            "user_non_working_time",
+            "user_working_hours",
+            "view",
+            "wiki_page",
+            "wiki_page_link",
+        ),
+        _NO_STORED_VALUE,
+    ),
+    "current_user": "the id is the caller's user id: a `me` value is nameless and a numeric id belongs to `users`",
+    "storage": "the storage filters hold scalar ids, owned by `SCALAR_ID_FILTER_OWNERS`",
+}
 
 # The two filters whose values the server renders as scalars (they are not `ar_object_filter?`): the ids of storages.
 SCALAR_ID_FILTER_OWNERS: dict[str, Owners] = {
@@ -336,7 +395,7 @@ def _ensure_column(use: str, api_name: str, *, settings: Settings) -> None:
         return
     known = (
         COLUMN_RESULT_FIELDS.keys()
-        | COLUMNS_WITHOUT_RESULT_FIELD
+        | COLUMNS_WITHOUT_RESULT_FIELD.keys()
         | STORED_ONLY_COLUMNS.keys()
         | STORED_COLUMN_OWNERS.keys()
     )

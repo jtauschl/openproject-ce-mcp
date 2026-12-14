@@ -16,11 +16,14 @@ from typing import Any
 
 import pytest
 from _client_test_helpers import make_settings
+from test_read_results_hide_values_everywhere import _entity_fields
 
 from openproject_ce_mcp.app.errors import InvalidInputError
 from openproject_ce_mcp.app.policies import project_query_policy, work_package_query_policy
 from openproject_ce_mcp.app.policies.stored_query_policy import (
     COLLECTION_ID_OWNERS,
+    COLLECTIONS_WITHOUT_ID_OWNER,
+    ENTITIES_WITHOUT_ID_COLLECTION,
     ensure_stored_query_allowed,
     filter_value_refusal,
 )
@@ -308,6 +311,26 @@ def test_a_placeholder_user_value_is_closed_by_its_id_but_not_by_the_group_expan
     ensure_stored_query_allowed(definition, settings=_hiding(("group", "members")))
     with pytest.raises(InvalidInputError, match="principal field 'id' is hidden"):
         ensure_stored_query_allowed(definition, settings=_hiding(("principal", "id")))
+
+
+def test_every_hide_entity_with_an_id_is_owned_by_a_collection_or_says_why_not() -> None:
+    """The universe is the hide entities whose result carries an `id`, not the tables: a new entity needs a
+    decision."""
+    with_id = {entity for entity in HIDE_FIELD_ENV_BY_ENTITY if "id" in _entity_fields(entity)}
+    owned = {entity for owners in COLLECTION_ID_OWNERS.values() for entity, field in owners if field == "id"}
+    without = set(ENTITIES_WITHOUT_ID_COLLECTION)
+
+    assert sorted(with_id - owned - without) == [], "an entity with an id that no collection owns and no reason covers"
+    assert sorted((owned | without) - with_id) == [], "a table entry of an entity that has no id field"
+    assert sorted(owned & without) == [], "an entity that is both owned and excused"
+    assert all(reason.strip() for reason in ENTITIES_WITHOUT_ID_COLLECTION.values())
+
+
+def test_a_collection_without_an_id_owner_names_no_hide_entity() -> None:
+    for collection, reason in COLLECTIONS_WITHOUT_ID_OWNER.items():
+        assert reason.strip(), collection
+        assert collection not in COLLECTION_ID_OWNERS, collection
+        assert collection.removesuffix("s") not in HIDE_FIELD_ENV_BY_ENTITY, collection
 
 
 def test_every_id_the_sort_tables_name_for_another_entity_owns_a_collection_of_stored_values() -> None:

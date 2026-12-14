@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -43,6 +44,9 @@ def _serve_in_the_readable_project(request: httpx.Request) -> httpx.Response:
     return sentinel_serve(request)
 
 
+Handler = Callable[[httpx.Request], httpx.Response | None]
+
+
 MAX_CANNOT_CALL = 3
 
 
@@ -53,15 +57,24 @@ def _settings(hidden: dict[str, tuple[str, ...]] | None = None):
 
 
 async def _call(
-    tool: str, parameter: str, hidden: dict[str, tuple[str, ...]] | None, *, with_project: bool, supply: bool = True
+    tool: str,
+    parameter: str,
+    hidden: dict[str, tuple[str, ...]] | None,
+    *,
+    with_project: bool,
+    supply: bool = True,
+    value: Any = None,
+    handler: Handler | None = None,
 ) -> tuple[Exception | None, int]:
-    """The exception the call raised (or None) and the number of requests the server saw after start-up."""
+    """The exception the call raised (or None) and the number of requests the server saw after start-up. A `value`
+    replaces the one of `VALUE`, and a `handler` answers the requests it knows before the generic fake does."""
     function = _TOOL_FUNCTIONS[tool]
     seen: list[str] = []
 
     def serve(request: httpx.Request) -> httpx.Response:
         seen.append(request.url.path)
-        return _serve_in_the_readable_project(request)
+        answered = handler(request) if handler else None
+        return answered if answered is not None else _serve_in_the_readable_project(request)
 
     client = OpenProjectClient(
         _settings(hidden),
@@ -73,7 +86,7 @@ async def _call(
     seen.clear()
     given = {**arguments(function), **OVERRIDES.get(tool, {}), **EXTRA.get(tool, {})}
     if supply:
-        given[parameter] = VALUE[parameter]
+        given[parameter] = VALUE[parameter] if value is None else value
     if with_project and "project" in inspect.signature(function).parameters:
         given["project"] = "demo"
     try:
