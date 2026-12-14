@@ -6,10 +6,11 @@ follow (`work_package_query_policy`), applied to the stored definition: a filter
 refused when a field that shows its value is hidden, whether the work package field (`COLUMN_RESULT_FIELDS`) or the
 field of another entity (`OTHER_ENTITY_OWNERS_OF_COLUMN`, `STORED_FILTER_OWNERS`).
 
-The server names a filter by the API name of its key, and may add filters, sort columns and group columns. A name this
-table does not know is refused while any hide setting is active (fail closed), like a definition the adapter could
-not read; with nothing hidden nothing is refused. The names come from the server sources of every pinned release
-(`tools/api-check/query_filter_keys.py`). Pure, no I/O.
+The server names a filter by the API name of its key, and may add filters, operators, sort columns and group columns. A
+name or an operator of a key this table does not know is refused while any hide setting is active (fail closed), like a
+definition the adapter could not read; with nothing hidden nothing is refused. The keys, their operators and the operator
+classes come from the server sources of every pinned release (`tools/api-check/query_filter_keys.py`,
+`stored_filter_operators`). Pure, no I/O.
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ from ..errors import InvalidInputError
 from ..link_titles import collection_of
 from ..stored_query import StoredQuery, StoredValue, UnidentifiedValue, link_slug
 from . import hidden_fields
+from .stored_filter_operator_reads import KEY_VALUE_OPERATORS
+from .stored_filter_operators import STORED_FILTER_OPERATORS
 
 Owners = tuple[tuple[str, str], ...]
 
@@ -117,6 +120,9 @@ STORED_FILTER_OWNERS: dict[str, Owners] = {
     "watcher": (("watcher", "id"), ("watcher", "name"), ("watcher", "login")),
 }
 
+# The filter of a custom field is one key whatever its id: the operators of every format are stored under it.
+CUSTOM_FIELD_FILTER_KEY = "customField<N>"
+
 # The operators of a filter that name a state of a record the row does not show (an open status, a locked version).
 STATE_OPERATOR_OWNERS: dict[tuple[str, str], Owners] = {
     **{("status", operator): (("status", "is_closed"),) for operator in ("o", "c")},
@@ -130,6 +136,49 @@ STATE_OPERATOR_OWNERS: dict[tuple[str, str], Owners] = {
 # An operator after which a filter selects by no hidden value: `!*` on the subproject filter keeps the bound project alone,
 # whatever its descendants are.
 OPERATORS_WITHOUT_OWNERS: frozenset[tuple[str, str]] = frozenset({("subprojectId", "!*")})
+
+_RELATION_OPERATORS = (
+    "blocked",
+    "blocks",
+    "child",
+    "children",
+    "duplicated",
+    "duplicates",
+    "follows",
+    "includes",
+    "parent",
+    "partof",
+    "precedes",
+    "relates",
+    "required",
+    "requires",
+)
+_RELATED_REASON = (
+    "it selects the work packages that may be related to one work package and leaves out those already related: the "
+    "relation, the hierarchy and the work package itself, which are the owners of the key"
+)
+_SEARCH_REASON = "the search evaluates it over the columns its key lists, which are the key's owners"
+# The (key, operator) pairs whose operator is not judged by the field of the key alone (`KEY_DEPENDENT_OPERATORS`) and
+# that no table above names, with the reason the owners of the key still cover what they select by.
+OPERATORS_OF_THE_KEY: dict[tuple[str, str], str] = {
+    (
+        "manualSort",
+        "ow",
+    ): (
+        "it selects the work packages of the stored manual order, which no caller value names, and the position is shown "
+        "by no field; the key owns nothing else (NOT_HIDEABLE_FILTERS)"
+    ),
+    **dict.fromkeys((("relatable", operator) for operator in _RELATION_OPERATORS), _RELATED_REASON),
+    **dict.fromkeys((("search", "**"), ("subjectOr", "**"), ("typeahead", "**")), _SEARCH_REASON),
+    (
+        "sharedWithUser",
+        "&=",
+    ): "it selects the work packages shared with all of the users, shown by no field (NOT_HIDEABLE_FILTERS)",
+    (CUSTOM_FIELD_FILTER_KEY, "&="): "it selects the records holding all of the values of the custom field itself",
+    (CUSTOM_FIELD_FILTER_KEY, "eq_with_descendants"): (
+        "it adds the descendants of a hierarchy item, a tree no entity of this server shows, so only the custom field decides"
+    ),
+}
 
 # The filters no entity shows a value of, with the reason: they select by something no tool returns.
 NOT_HIDEABLE_FILTERS: dict[str, str] = {
@@ -375,13 +424,30 @@ def filter_value_refusal(
     return refusal
 
 
+def _operator_refusal(key: str, operator: str, *, settings: Settings) -> InvalidInputError | None:
+    """Why this operator of this filter cannot be used while a field is hidden, or None. The key's own owners decide
+    first; then the pair must be one the sources list, and a pair of a symbol the key does not decide alone must have a row."""
+    subject = f"filter '{key}'"
+    stored_key = CUSTOM_FIELD_FILTER_KEY if _CUSTOM_FIELD_FILTER.match(key) else key
+    pair = (stored_key, operator)
+    if pair in OPERATORS_WITHOUT_OWNERS:
+        return None
+    refusal = filter_key_refusal(key, settings=settings)
+    if refusal is not None:
+        return refusal
+    if operator not in STORED_FILTER_OPERATORS.get(stored_key, ()):
+        return _unknown(f"operator '{operator}' of {subject}")
+    if pair in STATE_OPERATOR_OWNERS:
+        return _owners_refusal(STATE_OPERATOR_OWNERS[pair], subject, settings=settings)
+    if operator in KEY_VALUE_OPERATORS or pair in OPERATORS_OF_THE_KEY:
+        return None
+    return _unknown(f"operator '{operator}' of {subject}")
+
+
 def _ensure_filter(key: str, operator: str, values: tuple[StoredValue, ...] | None, *, settings: Settings) -> None:
-    refusal = None
-    if not (key in STORED_FILTER_OWNERS and (key, operator) in OPERATORS_WITHOUT_OWNERS):
-        refusal = filter_key_refusal(key, settings=settings) or _owners_refusal(
-            STATE_OPERATOR_OWNERS.get((key, operator), ()), f"filter '{key}'", settings=settings
-        )
-    refusal = refusal or filter_value_refusal(key, values, settings=settings)
+    refusal = _operator_refusal(key, operator, settings=settings) or filter_value_refusal(
+        key, values, settings=settings
+    )
     if refusal is not None:
         raise refusal
 

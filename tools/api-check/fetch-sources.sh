@@ -67,6 +67,8 @@ SPARSE_PATHS=(
     "modules/*/lib/api/v3"                     # every module's API subtree (Backlogs, Meetings, etc.)
     "modules/*/lib/open_project/*/patches/api" # module patches to core representers (e.g. Backlogs' sprint link on work packages)
     "modules/*/lib/**/engine.rb"               # the registrations of query filters and the runtime additions to the ARToAPIConversions table
+    # the registry of custom field formats: which formats a custom field filter can have
+    "/config/initializers/custom_field_format.rb"
     # the backlogs filter class of 16.0 to 17.3 (later ones live in app/models)
     "/modules/backlogs/lib/open_project/backlogs/work_package_filter.rb"
     "modules/*/app/models"    # module-specific models (e.g. Meetings' MeetingSection, Storages)

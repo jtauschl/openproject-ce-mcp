@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import fields as dataclass_fields
 from dataclasses import is_dataclass
 from fnmatch import fnmatchcase
-from typing import Any, Protocol, TypeVar, cast
+from typing import Any, NamedTuple, Protocol, TypeVar, cast
 
 from ...config import HIDE_FIELD_ENV_BY_ENTITY, Settings
 from ..errors import InvalidInputError
@@ -474,12 +474,50 @@ def custom_field_column_hidden(column: str, *, entity: str, settings: Settings) 
     )
 
 
-# The records a sort, a group or a typed filter by a custom field reads besides the field itself. The format of the field
-# is not known here (a sort key carries none), so the owners of every format count: a user field orders by the mail of
-# the user (all releases) and selects through group membership (17.1 and later; the order of a version field is its
-# name, which the row shows as the value, and a list or hierarchy field orders by a position no field shows).
-CUSTOM_FIELD_ORDER_OWNERS: tuple[tuple[str, str], ...] = (("user", "email"), ("principal", "email"))
-CUSTOM_FIELD_FILTER_OWNERS: tuple[tuple[str, str], ...] = (("group", "members"),)
+class FormatOwners(NamedTuple):
+    """What a sort (`order`) and a filter (`filter`) by a custom field of one format reads besides the field itself,
+    and why."""
+
+    order: tuple[tuple[str, str], ...]
+    filter: tuple[tuple[str, str], ...]
+    reason: str
+
+
+_VALUE_SHOWN = "orders by the value, which the row shows"
+_NO_POSITION_SHOWN = "orders by the position of the option or item, which no field shows"
+
+# One row per custom field format of the server sources of every pinned release (`custom_field_format.rb`; the oracle test
+# compares the keys with the formats of the snapshot). The format of a field is not known where a sort key or a stored
+# value is judged (it carries none), so the owners of every format count (`CUSTOM_FIELD_ORDER_OWNERS`,
+# `CUSTOM_FIELD_FILTER_OWNERS`): a user field orders by the mail of the user (all releases) and selects through group
+# membership (17.1 and later).
+CUSTOM_FIELD_FORMAT_OWNERS: dict[str, FormatOwners] = {
+    "string": FormatOwners((), (), _VALUE_SHOWN),
+    "text": FormatOwners((), (), "has no order statement"),
+    "link": FormatOwners((), (), _VALUE_SHOWN),
+    "int": FormatOwners((), (), _VALUE_SHOWN),
+    "float": FormatOwners((), (), _VALUE_SHOWN),
+    "list": FormatOwners((), (), _NO_POSITION_SHOWN),
+    "date": FormatOwners((), (), _VALUE_SHOWN),
+    "bool": FormatOwners((), (), _VALUE_SHOWN),
+    "user": FormatOwners(
+        (("user", "email"), ("principal", "email")),
+        (("group", "members"),),
+        "orders by the last name, first name and mail of the user and selects through the members of a group",
+    ),
+    "version": FormatOwners((), (), "orders by the name of the version, which the row shows"),
+    "empty": FormatOwners((), (), "has no order statement"),
+    "hierarchy": FormatOwners((), (), _NO_POSITION_SHOWN),
+    "scored_list": FormatOwners((), (), _NO_POSITION_SHOWN),
+    "weighted_item_list": FormatOwners((), (), _NO_POSITION_SHOWN),
+    "calculated_value": FormatOwners((), (), _VALUE_SHOWN),
+}
+CUSTOM_FIELD_ORDER_OWNERS: tuple[tuple[str, str], ...] = tuple(
+    dict.fromkeys(owner for row in CUSTOM_FIELD_FORMAT_OWNERS.values() for owner in row.order)
+)
+CUSTOM_FIELD_FILTER_OWNERS: tuple[tuple[str, str], ...] = tuple(
+    dict.fromkeys(owner for row in CUSTOM_FIELD_FORMAT_OWNERS.values() for owner in row.filter)
+)
 
 
 def first_hidden_owner(owners: Iterable[tuple[str, str]], *, settings: Settings) -> tuple[str, str] | None:

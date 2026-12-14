@@ -24,7 +24,10 @@
    "ar_key": "ancestor",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -51,7 +54,12 @@
    "ar_key": "assigned_to_role",
    "source": "core",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -78,7 +86,12 @@
    "ar_key": "assigned_to_id",
    "source": "core",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -105,7 +118,12 @@
    "ar_key": "assignee_or_group",
    "source": "core",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -132,7 +150,10 @@
    "ar_key": "attachment_content",
    "source": "core",
    "type": "text",
-   "operator_override": false,
+   "operators": [
+    "!~",
+    "~"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -159,7 +180,10 @@
    "ar_key": "attachment_file_name",
    "source": "core",
    "type": "text",
-   "operator_override": false,
+   "operators": [
+    "!~",
+    "~"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -186,7 +210,10 @@
    "ar_key": "author_id",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -213,7 +240,12 @@
    "ar_key": "backlog_bucket_id",
    "source": "backlogs",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "17.6",
@@ -227,7 +259,10 @@
    "ar_key": "backlog_inbox",
    "source": "backlogs",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "17.7",
@@ -240,7 +275,10 @@
    "ar_key": "backlogs_work_package_type",
    "source": "backlogs",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -261,7 +299,10 @@
    "ar_key": "bcf_issue_associated",
    "source": "bim",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -288,7 +329,10 @@
    "ar_key": "blocked",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -315,7 +359,10 @@
    "ar_key": "blocks",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -342,7 +389,12 @@
    "ar_key": "budget_id",
    "source": "budgets",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -369,7 +421,12 @@
    "ar_key": "category_id",
    "source": "core",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -396,7 +453,10 @@
    "ar_key": "comment",
    "source": "core",
    "type": "text",
-   "operator_override": false,
+   "operators": [
+    "!~",
+    "~"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -423,7 +483,15 @@
    "ar_key": "created_at",
    "source": "core",
    "type": "datetime_past",
-   "operator_override": false,
+   "operators": [
+    "<>d",
+    "<t-",
+    "=d",
+    ">t-",
+    "t",
+    "t-",
+    "w"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -450,7 +518,30 @@
    "ar_key": null,
    "source": "core",
    "type": null,
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "!~",
+    "&=",
+    "*",
+    "<=",
+    "<>d",
+    "<t+",
+    "<t-",
+    "=",
+    "=d",
+    "=f",
+    "=t",
+    ">=",
+    ">t+",
+    ">t-",
+    "eq_with_descendants",
+    "t",
+    "t+",
+    "t-",
+    "w",
+    "~"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -470,6 +561,79 @@
     "17.7",
     "17.8",
     "17.9"
+   ],
+   "operators_by_version": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "!~",
+      "&=",
+      "*",
+      "<=",
+      "<>d",
+      "<t+",
+      "<t-",
+      "=",
+      "=d",
+      ">=",
+      ">t+",
+      ">t-",
+      "eq_with_descendants",
+      "t",
+      "t+",
+      "t-",
+      "w",
+      "~"
+     ]
+    },
+    {
+     "versions": [
+      "17.7",
+      "17.8",
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "!~",
+      "&=",
+      "*",
+      "<=",
+      "<>d",
+      "<t+",
+      "<t-",
+      "=",
+      "=d",
+      "=f",
+      "=t",
+      ">=",
+      ">t+",
+      ">t-",
+      "eq_with_descendants",
+      "t",
+      "t+",
+      "t-",
+      "w",
+      "~"
+     ]
+    }
    ]
   },
   "datesInterval": {
@@ -477,7 +641,9 @@
    "ar_key": "dates_interval",
    "source": "core",
    "type": "date",
-   "operator_override": false,
+   "operators": [
+    "<>d"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -504,7 +670,10 @@
    "ar_key": "description",
    "source": "core",
    "type": "text",
-   "operator_override": false,
+   "operators": [
+    "!~",
+    "~"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -531,7 +700,19 @@
    "ar_key": "due_date",
    "source": "core",
    "type": "date",
-   "operator_override": false,
+   "operators": [
+    "!*",
+    "<>d",
+    "<t+",
+    "<t-",
+    "=d",
+    ">t+",
+    ">t-",
+    "t",
+    "t+",
+    "t-",
+    "w"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -558,7 +739,10 @@
    "ar_key": "duplicated",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -585,7 +769,10 @@
    "ar_key": "duplicates",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -612,7 +799,14 @@
    "ar_key": "duration",
    "source": "core",
    "type": "integer",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "<=",
+    "=",
+    ">="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -639,7 +833,14 @@
    "ar_key": "estimated_hours",
    "source": "core",
    "type": "integer",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "<=",
+    "=",
+    ">="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -666,7 +867,10 @@
    "ar_key": "file_link_origin_id",
    "source": "storages",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [
     "16.0",
     "16.1",
@@ -711,7 +915,10 @@
    "ar_key": "follows",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -738,7 +945,10 @@
    "ar_key": "id",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -765,7 +975,10 @@
    "ar_key": "includes",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -792,7 +1005,10 @@
    "ar_key": "is_milestone",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -819,7 +1035,10 @@
    "ar_key": "linkable_to_storage_id",
    "source": "storages",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [
     "16.0",
     "16.1",
@@ -864,7 +1083,10 @@
    "ar_key": "linkable_to_storage_url",
    "source": "storages",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [
     "16.0",
     "16.1",
@@ -909,7 +1131,9 @@
    "ar_key": "manual_sort",
    "source": "core",
    "type": "empty_value",
-   "operator_override": true,
+   "operators": [
+    "ow"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -936,7 +1160,12 @@
    "ar_key": "member_of_group",
    "source": "core",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -963,7 +1192,15 @@
    "ar_key": "observed_in_version_id",
    "source": "core",
    "type": "list_optional",
-   "operator_override": true,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "=",
+    "c",
+    "l",
+    "o"
+   ],
    "excluded": [],
    "versions": [
     "17.9"
@@ -974,7 +1211,10 @@
    "ar_key": "only_subproject_id",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1001,7 +1241,10 @@
    "ar_key": "parent",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1028,7 +1271,10 @@
    "ar_key": "partof",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1055,7 +1301,14 @@
    "ar_key": "done_ratio",
    "source": "core",
    "type": "integer",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "<=",
+    "=",
+    ">="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1082,7 +1335,10 @@
    "ar_key": "precedes",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1109,7 +1365,10 @@
    "ar_key": "priority_id",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1136,7 +1395,10 @@
    "ar_key": "project_id",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1163,7 +1425,12 @@
    "ar_key": "project_phase_definition_id",
    "source": "core",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.1",
@@ -1189,7 +1456,22 @@
    "ar_key": "relatable",
    "source": "core",
    "type": "relation",
-   "operator_override": false,
+   "operators": [
+    "blocked",
+    "blocks",
+    "child",
+    "children",
+    "duplicated",
+    "duplicates",
+    "follows",
+    "includes",
+    "parent",
+    "partof",
+    "precedes",
+    "relates",
+    "required",
+    "requires"
+   ],
    "excluded": [
     "16.0",
     "16.1",
@@ -1234,7 +1516,10 @@
    "ar_key": "relates",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1261,7 +1546,10 @@
    "ar_key": "required",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1288,7 +1576,10 @@
    "ar_key": "requires",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1315,7 +1606,12 @@
    "ar_key": "responsible_id",
    "source": "core",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1342,7 +1638,9 @@
    "ar_key": "search",
    "source": "core",
    "type": "search",
-   "operator_override": false,
+   "operators": [
+    "**"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1369,7 +1667,10 @@
    "ar_key": "shared_with_me",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1396,7 +1697,11 @@
    "ar_key": "shared_with_user",
    "source": "core",
    "type": "shared_with_user_list_optional",
-   "operator_override": false,
+   "operators": [
+    "&=",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1423,7 +1728,12 @@
    "ar_key": "sprint_id",
    "source": "backlogs",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "17.3",
@@ -1440,7 +1750,19 @@
    "ar_key": "start_date",
    "source": "core",
    "type": "date",
-   "operator_override": false,
+   "operators": [
+    "!*",
+    "<>d",
+    "<t+",
+    "<t-",
+    "=d",
+    ">t+",
+    ">t-",
+    "t",
+    "t+",
+    "t-",
+    "w"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1467,7 +1789,13 @@
    "ar_key": "status_id",
    "source": "core",
    "type": "list",
-   "operator_override": true,
+   "operators": [
+    "!",
+    "*",
+    "=",
+    "c",
+    "o"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1494,7 +1822,10 @@
    "ar_key": "storage_id",
    "source": "storages",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [
     "16.0",
     "16.1",
@@ -1539,7 +1870,10 @@
    "ar_key": "storage_url",
    "source": "storages",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [
     "16.0",
     "16.1",
@@ -1584,7 +1918,10 @@
    "ar_key": "subject",
    "source": "core",
    "type": "text",
-   "operator_override": false,
+   "operators": [
+    "!~",
+    "~"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1611,7 +1948,9 @@
    "ar_key": "subject_or_id",
    "source": "core",
    "type": "search",
-   "operator_override": false,
+   "operators": [
+    "**"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1638,7 +1977,12 @@
    "ar_key": "subproject_id",
    "source": "core",
    "type": "list_optional",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1665,7 +2009,15 @@
    "ar_key": "target_version_id",
    "source": "core",
    "type": "list_optional",
-   "operator_override": true,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "=",
+    "c",
+    "l",
+    "o"
+   ],
    "excluded": [],
    "versions": [
     "17.7",
@@ -1678,7 +2030,10 @@
    "ar_key": "type_id",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1705,7 +2060,9 @@
    "ar_key": "typeahead",
    "source": "core",
    "type": "search",
-   "operator_override": false,
+   "operators": [
+    "**"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1732,7 +2089,15 @@
    "ar_key": "updated_at",
    "source": "core",
    "type": "datetime_past",
-   "operator_override": false,
+   "operators": [
+    "<>d",
+    "<t-",
+    "=d",
+    ">t-",
+    "t",
+    "t-",
+    "w"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1759,7 +2124,15 @@
    "ar_key": "version_id",
    "source": "core",
    "type": "list_optional",
-   "operator_override": true,
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "=",
+    "c",
+    "l",
+    "o"
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1779,6 +2152,60 @@
     "17.7",
     "17.8",
     "17.9"
+   ],
+   "operators_by_version": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "*",
+      "="
+     ]
+    },
+    {
+     "versions": [
+      "16.4"
+     ],
+     "operators": [
+      "!",
+      "*",
+      "=",
+      "c",
+      "l",
+      "o"
+     ]
+    },
+    {
+     "versions": [
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "*",
+      "=",
+      "c",
+      "l",
+      "o"
+     ]
+    }
    ]
   },
   "watcher": {
@@ -1786,7 +2213,10 @@
    "ar_key": "watcher_id",
    "source": "core",
    "type": "list",
-   "operator_override": false,
+   "operators": [
+    "!",
+    "="
+   ],
    "excluded": [],
    "versions": [
     "16.0",
@@ -1809,6 +2239,1191 @@
    ]
   }
  },
+ "custom_field_formats": {
+  "string": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "!~",
+    "*",
+    "=",
+    "~"
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8"
+     ],
+     "operators": [
+      "!",
+      "!~",
+      "=",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::String",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "string"
+    },
+    {
+     "versions": [
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "!~",
+      "*",
+      "=",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::CfString",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "string"
+    }
+   ]
+  },
+  "text": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!*",
+    "!~",
+    "*",
+    "~"
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8"
+     ],
+     "operators": [
+      "!~",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::Text",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "text"
+    },
+    {
+     "versions": [
+      "17.9"
+     ],
+     "operators": [
+      "!*",
+      "!~",
+      "*",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::CfText",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "text"
+    }
+   ]
+  },
+  "link": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "!~",
+    "*",
+    "=",
+    "~"
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8"
+     ],
+     "operators": [
+      "!",
+      "!~",
+      "=",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::String",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "string"
+    },
+    {
+     "versions": [
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "!~",
+      "*",
+      "=",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::CfString",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "string"
+    }
+   ]
+  },
+  "int": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "<=",
+    "=",
+    ">="
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "*",
+      "<=",
+      "=",
+      ">="
+     ],
+     "strategy": "Queries::Filters::Strategies::CfInteger",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "integer"
+    }
+   ]
+  },
+  "float": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "<=",
+    "=",
+    ">="
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "*",
+      "<=",
+      "=",
+      ">="
+     ],
+     "strategy": "Queries::Filters::Strategies::CfFloat",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "float"
+    }
+   ]
+  },
+  "list": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "&=",
+    "*",
+    "="
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "&=",
+      "*",
+      "="
+     ],
+     "strategy": "Queries::Filters::Strategies::CfListOptional",
+     "subfilter": "Queries::Filters::Shared::CustomFields::ListOptional",
+     "type": "list_optional"
+    }
+   ]
+  },
+  "date": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!*",
+    "*",
+    "<>d",
+    "<t+",
+    "<t-",
+    "=d",
+    ">t+",
+    ">t-",
+    "t",
+    "t+",
+    "t-",
+    "w"
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8"
+     ],
+     "operators": [
+      "!*",
+      "<>d",
+      "<t+",
+      "<t-",
+      "=d",
+      ">t+",
+      ">t-",
+      "t",
+      "t+",
+      "t-",
+      "w"
+     ],
+     "strategy": "Queries::Filters::Strategies::Date",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "date"
+    },
+    {
+     "versions": [
+      "17.9"
+     ],
+     "operators": [
+      "!*",
+      "*",
+      "<>d",
+      "<t+",
+      "<t-",
+      "=d",
+      ">t+",
+      ">t-",
+      "t",
+      "t+",
+      "t-",
+      "w"
+     ],
+     "strategy": "Queries::Filters::Strategies::CfDate",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "date"
+    }
+   ]
+  },
+  "bool": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "="
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8"
+     ],
+     "operators": [
+      "!",
+      "="
+     ],
+     "strategy": "Queries::Filters::Strategies::BooleanList",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Bool",
+     "type": null
+    },
+    {
+     "versions": [
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "*",
+      "="
+     ],
+     "strategy": "Queries::Filters::Strategies::CfBooleanList",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Bool",
+     "type": null
+    }
+   ]
+  },
+  "user": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "&=",
+    "*",
+    "="
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "&=",
+      "*",
+      "="
+     ],
+     "strategy": "Queries::Filters::Strategies::CfListOptional",
+     "subfilter": "Queries::Filters::Shared::CustomFields::User",
+     "type": "list_optional"
+    }
+   ]
+  },
+  "version": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "&=",
+    "*",
+    "="
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "&=",
+      "*",
+      "="
+     ],
+     "strategy": "Queries::Filters::Strategies::CfListOptional",
+     "subfilter": "Queries::Filters::Shared::CustomFields::ListOptional",
+     "type": "list_optional"
+    }
+   ]
+  },
+  "empty": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "!~",
+    "*",
+    "=",
+    "~"
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8"
+     ],
+     "operators": [
+      "!",
+      "!~",
+      "=",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::String",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "string"
+    },
+    {
+     "versions": [
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "!~",
+      "*",
+      "=",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::CfString",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "string"
+    }
+   ]
+  },
+  "hierarchy": {
+   "versions": [
+    "16.0",
+    "16.1",
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "=",
+    "eq_with_descendants"
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8"
+     ],
+     "operators": [
+      "!",
+      "=",
+      "eq_with_descendants"
+     ],
+     "strategy": "Queries::Filters::Strategies::Hierarchy",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
+     "type": "hierarchy"
+    },
+    {
+     "versions": [
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "*",
+      "=",
+      "eq_with_descendants"
+     ],
+     "strategy": "Queries::Filters::Strategies::CfHierarchy",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
+     "type": "hierarchy"
+    }
+   ]
+  },
+  "calculated_value": {
+   "versions": [
+    "16.2",
+    "16.3",
+    "16.4",
+    "16.5",
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "!~",
+    "*",
+    "<=",
+    "=",
+    "=f",
+    "=t",
+    ">=",
+    "~"
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.2",
+      "16.3"
+     ],
+     "operators": [
+      "!",
+      "!~",
+      "=",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::String",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "string"
+    },
+    {
+     "versions": [
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "*",
+      "<=",
+      "=",
+      ">="
+     ],
+     "strategy": "Queries::Filters::Strategies::CfFloat",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "float"
+    },
+    {
+     "versions": [
+      "17.7",
+      "17.8",
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "*",
+      "<=",
+      "=",
+      "=f",
+      "=t",
+      ">="
+     ],
+     "strategy": "Queries::Filters::Strategies::CfCalculatedValue",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "float"
+    }
+   ]
+  },
+  "scored_list": {
+   "versions": [
+    "16.4",
+    "16.5"
+   ],
+   "operators": [
+    "!",
+    "!~",
+    "=",
+    "eq_with_descendants",
+    "~"
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.4"
+     ],
+     "operators": [
+      "!",
+      "!~",
+      "=",
+      "~"
+     ],
+     "strategy": "Queries::Filters::Strategies::String",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Base",
+     "type": "string"
+    },
+    {
+     "versions": [
+      "16.5"
+     ],
+     "operators": [
+      "!",
+      "=",
+      "eq_with_descendants"
+     ],
+     "strategy": "Queries::Filters::Strategies::Hierarchy",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
+     "type": "hierarchy"
+    }
+   ]
+  },
+  "weighted_item_list": {
+   "versions": [
+    "16.6",
+    "17.0",
+    "17.1",
+    "17.2",
+    "17.3",
+    "17.4",
+    "17.5",
+    "17.6",
+    "17.7",
+    "17.8",
+    "17.9"
+   ],
+   "operators": [
+    "!",
+    "!*",
+    "*",
+    "=",
+    "eq_with_descendants"
+   ],
+   "variants": [
+    {
+     "versions": [
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8"
+     ],
+     "operators": [
+      "!",
+      "=",
+      "eq_with_descendants"
+     ],
+     "strategy": "Queries::Filters::Strategies::Hierarchy",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
+     "type": "hierarchy"
+    },
+    {
+     "versions": [
+      "17.9"
+     ],
+     "operators": [
+      "!",
+      "!*",
+      "*",
+      "=",
+      "eq_with_descendants"
+     ],
+     "strategy": "Queries::Filters::Strategies::CfHierarchy",
+     "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
+     "type": "hierarchy"
+    }
+   ]
+  }
+ },
+ "operator_classes_by_symbol": {
+  "!": [
+   "Queries::Operators::BooleanNotEquals",
+   "Queries::Operators::CustomFields::NotEqualsAll",
+   "Queries::Operators::NotEquals"
+  ],
+  "!*": [
+   "Queries::Operators::None",
+   "Queries::Operators::NoneOrBlank"
+  ],
+  "!~": [
+   "Queries::Operators::NotContains"
+  ],
+  "&=": [
+   "Queries::Operators::CustomFields::EqualsAll",
+   "Queries::Operators::EqualsAll"
+  ],
+  "*": [
+   "Queries::Operators::All",
+   "Queries::Operators::AllAndNonBlank",
+   "Queries::Operators::WorkPackages::SharedWithUser::Any"
+  ],
+  "**": [
+   "Queries::Operators::Everywhere"
+  ],
+  "<=": [
+   "Queries::Operators::CastedLessOrEqual",
+   "Queries::Operators::CustomFields::CalculatedValues::LessOrEqual",
+   "Queries::Operators::LessOrEqual"
+  ],
+  "<>d": [
+   "Queries::Operators::BetweenDate",
+   "Queries::Operators::BetweenDateTime"
+  ],
+  "<t+": [
+   "Queries::Operators::InLessThan"
+  ],
+  "<t-": [
+   "Queries::Operators::MoreThanAgo"
+  ],
+  "=": [
+   "Queries::Operators::BooleanEquals",
+   "Queries::Operators::Equals",
+   "Queries::Operators::EqualsOr"
+  ],
+  "=d": [
+   "Queries::Operators::OnDate",
+   "Queries::Operators::OnDateTime"
+  ],
+  "=f": [
+   "Queries::Operators::CustomFields::CalculatedValues::IsFalse"
+  ],
+  "=t": [
+   "Queries::Operators::CustomFields::CalculatedValues::IsTrue"
+  ],
+  ">=": [
+   "Queries::Operators::CastedGreaterOrEqual",
+   "Queries::Operators::CustomFields::CalculatedValues::GreaterOrEqual",
+   "Queries::Operators::GreaterOrEqual"
+  ],
+  ">t+": [
+   "Queries::Operators::InMoreThan"
+  ],
+  ">t-": [
+   "Queries::Operators::LessThanAgo"
+  ],
+  "blocked": [
+   "Queries::Operators::Blocked"
+  ],
+  "blocks": [
+   "Queries::Operators::Blocks"
+  ],
+  "c": [
+   "Queries::Operators::ClosedWorkPackages",
+   "Queries::Operators::Versions::ClosedStatus"
+  ],
+  "child": [
+   "Queries::Operators::Child"
+  ],
+  "children": [
+   "Queries::Operators::Children"
+  ],
+  "duplicated": [
+   "Queries::Operators::Duplicated"
+  ],
+  "duplicates": [
+   "Queries::Operators::Duplicates"
+  ],
+  "eq_with_descendants": [
+   "Queries::Operators::CustomFields::Hierarchies::EqualsWithDescendants"
+  ],
+  "follows": [
+   "Queries::Operators::Follows"
+  ],
+  "includes": [
+   "Queries::Operators::Includes"
+  ],
+  "l": [
+   "Queries::Operators::Versions::LockedStatus"
+  ],
+  "o": [
+   "Queries::Operators::OpenWorkPackages",
+   "Queries::Operators::Versions::OpenStatus"
+  ],
+  "ow": [
+   "Queries::Operators::OrderedWorkPackages"
+  ],
+  "parent": [
+   "Queries::Operators::Parent"
+  ],
+  "partof": [
+   "Queries::Operators::PartOf"
+  ],
+  "precedes": [
+   "Queries::Operators::Precedes"
+  ],
+  "relates": [
+   "Queries::Operators::Relates"
+  ],
+  "required": [
+   "Queries::Operators::Required"
+  ],
+  "requires": [
+   "Queries::Operators::Requires"
+  ],
+  "t": [
+   "Queries::Operators::Today"
+  ],
+  "t+": [
+   "Queries::Operators::In"
+  ],
+  "t-": [
+   "Queries::Operators::Ago"
+  ],
+  "w": [
+   "Queries::Operators::ThisWeek"
+  ],
+  "~": [
+   "Queries::Operators::Contains"
+  ]
+ },
+ "unresolved_operators": {},
  "unresolved": {},
  "unresolved_ancestors": {},
  "runtime_conversions": {

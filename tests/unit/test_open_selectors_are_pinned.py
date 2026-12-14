@@ -67,9 +67,9 @@ from openproject_ce_mcp.tools_runtime import _TOOL_FUNCTIONS
 
 DOC = Path(__file__).resolve().parents[2] / "docs" / "field-hiding.md"
 SECTION = "## Known limits"
-# A limit with no member in the product (a recorded design limit, a universe no test compares yet) has a slug, not a
-# name a reader could look up, so its bullet need not quote it.
-PROSE_ONLY_UNIVERSES = frozenset({"design", "meta"})
+# A recorded design limit has no member in the product, so it has a slug, not a name a reader could look up, and its
+# bullet need not quote it.
+PROSE_ONLY_UNIVERSES = frozenset({"design"})
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 MARKER = re.compile(r"<!--\s*limit:\s*([a-z0-9-]+)\s*\|(.*?)-->", re.DOTALL)
 TICKET = re.compile(r"OPM-\d+")
@@ -79,7 +79,6 @@ READ_TOOLS = {name for names in tools.READ_TOOLS_BY_SCOPE.values() for name in n
 UNRELATED = {"work_package": ("zzz_unrelated",)}
 
 STATUSES = {PROBED: {CONFIRMED_GAP, PENDING_DECISION, UNVERIFIED}, UNPROBED: {PENDING_DECISION, UNVERIFIED}}
-META_MEMBERS = {"operators", "cf-formats"}
 
 
 def _parameter_exists(member: str) -> bool:
@@ -119,7 +118,6 @@ MEMBER_CHECKS: dict[str, Callable[[str], bool]] = {
     "column": _column_exists,
     "stored-column": lambda member: member in STORED_COLUMNS,
     "class": _class_exists,
-    "meta": lambda member: member in META_MEMBERS,
     "design": lambda member: SLUG.fullmatch(member.replace("_", "-")) is not None,
 }
 # The universes whose probed entries have a probe below.
