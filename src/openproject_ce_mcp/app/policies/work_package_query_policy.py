@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from ...config import HIDE_FIELD_ENV_BY_ENTITY, Settings
+from ...config import Settings
 from ...work_package_columns import (
     COLUMN_RESULT_FIELDS,
     FILTER_RESULT_FIELDS,
@@ -18,7 +18,6 @@ from ...work_package_columns import (
     OTHER_ENTITY_OWNERS_OF_FILTER,
     PROJECT_HIERARCHY_OWNERS,
 )
-from ..errors import InvalidInputError
 from . import hidden_fields
 
 Owners = tuple[tuple[str, str], ...]
@@ -28,17 +27,10 @@ def _owners(fields: Iterable[str], others: Owners) -> Owners:
     return tuple(("work_package", field) for field in fields) + others
 
 
-def _hidden(owners: Owners, *, settings: Settings) -> tuple[str, str] | None:
-    return next(
-        ((entity, field) for entity, field in owners if hidden_fields.field_hidden(entity, field, settings=settings)),
-        None,
-    )
-
-
 def project_hierarchy_hidden(*, settings: Settings) -> bool:
     """True when a project field that shows where a project sits in the hierarchy is hidden: a selection that
     expands a project to its subprojects would then show the hierarchy through the rows it returns."""
-    return _hidden(PROJECT_HIERARCHY_OWNERS, settings=settings) is not None
+    return hidden_fields.first_hidden_owner(PROJECT_HIERARCHY_OWNERS, settings=settings) is not None
 
 
 def ensure_query_allowed(
@@ -61,13 +53,9 @@ def ensure_query_allowed(
         + ([("group", group_by, column_owners(group_by))] if group_by else [])
     )
     for use, name, owners in uses:
-        hidden = _hidden(owners, settings=settings)
+        hidden = hidden_fields.first_hidden_owner(owners, settings=settings)
         if hidden is not None:
-            entity, field = hidden
-            raise InvalidInputError(
-                f"OpenProject {entity.replace('_', ' ')} field '{field}' is hidden by {HIDE_FIELD_ENV_BY_ENTITY[entity]} "
-                f"and cannot be used to {use} ('{name}')."
-            )
+            raise hidden_fields.query_refusal(hidden, use, name)
     for use, column in [("sort", name) for name in sort_fields] + ([("group", group_by)] if group_by else []):
         hidden_fields.ensure_custom_field_column_usable(column, use, entity="work_package", settings=settings)
 

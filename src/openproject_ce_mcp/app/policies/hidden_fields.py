@@ -532,6 +532,14 @@ def first_hidden_owner(owners: Iterable[tuple[str, str]], *, settings: Settings)
     return next(((entity, field) for entity, field in owners if field_hidden(entity, field, settings=settings)), None)
 
 
+def query_refusal(owner: tuple[str, str], use: str, name: str) -> InvalidInputError:
+    entity, field = owner
+    return InvalidInputError(
+        f"OpenProject {entity.replace('_', ' ')} field '{field}' is hidden by {HIDE_FIELD_ENV_BY_ENTITY[entity]} "
+        f"and cannot be used to {use} ('{name}')."
+    )
+
+
 def ensure_custom_field_column_usable(column: str, use: str, *, entity: str, settings: Settings) -> None:
     if custom_field_column_hidden(column, entity=entity, settings=settings):
         raise InvalidInputError(

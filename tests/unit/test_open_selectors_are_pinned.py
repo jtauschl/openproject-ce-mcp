@@ -37,6 +37,7 @@ from typing import Any
 import httpx
 import pytest
 from _client_test_helpers import make_settings
+from _entity_fields import entity_fields
 from _open_selectors import (
     ANY_OWNER,
     CONFIRMED_GAP,
@@ -50,7 +51,6 @@ from _open_selectors import (
 )
 from _read_tool_harness import READABLE, item
 from test_filter_on_hidden_field_runtime import _call, _refusal_text
-from test_read_results_hide_values_everywhere import _entity_fields
 
 from openproject_ce_mcp import models, project_columns, tools, work_package_columns
 from openproject_ce_mcp.app.errors import InvalidInputError
@@ -170,7 +170,7 @@ def test_every_probed_owner_is_a_field_of_a_hide_entity() -> None:
         if entry.kind != PROBED:
             continue
         entity, field = _owner(owner)
-        if entity not in HIDE_FIELD_ENV_BY_ENTITY or field not in _entity_fields(entity):
+        if entity not in HIDE_FIELD_ENV_BY_ENTITY or field not in entity_fields(entity):
             problems.append(f"{universe}:{member}: {owner} is no (entity, field) of a hide entity")
 
     assert problems == []
@@ -313,8 +313,7 @@ def _raised(call: Callable[[str, dict[str, tuple[str, ...]]], None], member: str
     return None
 
 
-@pytest.mark.parametrize(("universe", "member", "owner"), COLUMN_CASES, ids=[":".join(case) for case in COLUMN_CASES])
-def test_an_open_column_is_still_open_while_its_owner_is_hidden(universe: str, member: str, owner: str) -> None:
+def _assert_column_is_open(universe: str, member: str, owner: str) -> None:
     call = _typed_column_call if universe == "column" else _stored_column_call
     entity, field = _owner(owner)
 
@@ -328,3 +327,24 @@ def test_an_open_column_is_still_open_while_its_owner_is_hidden(universe: str, m
     if isinstance(hidden, InvalidInputError) and str(hidden).startswith(refusal):
         pytest.fail(f"{member} is refused while {owner} is hidden: the entry is stale, remove it and its docs pair")
     pytest.fail(f"{member} with {owner} hidden raised an unexpected {hidden!r}")
+
+
+def test_every_open_column_is_still_open_while_its_owner_is_hidden() -> None:
+    for universe, member, owner in COLUMN_CASES:
+        _assert_column_is_open(universe, member, owner)
+
+
+@pytest.mark.parametrize(
+    ("universe", "open_member", "stale_member", "stale_owner"),
+    [
+        ("column", "work_package:id", "project:name", "project.name"),
+        ("stored-column", "id", "project", "work_package.project"),
+    ],
+)
+def test_the_column_probe_passes_an_open_entry_and_fails_a_stale_one(
+    universe: str, open_member: str, stale_member: str, stale_owner: str
+) -> None:
+    _assert_column_is_open(universe, open_member, "project.identifier")
+
+    with pytest.raises(pytest.fail.Exception, match="stale"):
+        _assert_column_is_open(universe, stale_member, stale_owner)

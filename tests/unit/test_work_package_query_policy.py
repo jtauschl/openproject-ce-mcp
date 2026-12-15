@@ -1,7 +1,8 @@
 """A hidden work package field cannot be used to filter, sort or group either.
 
 Every sort and group column (`SORTABLE_FIELDS` and `GROUPABLE_FIELDS`) has an owner, an entry of the registry of open
-selectors, or a reason in `COLUMNS_WITHOUT_RESULT_FIELD` that says why no field shows its value.
+selectors, or a reason in `COLUMNS_WITHOUT_RESULT_FIELD` that says why no field shows its value or that the column
+equals the default order.
 
 Stated boundary: the reasons and the owners are read from the policy tables, so a wrong owner reading is outside this
 file (the registry's probe covers the open columns only); the dispositions are checked for presence and for the
@@ -18,8 +19,10 @@ from _client_test_helpers import make_settings
 from _open_selectors import OPEN
 
 from openproject_ce_mcp.app.errors import InvalidInputError
+from openproject_ce_mcp.app.policies.stored_query_policy import ensure_stored_query_allowed
 from openproject_ce_mcp.app.policies.work_package_query_policy import ensure_query_allowed
 from openproject_ce_mcp.app.services.work_package_service import WorkPackageService
+from openproject_ce_mcp.app.stored_query import StoredQuery, StoredSort
 from openproject_ce_mcp.config import Settings
 from openproject_ce_mcp.models import WorkPackageSummary
 from openproject_ce_mcp.work_package_columns import (
@@ -49,7 +52,7 @@ def test_every_sort_column_is_classified_as_a_result_field_or_as_without_one() -
 
 def test_every_column_without_a_result_field_is_owned_elsewhere_open_or_says_no_owner() -> None:
     """One disposition per column: another table owns it, the registry lists it as open, or its reason says that
-    no field shows the value."""
+    no field shows the value or that the column is the default order."""
     open_columns = {
         member.partition(":")[2]
         for universe, member, _ in OPEN
@@ -61,6 +64,7 @@ def test_every_column_without_a_result_field_is_owned_elsewhere_open_or_says_no_
             column in OTHER_ENTITY_OWNERS_OF_COLUMN,
             column in open_columns,
             reason.startswith("no owner:"),
+            reason.startswith("default order:"),
         ]
         assert reason.strip()
         assert dispositions.count(True) == 1, (column, dispositions)
@@ -183,3 +187,22 @@ def test_a_hidden_custom_field_closes_its_sort_and_group_column(pattern: str, so
 def test_the_custom_fields_hide_setting_of_work_packages_closes_every_custom_field_column() -> None:
     with pytest.raises(InvalidInputError, match="custom field 'cf_9' is hidden"):
         ensure_query_allowed(settings=_hiding("custom_fields"), filters=[], sort_fields=["cf_9"], group_by=None)
+
+
+@pytest.mark.parametrize("hidden", [("project", "identifier"), ("work_package", "display_id")])
+@pytest.mark.parametrize("direction", ["asc", "desc"])
+def test_an_id_sort_is_the_default_order_and_stays_open_while_the_semantic_identifier_is_hidden(
+    hidden: tuple[str, str], direction: str
+) -> None:
+    entity, field = hidden
+    settings = dataclasses.replace(make_settings(), hidden_fields={entity: (field,)})
+    stored = StoredQuery(
+        filters=(),
+        sort_by=(StoredSort("id", direction),),
+        group_by=None,
+        include_subprojects=False,
+        project_href=None,
+    )
+
+    ensure_query_allowed(settings=settings, filters=[], sort_fields=["id"], group_by=None)
+    ensure_stored_query_allowed(stored, settings=settings)

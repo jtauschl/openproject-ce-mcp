@@ -114,6 +114,22 @@ async def test_list_sends_show_sums_only_when_include_sums_is_true() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("sort_by", [None, []])
+async def test_list_without_a_sort_sends_no_sort_so_the_server_default_order_applies(sort_by: list | None) -> None:
+    seen_params: list[dict[str, str]] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen_params.append(dict(request.url.params))
+        return httpx.Response(200, json={"total": 0, "_embedded": {"elements": []}}, request=request)
+
+    async with _client(handler) as http_client:
+        api = HttpxWorkPackageApi(HttpxTransport(http_client, redact_server_text=False), base_url=BASE_URL)
+        await api.list(filters=[], offset=1, limit=10, sort_by=sort_by, group_by=None)
+
+    assert "sortBy" not in seen_params[0]
+
+
+@pytest.mark.asyncio
 async def test_list_parses_top_level_groups_and_total_sums_when_include_sums() -> None:
     group_payload = {
         "value": "New",

@@ -93,7 +93,9 @@ that does:
   group for the last three): the sort orders by the names, which the row shows, and then by the id, so a hidden id
   closes these sorts;
 - the project columns `lft` and `typeahead` (which orders by `lft`) by `name`, `parent_id`, `parent_name` and
-  `ancestors`: the tree keeps the siblings sorted by name, so the order shows the names and the place of the project.
+  `ancestors`: the tree keeps the siblings sorted by name, so the order shows the names and the place of the project;
+- the project columns `latest_activity_at`, `required_disk_space` and `project_phase_<id>` by the fields of the
+  entities whose values they order by, as [Order of a list](#order-of-a-list) lists.
 
 A column whose value the row shows under its own field (project, category, version for the name, the names of the
 users and the sprint, the phase, which the row leaves out while it is inactive) is decided by the work package
@@ -173,7 +175,12 @@ journal `version`, a start time). The hide setting does not cover it: the order 
 comes before another, never the value of the member, so the rule is the same for every list and no list is refused
 for it. What a caller chooses is judged: the `sort_by` and `group_by` of the work package and project lists, the
 `filter` of the occurrences and the sort of a saved query are refused when they use a hidden field. A sort by a
-column that no result field stands for, the work package `id` among them, is not judged.
+column that no result field stands for, the work package `id` among them, is not judged; the `id` sort is the default
+order, so it shows nothing the unsorted list does not. The project sorts `latest_activity_at`, `required_disk_space`
+and `project_phase_<id>` order by values other entities show and are refused while a field that shows one is hidden
+(the `updated_at` of a project, a work package, a time entry or a meeting, the `created_at` of a revision, the `file_size_bytes` of an attachment,
+the `active` flag and the definition of a phase). A value no field shows cannot be hidden and so closes no sort: the timestamps of
+news, wiki pages, forum posts and budgets, the storage of a repository, the dates of a phase.
 
 The lists whose order follows a member other than the `id` are:
 
@@ -624,12 +631,6 @@ stays open until it is closed on its own. A test ties each limit below to the re
 every selector, column and class the registry lists is named here, in the bullet of its limit, and the reverse, not
 that the sentences are true.
 
-- The project sort columns `project:latest_activity_at`, `project:required_disk_space` and
-  `project:project_phase_<id>` order by values that other entities carry (`latest_activity_at` is the latest of the
-  `updated_at` of the project, its work packages, time entries, meetings, news and other records, and the news shows it
-  as `created_at`; `required_disk_space` adds up the attachment sizes among others; `project_phase_<id>` joins the
-  active phases), and hiding those fields does not close the sort.
-  <!-- limit: project-sort-columns | project:latest_activity_at, project:required_disk_space, project:project_phase_<id> -->
 - A custom field of the `hierarchy` or `weighted_item_list` format selects and orders by the item tree and its position,
   and the enablement of a custom field is joined by the filter; no setting names them. The `calculated_value`
   derivation is not judged. On 16.0 to 17.0 a user field filter has no group expansion, so it is refused for nothing
@@ -667,10 +668,11 @@ that the sentences are true.
   and cost entries of each work package and its descendants, and no setting hides them.
   <!-- limit: unchecked-result-classes | TimeEntrySummary, CostEntrySummary, RelationSummary, AttachmentSummary, NotificationSummary, StorageSummary, FileLinkSummary, MembershipSummary, CapabilitySummary, CategorySummary, DocumentSummary, NewsSummary, BoardSummary, VersionSummary, SprintSummary, BacklogBucketSummary, GroupSummary, WatcherSummary, ReminderSummary, WikiPageLinkSummary, GridSummary, UserSummary, cost_sums -->
 - The default order of a list follows the id unless [Order of a list](#order-of-a-list) names another member, and the
-  occurrence list follows the working days of the instance. With semantic work package identifiers the `id` sort, the default order of a work
-  package list included (`work_package:id` in a typed list, the stored column `id` of a saved query), orders by the
-  project identifier and the sequence number, which the `identifier` of a project and the `display_id` of a work package show.
-  <!-- limit: default-order-and-id-sort | default_order, work_package:id, id -->
+  occurrence list follows the working days of the instance. With semantic work package identifiers the default order
+  of a work package list is the project identifier and the sequence number, which the `identifier` of a project and the
+  `display_id` of a work package show; an `id` sort, typed or stored in a saved query, equals that order and is judged
+  like the default order.
+  <!-- limit: default-order-and-id-sort | default_order -->
 - A value that a record delegates to another (the link label of a view, a cost sum) is judged by
   the record's own setting, not by the setting of the entity it was taken from, except the members listed under
   [Read results](#read-results-copies-of-a-hidden-value-outside-the-record). The classes that have no owner for such a member

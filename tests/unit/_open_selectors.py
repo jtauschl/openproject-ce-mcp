@@ -7,7 +7,7 @@ reasons, tickets and sources are strings, so no comment carries a ticket id.
 
 The key is `(universe, member, owner)`:
 
-- universe `parameter`: member `tool.parameter`; `column`: `entity:column` (`work_package:id`, `project:cf_<id>`);
+- universe `parameter`: member `tool.parameter`; `column`: `entity:column` (`project:cf_<id>`);
   `stored-column`: the stored column name; `class`: `Class` or `Class.member`; `design`: a slug-like literal for a recorded design
   limit that has no universe member.
 - owner: `entity.field` of a hide entity for a probed entry, `*` for an unprobed one (no owner is named yet), `-` for a
@@ -125,62 +125,6 @@ _probed(
         "user-lookup",
         "a login typed here resolves to a user whose hidden login or name the lookup confirms",
     ),
-)
-
-_probed(
-    "column",
-    "project:latest_activity_at",
-    ("project.updated_at", "work_package.updated_at", "time_entry.updated_at", "meeting.updated_at"),
-    Open(
-        PROBED,
-        CONFIRMED_GAP,
-        "OPM-956",
-        "op-sources 17.9: queries/projects/orders/latest_activity_at_order.rb:40-46, app/models/projects/activity.rb",
-        "project-sort-columns",
-        "the sort orders by the latest updated_at of the project, its work packages, time entries and meetings",
-    ),
-)
-_probed(
-    "column",
-    "project:required_disk_space",
-    ("attachment.file_size_bytes",),
-    Open(
-        PROBED,
-        CONFIRMED_GAP,
-        "OPM-956",
-        "op-sources 17.9: queries/projects/orders/required_disk_space_order.rb:40-57, projects/storage.rb:91-105",
-        "project-sort-columns",
-        "the sort orders by the sum of the attachment sizes of the project",
-    ),
-)
-_probed(
-    "column",
-    "project:project_phase_<id>",
-    ("project_phase.active",),
-    Open(
-        PROBED,
-        CONFIRMED_GAP,
-        "OPM-956",
-        "op-sources 17.9: queries/projects/orders/project_phase_order.rb:53-64,101-108",
-        "project-sort-columns",
-        "the sort joins the phases that are active, which the phase shows as active",
-    ),
-)
-_SEMANTIC_ID_SOURCE = "op-sources 17.5 to 17.9: queries/work_packages/selects/property_select.rb"
-_SEMANTIC_ID_REASON = (
-    "with semantic work package identifiers the id sort orders by the project identifier and the sequence number"
-)
-_probed(
-    "column",
-    "work_package:id",
-    ("project.identifier", "work_package.display_id"),
-    Open(PROBED, CONFIRMED_GAP, "OPM-958", _SEMANTIC_ID_SOURCE, "default-order-and-id-sort", _SEMANTIC_ID_REASON),
-)
-_probed(
-    "stored-column",
-    "id",
-    ("project.identifier", "work_package.display_id"),
-    Open(PROBED, CONFIRMED_GAP, "OPM-958", _SEMANTIC_ID_SOURCE, "default-order-and-id-sort", _SEMANTIC_ID_REASON),
 )
 
 _ENTITIES_NOT_READ_AT_THE_REPRESENTER = (
@@ -308,7 +252,8 @@ for _member, _limit, _ticket, _reason in (
         "default-order-and-id-sort",
         None,
         "the default order of a list follows the id unless the docs name another member, and the occurrence list follows "
-        "the working days of the instance",
+        "the working days of the instance; with semantic work package identifiers that id is the project identifier and "
+        "the sequence number, and an explicit id sort equals the default order",
     ),
     (
         "delegated_values",
