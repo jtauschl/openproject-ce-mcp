@@ -19,6 +19,7 @@ and 0.2.0 the first one published to PyPI.
 - **Breaking:** a filter on a hidden field is refused on every list ([which](docs/field-hiding.md)), for example `search` of `list_users` with `email` hidden; drop the filter.
 - **Breaking:** a `cf_<N>` sort or group is refused while user or principal `email` is hidden, and `custom_field_filters` while group `members` is hidden.
 - **Breaking:** the status, type, priority, sprint, bucket and user sorts, `open_only`, `overdue_only`, `version_status`, `lft` and `include_images` follow the hiding of the entity that shows the value.
+- **Breaking:** the project sorts `latest_activity_at`, `required_disk_space` and `project_phase_<id>` follow the hiding of the entities whose values they order by.
 - **Breaking:** `execute_query` refuses a saved query whose filter, sort or group-by uses a hidden field, and `create_board` and `update_board` refuse to store one ([details](docs/field-hiding.md)).
 - **Breaking:** a saved query filter is refused when a value holds a hidden entity's id, uses an operator this server does not know, or is unreadable (a deleted user) while any field is hidden.
 - **Breaking:** the `project` filter of `list_work_packages` and `search_work_packages` leaves out subprojects while the project hierarchy is hidden.

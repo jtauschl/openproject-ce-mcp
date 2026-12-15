@@ -35,6 +35,7 @@ from typing import Any
 import httpx
 import pytest
 from _client_test_helpers import _base_settings, serving_projects
+from _entity_fields import entity_fields
 from _read_tool_harness import (
     FOREIGN,
     OVERRIDES,
@@ -790,18 +791,6 @@ def test_no_class_of_the_tables_is_frozen() -> None:
         assert not getattr(models, cls_name).__dataclass_params__.frozen, cls_name
 
 
-def _entity_fields(entity: str) -> set[str]:
-    from openproject_ce_mcp import models
-
-    camel = "".join(part.capitalize() for part in entity.split("_"))
-    names: set[str] = set()
-    for suffix in ("Summary", "Detail", ""):
-        model = getattr(models, camel + suffix, None)
-        if model is not None:
-            names |= {field.name for field in dataclasses.fields(model)}
-    return names
-
-
 def test_every_owner_is_a_real_field_of_a_hide_entity() -> None:
     from openproject_ce_mcp import models
     from openproject_ce_mcp.app.policies.identity_fields import PARENT_ROW_KEYS, ROW_KEYS
@@ -815,7 +804,7 @@ def test_every_owner_is_a_real_field_of_a_hide_entity() -> None:
     assert owners
     for entity, field in owners:
         assert entity in HIDE_FIELD_ENV_BY_ENTITY, entity
-        assert field in _entity_fields(entity), f"{entity} has no field {field}"
+        assert field in entity_fields(entity), f"{entity} has no field {field}"
     for cls_name, members in READ_IDENTITY_FIELDS.items():
         assert set(members) <= {f.name for f in dataclasses.fields(getattr(models, cls_name))}, cls_name
     for cls_name, member in ROW_KEYS:

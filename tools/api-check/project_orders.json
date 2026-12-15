@@ -1,0 +1,482 @@
+{
+ "pins": {
+  "16.0": "v16.0.1",
+  "16.1": "v16.1.1",
+  "16.2": "v16.2.2",
+  "16.3": "v16.3.2",
+  "16.4": "v16.4.1",
+  "16.5": "v16.5.1",
+  "16.6": "v16.6.10",
+  "17.0": "v17.0.7",
+  "17.1": "v17.1.4",
+  "17.2": "v17.2.4",
+  "17.3": "v17.3.4",
+  "17.4": "v17.4.1",
+  "17.5": "v17.5.2",
+  "17.6": "v17.6.1",
+  "17.7": "v17.7.3",
+  "17.8": "v17.8.2",
+  "17.9": "v17.9.7"
+ },
+ "registrations": [
+  {
+   "model": "Budget",
+   "attribute": "updated_at",
+   "chain": [],
+   "project_id_attribute": "project_id",
+   "file": "modules/budgets/lib/budgets/engine.rb"
+  },
+  {
+   "model": "Changeset",
+   "attribute": "committed_on",
+   "chain": [
+    "Repository"
+   ],
+   "project_id_attribute": "project_id",
+   "file": "config/initializers/activity.rb"
+  },
+  {
+   "model": "Meeting",
+   "attribute": "updated_at",
+   "chain": [],
+   "project_id_attribute": "project_id",
+   "file": "modules/meeting/lib/open_project/meeting/engine.rb"
+  },
+  {
+   "model": "Message",
+   "attribute": "updated_at",
+   "chain": [
+    "Forum"
+   ],
+   "project_id_attribute": "project_id",
+   "file": "config/initializers/activity.rb"
+  },
+  {
+   "model": "News",
+   "attribute": "updated_at",
+   "chain": [],
+   "project_id_attribute": "project_id",
+   "file": "config/initializers/activity.rb"
+  },
+  {
+   "model": "Project",
+   "attribute": "updated_at",
+   "chain": [],
+   "project_id_attribute": "id",
+   "file": "config/initializers/activity.rb"
+  },
+  {
+   "model": "TimeEntry",
+   "attribute": "updated_at",
+   "chain": [],
+   "project_id_attribute": "project_id",
+   "file": "modules/costs/lib/costs/engine.rb"
+  },
+  {
+   "model": "WikiPage",
+   "attribute": "updated_at",
+   "chain": [
+    "Wiki"
+   ],
+   "project_id_attribute": "project_id",
+   "file": "config/initializers/activity.rb"
+  },
+  {
+   "model": "WorkPackage",
+   "attribute": "updated_at",
+   "chain": [],
+   "project_id_attribute": "project_id",
+   "file": "config/initializers/activity.rb"
+  }
+ ],
+ "definitions": {
+  "Projects::Activity": {
+   "path": "app/models/projects/activity.rb",
+   "variants": [
+    {
+     "sha256": "5ebbb4fadb226eb5e490edc225ef07b36105c10b95443a7c4af2a492935a704a",
+     "text": "module Projects::Activity\n  def self.included(base)\n    base.send :extend, ActivityScopes\n  end\n  module ActivityScopes\n    def latest_project_activity\n      @latest_project_activity ||=\n        OpenProject::ProjectLatestActivity.registered.map do |params|\n          build_latest_project_activity_for(on: params[:on].constantize,\n                                            chain: Array(params[:chain]).map(&:constantize),\n                                            attribute: params[:attribute],\n                                            project_id_attribute: params[:project_id_attribute])\n        end\n    end\n    def with_latest_activity\n      Project\n        .select(\"projects.*\")\n        .select(\"activity.latest_activity_at\")\n        .joins(\"LEFT JOIN (#{latest_activity_sql}) activity ON projects.id = activity.project_id\")\n    end\n    def latest_activity_sql\n      <<-SQL\n        SELECT project_id, MAX(updated_at) latest_activity_at\n        FROM (#{all_activity_provider_union_sql}) activity\n        GROUP BY project_id\n      SQL\n    end\n    def all_activity_provider_union_sql\n      latest_project_activity.join(\" UNION ALL \")\n    end\n    def build_latest_project_activity_for(on:, chain:, attribute:, project_id_attribute:)\n      join_chain = Array(chain).dup.push(on)\n      from = join_chain.first\n      joins = build_joins_from_chain(join_chain)\n      <<-SQL\n        SELECT #{project_id_attribute} project_id, MAX(#{on.table_name}.#{attribute}) updated_at\n        FROM #{from.table_name}\n        #{joins.join(' ')}\n        WHERE #{on.table_name}.#{attribute} IS NOT NULL\n        GROUP BY project_id\n      SQL\n    end\n    def build_joins_from_chain(join_chain)\n      joins = []\n      (0..join_chain.length - 2).each do |i|\n        joins << build_join(join_chain[i + 1],\n                            join_chain[i])\n      end\n      joins\n    end\n    def build_join(right, left)\n      associations = right.reflect_on_all_associations\n      association = associations.detect { |a| a.class_name == left.to_s }\n      <<-SQL\n        LEFT OUTER JOIN #{right.table_name}\n        ON #{left.table_name}.id =\n           #{right.table_name}.#{association.foreign_key}\n      SQL\n    end\n  end\nend",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "OpenProject::ProjectLatestActivity": {
+   "path": "config/constants/open_project/project_latest_activity.rb",
+   "variants": [
+    {
+     "sha256": "6250d5b336d9f62fe513955d34c003cab33e54751604d2adfe2cb3f5a7a715ef",
+     "text": "  module ProjectLatestActivity\n    class << self\n      def register(on:, attribute: :updated_at, chain: [], project_id_attribute: :project_id)\n        @registered ||= Set.new\n        @registered << { on:,\n                         chain:,\n                         attribute:,\n                         project_id_attribute: }\n      end\n      attr_reader :registered\n    end\n  end",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "LatestActivityAtOrder": {
+   "path": "app/models/queries/projects/orders/latest_activity_at_order.rb",
+   "variants": [
+    {
+     "sha256": "c11452bf6d8076eca5ddd5ad2919634f4bafb26197d0a27311753d0fc0833ecb",
+     "text": "class Queries::Projects::Orders::LatestActivityAtOrder < Queries::Orders::Base\n  self.model = Project\n  def self.key\n    :latest_activity_at\n  end\n  private\n  def joins\n    \"LEFT JOIN (#{Project.latest_activity_sql}) activity_for_sort ON projects.id = activity_for_sort.project_id\"\n  end\n  def order(scope)\n    with_raise_on_invalid do\n      scope.order(Arel.sql(\"activity_for_sort.latest_activity_at\").send(direction))\n    end\n  end\nend",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "RequiredDiskSpaceOrder": {
+   "path": "app/models/queries/projects/orders/required_disk_space_order.rb",
+   "variants": [
+    {
+     "sha256": "66f8cae3d1da1f3d4a42dffb8f1fed03245ca1821ff1665429e76365cd8173bc",
+     "text": "class Queries::Projects::Orders::RequiredDiskSpaceOrder < Queries::Orders::Base\n  self.model = Project\n  def self.key\n    :required_disk_space\n  end\n  private\n  def joins\n    <<~SQL.squish\n      LEFT JOIN (#{Project.wiki_storage_sql}) wiki_for_sort ON projects.id = wiki_for_sort.project_id\n      LEFT JOIN (#{Project.work_package_storage_sql}) wp_for_sort ON projects.id = wp_for_sort.project_id\n      LEFT JOIN #{Repository.table_name} repos_for_sort ON repos_for_sort.project_id = projects.id\n    SQL\n  end\n  def order(scope)\n    with_raise_on_invalid do\n      attribute = Arel.sql(<<~SQL.squish)\n        (\n          COALESCE(wiki_for_sort.filesize, 0) +\n          COALESCE(wp_for_sort.filesize, 0) +\n          COALESCE(repos_for_sort.required_storage_bytes, 0)\n        )\n      SQL\n      scope.order(attribute.send(direction))\n    end\n  end\nend",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "ProjectPhaseOrder": {
+   "path": "app/models/queries/projects/orders/project_phase_order.rb",
+   "variants": [
+    {
+     "sha256": "03e8ba195dc5325c4248f4ff2c47f940a3f6da63a7e985d5958159c3e4744bd6",
+     "text": "class Queries::Projects::Orders::ProjectPhaseOrder < Queries::Orders::Base\n  self.model = Project\n  validates :project_phase_definition, presence: { message: I18n.t(:\"activerecord.errors.messages.does_not_exist\") }\n  def self.key\n    /\\Aproject_phase_(\\d+)\\z/\n  end\n  def project_phase_definition\n    return @project_phase_definition if defined?(@project_phase_definition)\n    @project_phase_definition = Project::PhaseDefinition.find_by(id: attribute[/\\Aproject_phase_(\\d+)\\z/, 1])\n  end\n  def available?\n    project_phase_definition.present? &&\n      OpenProject::FeatureDecisions.stages_and_gates_active? &&\n      User.current.allowed_in_any_project?(:view_project_phases)\n  end\n  private\n  def joins\n    join = <<~SQL.squish\n      LEFT JOIN (\n              SELECT project_phases.*, project_phases.definition_id as def_id\n              FROM project_phases\n              WHERE\n                project_phases.active = true\n                AND project_phases.definition_id = :definition_id\n                AND project_phases.project_id IN (#{viewable_project_ids.to_sql})\n            ) #{subquery_table_name} ON #{subquery_table_name}.project_id = projects.id\n    SQL\n    ActiveRecord::Base.sanitize_sql([join, { definition_id: project_phase_definition.id }])\n  end\n  def subquery_table_name\n    definition_id = project_phase_definition.id\n    :\"project_phase_subquery_#{definition_id}\"\n  end\n  def order(scope)\n    with_raise_on_invalid do\n      scope.where(order_condition)\n           .order(*order_by_start_and_finish_date)\n    end\n  end\n  def viewable_project_ids\n    Project.allowed_to(User.current, :view_project_phases).select(:id)\n  end\n  def order_condition\n    steps_table = Arel::Table.new(subquery_table_name.to_s)\n    steps_table[:def_id]\n      .eq(project_phase_definition.id)\n      .or(steps_table[:def_id].eq(nil))\n  end\n  def order_by_start_and_finish_date\n    steps_table = Arel::Table.new(subquery_table_name.to_s)\n    [\n      steps_table[:start_date].send(direction),\n      steps_table[:finish_date].send(direction)\n    ]\n  end\nend",
+     "versions": [
+      "16.0",
+      "16.1"
+     ]
+    },
+    {
+     "sha256": "7d253eb1a95d40a636a732aa647897fe08209e7f22636d4bfab8651500f98659",
+     "text": "class Queries::Projects::Orders::ProjectPhaseOrder < Queries::Orders::Base\n  self.model = Project\n  validates :project_phase_definition, presence: { message: I18n.t(:\"activerecord.errors.messages.does_not_exist\") }\n  def self.key\n    /\\Aproject_phase_(\\d+)\\z/\n  end\n  def project_phase_definition\n    return @project_phase_definition if defined?(@project_phase_definition)\n    @project_phase_definition = Project::PhaseDefinition.find_by(id: attribute[/\\Aproject_phase_(\\d+)\\z/, 1])\n  end\n  def available?\n    project_phase_definition.present? &&\n      User.current.allowed_in_any_project?(:view_project_phases)\n  end\n  private\n  def joins\n    join = <<~SQL.squish\n      LEFT JOIN (\n              SELECT project_phases.*, project_phases.definition_id as def_id\n              FROM project_phases\n              WHERE\n                project_phases.active = true\n                AND project_phases.definition_id = :definition_id\n                AND project_phases.project_id IN (#{viewable_project_ids.to_sql})\n            ) #{subquery_table_name} ON #{subquery_table_name}.project_id = projects.id\n    SQL\n    ActiveRecord::Base.sanitize_sql([join, { definition_id: project_phase_definition.id }])\n  end\n  def subquery_table_name\n    definition_id = project_phase_definition.id\n    :\"project_phase_subquery_#{definition_id}\"\n  end\n  def order(scope)\n    with_raise_on_invalid do\n      scope.where(order_condition)\n           .order(*order_by_start_and_finish_date)\n    end\n  end\n  def viewable_project_ids\n    Project.allowed_to(User.current, :view_project_phases).select(:id)\n  end\n  def order_condition\n    steps_table = Arel::Table.new(subquery_table_name.to_s)\n    steps_table[:def_id]\n      .eq(project_phase_definition.id)\n      .or(steps_table[:def_id].eq(nil))\n  end\n  def order_by_start_and_finish_date\n    steps_table = Arel::Table.new(subquery_table_name.to_s)\n    [\n      steps_table[:start_date].send(direction),\n      steps_table[:finish_date].send(direction)\n    ]\n  end\nend",
+     "versions": [
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "Project.wiki_storage_sql": {
+   "path": "app/models/projects/storage.rb",
+   "variants": [
+    {
+     "sha256": "02584f58314eb4903fb26d2d06d8889bfec0cfb4c3e45f6a3a112185ebc0cf81",
+     "text": "    def wiki_storage_sql\n      <<~SQL.squish\n        SELECT wiki.project_id, SUM(wiki_attached.filesize) AS filesize\n        FROM #{Wiki.table_name} wiki\n        JOIN #{WikiPage.table_name} pages\n          ON pages.wiki_id = wiki.id\n        JOIN #{Attachment.table_name} wiki_attached\n          ON (wiki_attached.container_id = pages.id AND wiki_attached.container_type = 'WikiPage')\n        GROUP BY wiki.project_id\n      SQL\n    end",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "Project.work_package_storage_sql": {
+   "path": "app/models/projects/storage.rb",
+   "variants": [
+    {
+     "sha256": "22d37aa022ad17ee3bdd5bbf52545803793edd90498cddbd36342754604631a1",
+     "text": "    def work_package_storage_sql\n      <<~SQL.squish\n        SELECT wp.project_id, SUM(wp_attached.filesize) AS filesize\n        FROM #{WorkPackage.table_name} wp\n        JOIN #{Attachment.table_name} wp_attached\n          ON (wp_attached.container_id = wp.id AND wp_attached.container_type = 'WorkPackage')\n        GROUP BY wp.project_id\n      SQL\n    end",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "ProjectPhaseRepresenter": {
+   "path": "lib/api/v3/project_phases/project_phase_representer.rb",
+   "variants": [
+    {
+     "sha256": null,
+     "text": null,
+     "versions": [
+      "16.0"
+     ]
+    },
+    {
+     "sha256": "8da2c2e91ccdad4c103fdf6997b8eaf80ffed253f3976949639bf657e8739961",
+     "text": "      class ProjectPhaseRepresenter < ::API::Decorators::Single\n        include API::Decorators::DateProperty\n        self_link\n        link :definition do\n          {\n            href: api_v3_paths.project_phase_definition(represented.definition_id),\n            title: represented.definition.name\n          }\n        end\n        link :project do\n          {\n            href: api_v3_paths.project(represented.project_id),\n            title: represented.project.name\n          }\n        end\n        property :id\n        property :name\n        property :active\n        date_time_property :created_at\n        date_time_property :updated_at\n        def _type\n          \"ProjectPhase\"\n        end\n      end",
+     "versions": [
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "Query.new_default": {
+   "path": "app/models/query.rb",
+   "variants": [
+    {
+     "sha256": "a888fe12674801d2dd723f245f9b1126c48950d0c2887cf170a595ce3af7b2a3",
+     "text": "  def self.new_default(attributes = nil)\n    new(attributes).tap do |query|\n      query.add_default_filter\n      query.set_default_sort\n      query.show_hierarchies = true\n      query.include_subprojects = Setting.display_subprojects_work_packages?\n    end\n  end",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "Query#set_default_sort": {
+   "path": "app/models/query.rb",
+   "variants": [
+    {
+     "sha256": "1ecc894877891a7d55c95c171d67c8f846e4d055ebf06bc96bcf6961260833aa",
+     "text": "  def set_default_sort\n    return if sort_criteria.any?\n    self.sort_criteria = [%w[id asc]]\n  end",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "WorkPackageCollectionFromQueryParamsService#call": {
+   "path": "app/services/api/v3/work_package_collection_from_query_params_service.rb",
+   "variants": [
+    {
+     "sha256": "fba3362f4acd78563703f9add760fa4a54d0097dbefbaf9af879ddfb711061ad",
+     "text": "      def call(params = {})\n        query = Query.new_default(project: params[:project])\n        WorkPackageCollectionFromQueryService\n          .new(query, current_user, scope:)\n          .call(params, valid_subset: params[\"valid_subset\"].present?)\n      end",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "Query::SortCriteria#criteria_with_default_order": {
+   "path": "app/models/query/sort_criteria.rb",
+   "variants": [
+    {
+     "sha256": "ae6d7d54344b99af246ad0cedb27d45479ef54e7be4689426558b2fa7936bda7",
+     "text": "  def criteria_with_default_order\n    if @criteria.none? { |attribute, _| attribute == \"id\" }\n      @criteria + [[\"id\", false]]\n    else\n      @criteria\n    end\n  end",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4",
+      "17.5",
+      "17.6",
+      "17.7",
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  },
+  "PropertySelect id entry": {
+   "path": "app/models/queries/work_packages/selects/property_select.rb",
+   "variants": [
+    {
+     "sha256": "55e2b14a5392dcd2891996ee814a922ad59ab476dc8364fa92918f4360535d4e",
+     "text": "    id: {\n      sortable: \"#{WorkPackage.table_name}.id\",\n      groupable: false\n    },",
+     "versions": [
+      "16.0",
+      "16.1",
+      "16.2",
+      "16.3",
+      "16.4",
+      "16.5",
+      "16.6",
+      "17.0",
+      "17.1",
+      "17.2",
+      "17.3",
+      "17.4"
+     ]
+    },
+    {
+     "sha256": "4605d4544732374c06a4c8af8f15a33c308b0496598d2d12aef04237c419fcdb",
+     "text": "    id: {\n      sortable: -> {\n        if Setting::WorkPackageIdentifier.semantic?\n          [\"#{Project.table_name}.identifier\", \"#{WorkPackage.table_name}.sequence_number\"]\n        else\n          \"#{WorkPackage.table_name}.id\"\n        end\n      },\n      groupable: false\n    },",
+     "versions": [
+      "17.5",
+      "17.6",
+      "17.7"
+     ]
+    },
+    {
+     "sha256": "309b6ec6aa645958cc08ceb7b73460bc278d2972abd9f1e93f09eb69dc289f6f",
+     "text": "    id: {\n      sortable: ->(_query = nil) {\n        if Setting::WorkPackageIdentifier.semantic?\n          [\"#{Project.table_name}.identifier\", \"#{WorkPackage.table_name}.sequence_number\"]\n        else\n          \"#{WorkPackage.table_name}.id\"\n        end\n      },\n      groupable: false\n    },",
+     "versions": [
+      "17.8",
+      "17.9"
+     ]
+    }
+   ]
+  }
+ }
+}

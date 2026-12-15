@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from _client_test_helpers import make_settings
-from test_read_results_hide_values_everywhere import _entity_fields
+from _entity_fields import entity_fields
 
 from openproject_ce_mcp.app.errors import InvalidInputError
 from openproject_ce_mcp.app.policies import project_query_policy, work_package_query_policy
@@ -316,7 +316,7 @@ def test_a_placeholder_user_value_is_closed_by_its_id_but_not_by_the_group_expan
 def test_every_hide_entity_with_an_id_is_owned_by_a_collection_or_says_why_not() -> None:
     """The universe is the hide entities whose result carries an `id`, not the tables: a new entity needs a
     decision."""
-    with_id = {entity for entity in HIDE_FIELD_ENV_BY_ENTITY if "id" in _entity_fields(entity)}
+    with_id = {entity for entity in HIDE_FIELD_ENV_BY_ENTITY if "id" in entity_fields(entity)}
     owned = {entity for owners in COLLECTION_ID_OWNERS.values() for entity, field in owners if field == "id"}
     without = set(ENTITIES_WITHOUT_ID_COLLECTION)
 

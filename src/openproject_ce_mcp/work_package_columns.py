@@ -169,11 +169,12 @@ OTHER_ENTITY_OWNERS_OF_COLUMN: dict[str, tuple[tuple[str, str], ...]] = {
     "backlog_bucket": (("backlog_bucket", "name"),),
 }
 # The sort and group columns the work package row has no field for, with the reason. A column another table owns says
-# so; a column no field shows starts with "no owner:"; `id` is open under semantic identifiers.
+# so; a column no field shows starts with "no owner:"; a column that equals the default order starts with
+# "default order:".
 COLUMNS_WITHOUT_RESULT_FIELD: dict[str, str] = {
-    "id": "the default order of the work package lists is the id sort, so an explicit one shows no order the list "
-    "does not show; with semantic identifiers that sort, the default included, orders by the project identifier and "
-    "the sequence number, which the known limits list",
+    "id": "default order: the default order of the work package lists is the id sort, so an explicit one shows no "
+    "order the list does not show, whether the id is the number or, with semantic identifiers, the project "
+    "identifier and the sequence number",
     "observed_in_versions": "the observed-in versions are no field of the row; the version owners of "
     "`OTHER_ENTITY_OWNERS_OF_COLUMN` close it",
     "story_points": "no owner: the story points are shown by no field",
