@@ -28,7 +28,9 @@ import ast
 import importlib
 import inspect
 import textwrap
+from collections import Counter
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -91,6 +93,13 @@ OWN_POLICY: dict[str, tuple[str, ...]] = {
     # Aggregates the service masks itself (`_sum_hours`, the size sum): the sum is left out while the field is hidden.
     "list_time_entries": ("include_total_hours",),
     "list_work_package_attachments": ("include_total_size",),
+}
+
+# A required container whose membership the server decides through other records, read by a method that applies the
+# rows of the lists that select the same records (`first_hidden_owner_of`) and leaves the part out while an owner is
+# hidden. The tool has no filter row of its own: the rows below are the ones it applies.
+CONTAINER_READ: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
+    ("get_project_work_package_context", "project"): (("list_versions", "project"), ("list_types", "project")),
 }
 
 # A parameter that selects or orders by a hidden field and that no policy guards yet is an entry of the registry of
@@ -213,6 +222,8 @@ def test_every_parameter_of_every_read_tool_is_classified_exactly_once() -> None
         add(key, "filter")
     for key in STRUCTURAL:
         add(key, "structural")
+    for key in CONTAINER_READ:
+        add(key, "container read")
     for tool, names in OWN_POLICY.items():
         for name in names:
             add((tool, name), "own policy")
@@ -294,6 +305,112 @@ def test_the_service_behind_a_filter_tool_calls_the_policy_with_its_parameters_b
         assert call.lineno < _first_await_line(definition), f"{label}: the policy is called after an await"
         guarded += 1
     assert guarded >= 1, f"{tool}: no service method takes a filter parameter of the table"
+
+
+# ---- the container reads ----------------------------------------------------------------------------------------
+
+SOURCE = Path(inspect.getfile(OpenProjectClient)).parent
+
+
+def test_every_row_a_container_read_applies_is_a_row_of_the_table() -> None:
+    for key, rows in CONTAINER_READ.items():
+        assert rows, key
+        assert set(rows) <= set(EXPECTED), (key, sorted(set(rows) - set(EXPECTED)))
+
+
+@pytest.mark.parametrize(("tool", "parameter"), sorted(CONTAINER_READ))
+def test_the_client_method_of_a_container_read_applies_exactly_its_rows_and_reads_the_result(
+    tool: str, parameter: str
+) -> None:
+    definition = ast.parse(textwrap.dedent(inspect.getsource(getattr(OpenProjectClient, tool)))).body[0]
+    applied: list[tuple[str, str]] = []
+    for node in ast.walk(definition):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute | ast.Name)
+            and getattr(node.func, "attr", getattr(node.func, "id", None)) == "first_hidden_owner_of"
+        ):
+            assert [type(argument) for argument in node.args] == [ast.Constant, ast.Constant], tool
+            assert [keyword.arg for keyword in node.keywords] == ["settings"], tool
+            applied.append((node.args[0].value, node.args[1].value))  # type: ignore[attr-defined]
+
+    assert sorted(applied) == sorted(CONTAINER_READ[(tool, parameter)])
+    # A call whose result nobody reads closes nothing: every call is the right side of an assignment or a condition.
+    for node in ast.walk(definition):
+        if isinstance(node, ast.Expr):
+            assert not (isinstance(node.value, ast.Call) and "first_hidden_owner_of" in ast.unparse(node.value)), tool
+
+
+def _references(names: set[str]) -> dict[str, Counter[tuple[str, str | None]]]:
+    """Every reference to one of the names under `src`: an attribute, a name and the name of an import, with the module
+    and the class it is in. A definition is no reference."""
+    found: dict[str, Counter[tuple[str, str | None]]] = {name: Counter() for name in names}
+
+    def visit(node: ast.AST, module: str, owner: str | None) -> None:
+        if isinstance(node, ast.ClassDef):
+            owner = node.name
+        name = (
+            node.attr
+            if isinstance(node, ast.Attribute)
+            else node.id
+            if isinstance(node, ast.Name)
+            else node.name
+            if isinstance(node, ast.alias)
+            else None
+        )
+        if name in found:
+            found[name][(module, owner)] += 1
+        for child in ast.iter_child_nodes(node):
+            visit(child, module, owner)
+
+    for path in sorted(SOURCE.rglob("*.py")):
+        visit(ast.parse(path.read_text()), str(path.relative_to(SOURCE)), None)
+    return found
+
+
+def test_the_version_list_of_a_project_has_no_reader_the_container_read_does_not_know() -> None:
+    """The call and its callers are pinned: a new reader of the project's version list fails here until it either
+    applies the row of `list_versions.project`. The resolvers that read the list for a name are no filter: they are the
+    documented lookup limit. This proves the readers, the behaviour tests prove what is withheld. A reader that reaches the server list by a raw `_get` of
+    `projects/{id}/versions`, and a container read of another filtered list that nobody lists, are found only by the
+    sweep of the plan (there is no universe of container reads to scan)."""
+    found = _references(
+        {
+            "list_for_project_context",
+            "fetch_version_page",
+            "fetch_visible_version_records",
+            "_list",
+            "list_for_project",
+            "VersionApi",
+            "HttpxVersionApi",
+        }
+    )
+
+    assert found["list_for_project_context"] == Counter({("client.py", "OpenProjectClient"): 1})
+    assert found["fetch_version_page"] == Counter(
+        {("app/services/version_service.py", "VersionService"): 1, ("app/services/version_service.py", None): 1}
+    )
+    assert found["fetch_visible_version_records"] == Counter(
+        {
+            ("app/resolvers/version_query.py", None): 1,
+            ("app/resolvers/version_resolver.py", "VersionResolver"): 2,
+            ("app/resolvers/version_resolver.py", None): 1,
+        }
+    )
+    assert {key: count for key, count in found["_list"].items() if key[0].endswith("version_service.py")} == {
+        ("app/services/version_service.py", "VersionService"): 2
+    }
+    modules_of_the_version_api = {module for name in ("VersionApi", "HttpxVersionApi") for module, _ in found[name]}
+    assert modules_of_the_version_api == {
+        "client.py",
+        "app/resolvers/scoped_reference_resolver.py",
+        "app/resolvers/version_query.py",
+        "app/resolvers/version_resolver.py",
+        "app/services/version_service.py",
+    }
+    assert Counter(
+        {key: count for key, count in found["list_for_project"].items() if key[0] in modules_of_the_version_api}
+    ) == Counter({("app/resolvers/version_query.py", None): 1, ("client.py", "OpenProjectClient"): 1})
 
 
 # ---- the client-side filter sites -------------------------------------------------------------------------------
@@ -598,8 +715,8 @@ def test_every_client_side_comparison_is_written_down_with_what_it_decides() -> 
 # list is filtered in the tool.
 FLAT_READ_TOOLS: dict[str, str] = {
     "get_my_project_access": "reads one project's access: the project is the record",
-    "get_project_work_package_context": "composes the options of one project; its versions come through a service "
-    "method that takes the project as a container",
+    "get_project_work_package_context": "composes the options of one project; the container read applies the rows "
+    "of the lists that select the same sets (`CONTAINER_READ`)",
 }
 
 

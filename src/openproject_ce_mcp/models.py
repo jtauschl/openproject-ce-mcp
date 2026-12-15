@@ -419,8 +419,8 @@ class ProjectWorkPackageContext:
     available_priorities: list[OptionValue]
     available_categories: list[OptionValue]
     available_project_phases: list[OptionValue]
-    available_versions: list[VersionSummary]
-    available_versions_truncated: bool
+    available_versions: list[VersionSummary] | None
+    available_versions_truncated: bool | None
     fields: list[WorkPackageFieldSchema]
     custom_fields: list[WorkPackageFieldSchema]
 

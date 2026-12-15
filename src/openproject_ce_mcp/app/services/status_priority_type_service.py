@@ -48,7 +48,7 @@ from ...models import (
     TypeSummary,
 )
 from ..caches import CachedValue
-from ..policies import access, hidden_fields
+from ..policies import access, filter_policy, hidden_fields
 from ..ports.project_ref import ProjectRefResolver
 from ..ports.status_priority_type_api import PriorityRecord, StatusPriorityTypeApi, StatusRecord
 
@@ -97,6 +97,7 @@ class StatusPriorityTypeService:
 
     async def list_types(self, *, project: str | None = None) -> TypeListResult:
         access.ensure_read_enabled("work_package", settings=self._settings)
+        filter_policy.ensure_filter_allowed("list_types", settings=self._settings, project=project)
         project_id: int | None = None
         if project is not None:
             project_payload = await self._resolve_project_ref(project, write=False)

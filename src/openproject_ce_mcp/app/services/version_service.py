@@ -72,8 +72,8 @@ class VersionService:
         return await self._list(project=project, search=search, offset=offset, limit=limit, context=context)
 
     async def list_for_project_context(self, project: str, *, limit: int | None = None) -> VersionListResult:
-        """The versions of a project read with the project as a required container, not as a filter of a list: no
-        filter check applies."""
+        """The versions of a project read with the project as a required container, not as a filter of a list: the
+        caller applies the row of `list_versions.project` instead of the filter check."""
         access.ensure_read_enabled("version", settings=self._settings)
         return await self._list(project=project, search=None, offset=1, limit=limit, context=None)
 

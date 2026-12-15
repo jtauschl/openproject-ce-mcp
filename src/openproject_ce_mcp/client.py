@@ -85,6 +85,7 @@ from .app.pagination import (
     paginate_server as _paginate_server,  # noqa: F401 -- re-exported, test_versions_and_sprints.py imports it directly
 )
 from .app.policies import access as _access_policy
+from .app.policies import filter_policy as _filter_policy
 from .app.policies import hidden_fields as _hidden_fields_policy
 from .app.policies import scope as _scope_policy
 from .app.policies.custom_field_keys import parse_custom_key
@@ -246,6 +247,7 @@ WORK_PACKAGE_CHILDREN_LIMIT = 50
 WORK_PACKAGE_ANCESTORS_LIMIT = 20
 ACTIVITY_DETAILS_LIMIT = 20
 BATCH_READ_MAX_IDS = 100
+_VERSION_SCHEMA_TYPES = frozenset({"Version", "[]Version"})
 
 
 class OpenProjectClient:
@@ -1135,6 +1137,19 @@ class OpenProjectClient:
         self._ensure_read_enabled("project")
         self._ensure_read_enabled("work_package")
         self._ensure_read_enabled("version")
+        # The versions and the enabled types are selected by facts their records do not show, and the form schema
+        # repeats both sets as the allowed values of its entries: while an owner of the row that guards the list is
+        # hidden the set and those entries leave the result, and the rest stays served. A form entry of open versions
+        # only (`version`, `targetVersions`, a version custom field) also shows the status of a version.
+        versions_withheld = (
+            _filter_policy.first_hidden_owner_of("list_versions", "project", settings=self.settings) is not None
+        )
+        version_entries_withheld = versions_withheld or _hidden_fields_policy.field_hidden(
+            "version", "status", settings=self.settings
+        )
+        types_withheld = (
+            _filter_policy.first_hidden_owner_of("list_types", "project", settings=self.settings) is not None
+        )
         project_payload = await self._resolve_project_ref(project, write=False)
         project_id = int(project_payload["id"])
         types_payload = await self._get(f"projects/{project_id}/types")
@@ -1159,7 +1174,11 @@ class OpenProjectClient:
             for item in (await self._get(f"projects/{project_id}/categories")).get("_embedded", {}).get("elements", [])
         ]
         available_project_phases: list[OptionValue] = []
-        versions = await self.version.list_for_project_context(str(project_id), limit=self.settings.max_results)
+        versions = (
+            None
+            if versions_withheld
+            else await self.version.list_for_project_context(str(project_id), limit=self.settings.max_results)
+        )
 
         if type is not None:
             selected_type_id = int(await self._type_resolver.resolve_id(type, project=str(project_id)))
@@ -1177,6 +1196,12 @@ class OpenProjectClient:
             fields = _hidden_fields_policy.without_hidden_custom_definitions(
                 fields, schema, entity="work_package", settings=self.settings
             )
+            fields = [
+                field
+                for field in fields
+                if not (version_entries_withheld and field.type in _VERSION_SCHEMA_TYPES)
+                and not (types_withheld and field.key == "type")
+            ]
             custom_fields = [
                 field for field in fields if (key := parse_custom_key(field.key)) is not None and not key.is_comment
             ]
@@ -1214,8 +1239,8 @@ class OpenProjectClient:
                 available_priorities=available_priorities,
                 available_categories=available_categories,
                 available_project_phases=available_project_phases,
-                available_versions=versions.results,
-                available_versions_truncated=versions.truncated,
+                available_versions=None if versions is None else versions.results,
+                available_versions_truncated=None if versions is None else versions.truncated,
                 fields=fields,
                 custom_fields=custom_fields,
             ),
