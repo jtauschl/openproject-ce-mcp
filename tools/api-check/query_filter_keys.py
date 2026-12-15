@@ -17,9 +17,10 @@ Stated boundary: the names come from the Ruby sources by pattern, not by running
 for in the files under a `queries/` directory and in the module engines (`modules/*/lib/**/engine.rb`), and a
 block of another query class nested in it is not part of it. A registration block holds class names only (a computed name is `unresolved`); a class is found by its Zeitwerk path (the constant `A::B::C`
 lives in `.../app/<dir>/a/b/c.rb`) and must be unique; the filter whose name carries a custom field id
-(`CustomFieldFilter`) is the pattern `customField<N>`, never a fixed name; `type` and the operator override flag
-are read from the class, its included mixins and its superclasses, and are `null` where a base class decides at
-run time. The server omits a filter from its schema when its module is off or its `available?` is false, so the
+(`CustomFieldFilter`) is the pattern `customField<N>`, never a fixed name; `type` is read from the class, its
+included mixins and its superclasses, and is `null` where a base class decides at run time; the operators of a
+filter, and of each custom field format, are read by `filter_operators.py` (its own boundary applies: a form it does
+not know is listed in `unresolved_operators`, which a test pins empty). The server omits a filter from its schema when its module is off or its `available?` is false, so the
 snapshot is a superset of what one instance lists. The proof against a running instance is a comparison, not an
 equality (every name an instance lists is in the snapshot or matches the pattern).
 """
@@ -30,13 +31,17 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import error_keys  # noqa: E402
+import filter_operators  # noqa: E402
 import op_sources  # noqa: E402
 
 SNAPSHOT = Path(__file__).resolve().parent / "query_filter_keys.json"
+# The shipped copy of the operators per key: `tools/` is not part of the package, the policy needs them at run time.
+OPERATOR_MODULE = Path(__file__).resolve().parents[2] / "src/openproject_ce_mcp/app/policies/stored_filter_operators.py"
 
 CUSTOM_FIELD_PATTERN = "customField<N>"
 # The registered filter that exists once per custom field: its name is built from the id at run time.
@@ -54,7 +59,6 @@ _SELF_KEY_BLOCK = re.compile(r"def self\.key\s*\n\s*:(\w+)\s*\n\s*end")
 _SELF_KEY_INLINE = re.compile(r"def self\.key\s*=\s*:(\w+)")
 _TYPE_BLOCK = re.compile(r"def type\s*\n\s*:(\w+)\s*\n\s*end")
 _TYPE_INLINE = re.compile(r"def type\s*=\s*:(\w+)")
-_OPERATOR_OVERRIDE = re.compile(r"def (?:self\.)?(?:available_operators|operator_strategy)\b")
 _SUPERCLASS = re.compile(r"^\s*class\s+[\w:]+\s*<\s*\n?\s*((?:::)?[A-Z][\w:]*)", re.M)
 _INCLUDE = re.compile(r"^\s*include\s+((?:::)?[A-Z][\w:]*)", re.M)
 _RUNTIME_CONVERSION = re.compile(r"ARToAPIConversions\.add\(\s*(?P<body>[^)]*)\)")
@@ -120,6 +124,9 @@ class Checkout:
             if matches:
                 return matches[0]
         raise UnresolvedConstantError(f"{constant}: no file")
+
+    def declared_class(self, path: Path) -> str:
+        return _declared_class(self, path)
 
     def registration_files(self) -> list[Path]:
         """The files a `Query` registration can sit in: the query objects of the core and of the modules, and the
@@ -220,11 +227,10 @@ def _read_literal(text: str, block: re.Pattern[str], inline: re.Pattern[str]) ->
 
 
 def class_facts(checkout: Checkout, path: Path) -> dict:
-    """Key, type and operator override of the filter class in `path`, read through its mixins and superclasses."""
+    """Key and type of the filter class in `path`, read through its mixins and superclasses."""
     seen: set[Path] = set()
     key: str | None = None
     kind: str | None = None
-    overrides = False
     unresolved: list[str] = []
     queue = [path]
     while queue:
@@ -237,7 +243,6 @@ def class_facts(checkout: Checkout, path: Path) -> dict:
             key = _read_literal(text, _SELF_KEY_BLOCK, _SELF_KEY_INLINE)
         if kind is None:
             kind = _read_literal(text, _TYPE_BLOCK, _TYPE_INLINE)
-        overrides = overrides or bool(_OPERATOR_OVERRIDE.search(text))
         for ancestor in [*_SUPERCLASS.findall(text), *_INCLUDE.findall(text)]:
             if ancestor.removeprefix("::") in _STOP_ANCESTORS:
                 continue
@@ -245,7 +250,7 @@ def class_facts(checkout: Checkout, path: Path) -> dict:
                 queue.append(checkout.resolve(ancestor, namespaces=_scopes(checkout, current)))
             except UnresolvedConstantError:
                 unresolved.append(ancestor.removeprefix("::"))
-    return {"key": key, "type": kind, "operator_override": overrides, "unresolved_ancestors": sorted(set(unresolved))}
+    return {"key": key, "type": kind, "unresolved_ancestors": sorted(set(unresolved))}
 
 
 def _scopes(checkout: Checkout, path: Path) -> tuple[str, ...]:
@@ -266,6 +271,9 @@ def source_of(checkout: Checkout, path: Path) -> str:
 def read_filters(root: Path) -> dict:
     """Every filter a `Query` registers on a checkout, by API name (or pattern)."""
     checkout = Checkout(root)
+    reader = filter_operators.OperatorReader(checkout)
+    formats = reader.custom_field_formats()
+    operator_sets = [format_facts.operators for format_facts in formats.values()]
     filters: dict[str, dict] = {}
     unresolved: list[str] = []
     for registration in checkout.registration_files():
@@ -281,19 +289,42 @@ def read_filters(root: Path) -> dict:
             dynamic = DYNAMIC_FILTER_CLASSES.get(declared)
             if dynamic:
                 api, ar_key = dynamic, None
+                operators = sorted(
+                    {symbol for format_facts in formats.values() for symbol in format_facts.operators.symbols}
+                )
             else:
                 ar_key = facts["key"] or default_key(constant)
                 api = checkout.api_name(ar_key)
+                read = reader.filter_operators(declared, facts["type"])
+                operators = sorted(read.symbols) if read else []
+                operator_sets.extend([read] if read else [])
             filters[api] = {
                 "class": declared,
                 "ar_key": ar_key,
                 "source": source_of(checkout, path),
                 "excluded": excluded,
                 "type": facts["type"],
-                "operator_override": facts["operator_override"],
+                "operators": operators,
                 "unresolved_ancestors": facts["unresolved_ancestors"],
             }
-    return {"filters": filters, "unresolved": sorted(unresolved), "runtime_conversions": checkout.runtime_conversions}
+    return {
+        "filters": filters,
+        "formats": {
+            name: {
+                "subfilter": format_facts.subfilter,
+                "type": format_facts.type,
+                "strategy": format_facts.strategy,
+                "operators": sorted(format_facts.operators.symbols),
+            }
+            for name, format_facts in formats.items()
+        },
+        "operator_classes": _union_by_symbol(
+            {symbol: sorted(found) for symbol, found in operator_set.classes.items()} for operator_set in operator_sets
+        ),
+        "unresolved_operators": sorted(reader.problems),
+        "unresolved": sorted(unresolved),
+        "runtime_conversions": checkout.runtime_conversions,
+    }
 
 
 def _declared_class(checkout: Checkout, path: Path) -> str:
@@ -308,6 +339,32 @@ def _declared_class(checkout: Checkout, path: Path) -> str:
 
 def _camelize(segment: str) -> str:
     return "".join(word.capitalize() for word in segment.split("_"))
+
+
+def _union_by_symbol(per_release: Iterable[dict[str, list[str]]]) -> dict[str, list[str]]:
+    merged: dict[str, set[str]] = {}
+    for classes in per_release:
+        for symbol, found in classes.items():
+            merged.setdefault(symbol, set()).update(found)
+    return {symbol: sorted(found) for symbol, found in sorted(merged.items())}
+
+
+def _format_variants(per_version: dict[str, dict]) -> dict[str, dict]:
+    """Per custom field format: the releases that register it and, grouped by identical dispatch, what it ends in."""
+    by_format: dict[str, dict[str, list[str]]] = {}
+    for version, data in per_version.items():
+        for name, facts in data["formats"].items():
+            by_format.setdefault(name, {}).setdefault(json.dumps(facts, sort_keys=True), []).append(version)
+    result: dict[str, dict] = {}
+    for name, variants in by_format.items():
+        entries = [{"versions": versions, **json.loads(facts)} for facts, versions in variants.items()]
+        entries.sort(key=lambda entry: op_sources.version_key(entry["versions"][0]))
+        result[name] = {
+            "versions": sorted({v for entry in entries for v in entry["versions"]}, key=op_sources.version_key),
+            "operators": sorted({symbol for entry in entries for symbol in entry["operators"]}),
+            "variants": entries,
+        }
+    return dict(sorted(result.items(), key=lambda item: op_sources.version_key(item[1]["versions"][0])))
 
 
 def build(pins: dict[str, str], sources: Path = op_sources.SOURCES) -> dict:
@@ -326,13 +383,26 @@ def build(pins: dict[str, str], sources: Path = op_sources.SOURCES) -> dict:
             "ar_key": latest["ar_key"],
             "source": latest["source"],
             "type": latest["type"],
-            "operator_override": latest["operator_override"],
+            "operators": sorted({symbol for facts in entry["facts"].values() for symbol in facts["operators"]}),
             "excluded": sorted((v for v, f in entry["facts"].items() if f["excluded"]), key=op_sources.version_key),
             "versions": sorted(entry["versions"], key=op_sources.version_key),
         }
+        groups: dict[tuple[str, ...], list[str]] = {}
+        for version, facts in entry["facts"].items():
+            groups.setdefault(tuple(facts["operators"]), []).append(version)
+        if len(groups) > 1:
+            filters[api]["operators_by_version"] = [
+                {"versions": sorted(versions, key=op_sources.version_key), "operators": list(operators)}
+                for operators, versions in sorted(groups.items(), key=lambda g: op_sources.version_key(g[1][0]))
+            ]
     return {
         "pins": pins,
         "filters": filters,
+        "custom_field_formats": _format_variants(per_version),
+        "operator_classes_by_symbol": _union_by_symbol(data["operator_classes"] for data in per_version.values()),
+        "unresolved_operators": {
+            v: d["unresolved_operators"] for v, d in per_version.items() if d["unresolved_operators"]
+        },
         "unresolved": {v: d["unresolved"] for v, d in per_version.items() if d["unresolved"]},
         "unresolved_ancestors": {
             api: sorted({a for f in entry["facts"].values() for a in f["unresolved_ancestors"]})
@@ -343,6 +413,33 @@ def build(pins: dict[str, str], sources: Path = op_sources.SOURCES) -> dict:
     }
 
 
+def render_operator_module(snapshot: dict) -> str:
+    """The module `stored_query_policy` imports: the operators of every stored filter key and the operator classes
+    of every symbol, as the snapshot holds them. The data sits between `fmt` markers (one entry per line), so the
+    formatter never rewrites it and a regeneration is a plain text comparison."""
+    by_key = "".join(f'    "{key}": "{" ".join(entry["operators"])}",\n' for key, entry in snapshot["filters"].items())
+    by_symbol = "".join(
+        f'    "{symbol}": "{" ".join(classes)}",\n'
+        for symbol, classes in snapshot["operator_classes_by_symbol"].items()
+    )
+    return (
+        '"""The operators of every stored work package filter and the operator classes of every symbol, read from the\n'
+        "server sources of every pinned release. Generated by `tools/api-check/query_filter_keys.py --write` from\n"
+        '`query_filter_keys.json`; do not edit."""\n\n'
+        "# fmt: off\n"
+        f"_OPERATORS_BY_KEY = {{\n{by_key}}}\n\n"
+        f"_CLASSES_BY_SYMBOL = {{\n{by_symbol}}}\n"
+        "# fmt: on\n\n"
+        "# The filter of a custom field is the key `customField<N>`: its operators are those of every format.\n"
+        "STORED_FILTER_OPERATORS: dict[str, frozenset[str]] = {\n"
+        "    key: frozenset(operators.split()) for key, operators in _OPERATORS_BY_KEY.items()\n"
+        "}\n"
+        "OPERATOR_CLASSES_BY_SYMBOL: dict[str, frozenset[str]] = {\n"
+        "    symbol: frozenset(classes.split()) for symbol, classes in _CLASSES_BY_SYMBOL.items()\n"
+        "}\n"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -350,14 +447,16 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--write", action="store_true")
     args = parser.parse_args(argv)
     pins = error_keys.read_tags(list(op_sources.pinned_versions()))
-    snapshot = json.dumps(build(pins), indent=1) + "\n"
+    built = build(pins)
+    outputs = {SNAPSHOT: json.dumps(built, indent=1) + "\n", OPERATOR_MODULE: render_operator_module(built)}
     if args.write:
-        SNAPSHOT.write_text(snapshot)
+        for path, text in outputs.items():
+            path.write_text(text)
         return 0
-    if not SNAPSHOT.is_file() or SNAPSHOT.read_text() != snapshot:
-        print("query_filter_keys.json is stale: run tools/api-check/query_filter_keys.py --write", file=sys.stderr)
-        return 1
-    return 0
+    stale = [path for path, text in outputs.items() if not path.is_file() or path.read_text() != text]
+    for path in stale:
+        print(f"{path.name} is stale: run tools/api-check/query_filter_keys.py --write", file=sys.stderr)
+    return 1 if stale else 0
 
 
 if __name__ == "__main__":

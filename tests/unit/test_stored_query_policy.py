@@ -1,10 +1,10 @@
 """A saved query that selects, orders or groups by a hidden field is refused.
 
 The expectation is a literal table here, not read from `STORED_FILTER_OWNERS`: a removed or changed row fails a
-test instead of removing its own case. Stated boundary: the names of the filters are those of the server sources of
-every pinned release (the census in `test_query_filter_keys_oracle.py`); the operators that name a state were read
-in the server sources of 17.9 (`status`: `o`, `c`; the version filters: `o`, `c`, `l`), the older releases were not
-read per release; a sort and a group name the server may add are refused while a setting is active, not judged.
+test instead of removing its own case. Stated boundary: the names and the operators of the filters are those of the
+server sources of every pinned release (the census in `test_query_filter_keys_oracle.py`); what an operator class reads
+is judged from the 17.9 sources (`stored_filter_operator_reads`), with the symbols that depend on the key listed here as
+a literal; a sort and a group name the server may add are refused while a setting is active, not judged.
 """
 
 from __future__ import annotations
@@ -16,8 +16,14 @@ import pytest
 from _client_test_helpers import make_settings
 
 from openproject_ce_mcp.app.errors import InvalidInputError
+from openproject_ce_mcp.app.policies.stored_filter_operator_reads import (
+    KEY_DEPENDENT_OPERATORS,
+    KEY_VALUE_OPERATORS,
+)
+from openproject_ce_mcp.app.policies.stored_filter_operators import STORED_FILTER_OPERATORS
 from openproject_ce_mcp.app.policies.stored_query_policy import (
     NOT_HIDEABLE_FILTERS,
+    OPERATORS_OF_THE_KEY,
     STATE_OPERATOR_OWNERS,
     STORED_COLUMN_OWNERS,
     STORED_FILTER_OWNERS,
@@ -144,6 +150,37 @@ OPERATOR_OWNERS = {
     },
 }
 OPERATORS_WITHOUT_OWNERS = {("subprojectId", "!*")}
+RELATION_OPERATORS = (
+    "blocked blocks child children duplicated duplicates follows includes parent partof precedes relates required requires"
+).split()
+# The (key, operator) pairs of an operator the key's field alone does not judge that no table above names.
+OPERATORS_OF_THE_KEY_PAIRS = {
+    ("manualSort", "ow"),
+    *(("relatable", operator) for operator in RELATION_OPERATORS),
+    ("search", "**"),
+    ("subjectOr", "**"),
+    ("typeahead", "**"),
+    ("sharedWithUser", "&="),
+    ("customField<N>", "&="),
+    ("customField<N>", "eq_with_descendants"),
+}
+# The symbols some operator class of which reads a record other than the field of the key, or has no SQL of its own.
+KEY_DEPENDENT = {"o", "c", "l", "ow", "eq_with_descendants", "**", "&=", *RELATION_OPERATORS}
+# An operator each key offers, where `=` is not one (the operators come from the sources, `STORED_FILTER_OPERATORS`).
+OFFERED_OPERATOR = {
+    **dict.fromkeys(("attachmentContent", "attachmentFileName", "comment", "description", "subject"), "~"),
+    **dict.fromkeys(("createdAt", "updatedAt", "dueDate", "startDate"), "t"),
+    "datesInterval": "<>d",
+    "manualSort": "ow",
+    **dict.fromkeys(("search", "subjectOr", "typeahead"), "**"),
+    "relatable": "relates",
+}
+
+
+def _offered(key: str) -> str:
+    return OFFERED_OPERATOR.get(key, "=")
+
+
 # The API name of a sort or group column -> the pairs that show its value.
 COLUMN_OWNERS = {
     "project": _wp("project"),
@@ -208,6 +245,8 @@ def test_the_tables_are_the_ones_written_here() -> None:
     assert set(NOT_HIDEABLE_FILTERS) == NOT_HIDEABLE
     assert STATE_OPERATOR_OWNERS == OPERATOR_OWNERS
     assert set(POLICY_OPERATORS_WITHOUT_OWNERS) == OPERATORS_WITHOUT_OWNERS
+    assert set(OPERATORS_OF_THE_KEY) == OPERATORS_OF_THE_KEY_PAIRS
+    assert all(OPERATORS_OF_THE_KEY.values())
     assert STORED_COLUMN_OWNERS == {"typeahead": COLUMN_OWNERS["typeahead"]}
     assert all(NOT_HIDEABLE_FILTERS.values())
     assert not set(FILTER_OWNERS) & NOT_HIDEABLE
@@ -218,7 +257,7 @@ def test_the_tables_are_the_ones_written_here() -> None:
     [(key, entity, field) for key, pairs in sorted(FILTER_OWNERS.items()) for entity, field in pairs],
 )
 def test_a_filter_is_closed_by_each_field_that_shows_its_value(key: str, entity: str, field: str) -> None:
-    definition = _definition(filters=(StoredFilter(key, "="),))
+    definition = _definition(filters=(StoredFilter(key, _offered(key)),))
 
     with pytest.raises(InvalidInputError) as refusal:
         ensure_stored_query_allowed(definition, settings=_hiding(entity, field))
@@ -247,7 +286,7 @@ def test_an_operator_that_names_a_state_is_closed_by_the_entity_that_shows_the_s
 def test_a_filter_no_entity_shows_passes_while_other_fields_are_hidden(key: str) -> None:
     settings = dataclasses.replace(make_settings(), hidden_fields={WP: ("*",), "status": ("*",)})
 
-    ensure_stored_query_allowed(_definition(filters=(StoredFilter(key, "="),)), settings=settings)
+    ensure_stored_query_allowed(_definition(filters=(StoredFilter(key, _offered(key)),)), settings=settings)
 
 
 STORAGE_FILTERS = ("fileLinkOrigin", "linkableToStorage", "linkableToStorageUrl", "storage", "storageUrl")
@@ -259,7 +298,7 @@ EVERY_STORAGE_OWNER = {*STORAGE_PAIRING, *FILE_LINK_STORAGE, *STORAGE_HOST}
 @pytest.mark.parametrize("key", [key for key in STORAGE_FILTERS if key != "storageUrl"])
 def test_a_storage_filter_stays_open_while_a_field_it_does_not_select_by_is_hidden(key: str) -> None:
     untouched = EVERY_STORAGE_OWNER - set(FILTER_OWNERS[key])
-    definition = _definition(filters=(StoredFilter(key, "="),))
+    definition = _definition(filters=(StoredFilter(key, _offered(key)),))
 
     assert untouched
     for entity, field in sorted(untouched):
@@ -622,3 +661,100 @@ def test_a_state_operator_names_the_owner_of_the_key_before_the_owner_of_the_sta
         ensure_stored_query_allowed(_definition(filters=(StoredFilter(key, "o"),)), settings=settings)
 
     assert str(refusal.value) == message
+
+
+# --- the operators of a filter -------------------------------------------------------------------------------------
+
+
+def test_the_operators_the_key_does_not_decide_alone_are_the_ones_listed_here() -> None:
+    assert KEY_DEPENDENT_OPERATORS == KEY_DEPENDENT
+    assert KEY_VALUE_OPERATORS.isdisjoint(KEY_DEPENDENT)
+    assert KEY_VALUE_OPERATORS | KEY_DEPENDENT == {
+        symbol for operators in STORED_FILTER_OPERATORS.values() for symbol in operators
+    }
+    assert {"=", "!", "*", "!*", "~", "!~", ">=", "<=", "t", "<>d"} <= KEY_VALUE_OPERATORS
+
+
+@pytest.mark.parametrize(
+    ("key", "operator"),
+    [
+        ("status", "zz"),
+        ("manualSort", "="),
+        ("search", "="),
+        ("status", "~"),
+        ("relatable", "="),
+        ("subprojectId", "ow"),
+        ("customField5", "ow"),
+        ("customField5", "o"),
+    ],
+    ids=lambda value: str(value),
+)
+def test_an_operator_the_key_does_not_offer_is_refused_while_any_setting_is_active(key: str, operator: str) -> None:
+    definition = _definition(filters=(StoredFilter(key, operator),))
+
+    with pytest.raises(InvalidInputError) as refusal:
+        ensure_stored_query_allowed(definition, settings=_hiding(WP, UNRELATED))
+
+    assert f"operator '{operator}' of filter '{key}'" in str(refusal.value) and "does not know" in str(refusal.value)
+    ensure_stored_query_allowed(definition, settings=make_settings())
+
+
+def test_an_operator_symbol_no_key_offers_is_refused_while_any_setting_is_active() -> None:
+    definition = _definition(filters=(StoredFilter("status", "newSymbol"),))
+
+    with pytest.raises(InvalidInputError, match="operator 'newSymbol' of filter 'status'"):
+        ensure_stored_query_allowed(definition, settings=_hiding(WP, UNRELATED))
+    ensure_stored_query_allowed(definition, settings=make_settings())
+
+
+def test_every_operator_a_key_offers_passes_while_the_owners_of_the_key_stay_visible() -> None:
+    settings = _hiding(WP, UNRELATED)
+    for key, operators in STORED_FILTER_OPERATORS.items():
+        stored_key = "customField5" if key == "customField<N>" else key
+        for operator in operators:
+            ensure_stored_query_allowed(_definition(filters=(StoredFilter(stored_key, operator),)), settings=settings)
+
+
+@pytest.mark.parametrize(
+    ("key", "operator"),
+    sorted(OPERATORS_OF_THE_KEY_PAIRS - {("customField<N>", "&="), ("customField<N>", "eq_with_descendants")}),
+)
+def test_an_operator_of_the_key_is_closed_by_each_owner_of_the_key(key: str, operator: str) -> None:
+    definition = _definition(filters=(StoredFilter(key, operator),))
+
+    owners = FILTER_OWNERS.get(key, ())
+    for entity, field in owners:
+        with pytest.raises(InvalidInputError) as refusal:
+            ensure_stored_query_allowed(definition, settings=_hiding(entity, field))
+        assert str(refusal.value) == _refusal(entity, field, f"filter '{key}'")
+    ensure_stored_query_allowed(definition, settings=_hiding(WP, UNRELATED))
+    if not owners:
+        ensure_stored_query_allowed(
+            definition, settings=dataclasses.replace(make_settings(), hidden_fields={WP: ("*",)})
+        )
+
+
+@pytest.mark.parametrize("operator", ["&=", "eq_with_descendants"])
+def test_these_operators_of_a_custom_field_are_closed_by_the_hiding_of_the_field_alone(operator: str) -> None:
+    definition = _definition(filters=(StoredFilter("customField5", operator),))
+
+    with pytest.raises(InvalidInputError) as refusal:
+        ensure_stored_query_allowed(
+            definition, settings=dataclasses.replace(make_settings(), hide_custom_fields=("customField5",))
+        )
+
+    assert str(refusal.value) == _custom_field_refusal("cf_5", "filter 'customField5'")
+    ensure_stored_query_allowed(
+        definition, settings=dataclasses.replace(make_settings(), hide_custom_fields=("customField6",))
+    )
+
+
+def test_an_operator_of_a_symbol_the_key_does_not_decide_alone_needs_a_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The sources list `o` for no key but the four state filters; a key that offered it without a judged pair is refused
+    rather than judged by the field of its key."""
+    monkeypatch.setitem(STORED_FILTER_OPERATORS, "assignee", STORED_FILTER_OPERATORS["assignee"] | {"o"})
+
+    with pytest.raises(InvalidInputError, match="operator 'o' of filter 'assignee'"):
+        ensure_stored_query_allowed(
+            _definition(filters=(StoredFilter("assignee", "o"),)), settings=_hiding(WP, UNRELATED)
+        )

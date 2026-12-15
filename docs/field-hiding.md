@@ -121,9 +121,9 @@ selects by the project of the rows and is refused while the work package `projec
 says. The flag `includeSubprojects` selects without a filter and follows the same rule: with the flag on, a project
 filter always expands to the subprojects, and the bound project does so unless a `subprojectId` filter of its own
 takes its place, so the project `parent_id`, `parent_name` and `ancestors` close both; with the flag off, or for a
-global query without a project filter, only this expansion check falls away. A part the server may add and this server
-does not know, and a definition that cannot be read, are refused while any hide setting is active. A saved query that
-is refused here cannot be run in part: almost every saved query filters by `status`, so with the work package `status`
+global query without a project filter, only this expansion check falls away. A part or a filter operator the server may add and this server
+does not know, and a definition that cannot be read, are refused while any hide setting is active. A saved query
+that is refused here cannot be run in part: almost every saved query filters by `status`, so with the work package `status`
 or the status `is_closed` hidden `execute_query` refuses nearly every query, and with the project `parent_id` hidden
 every project-bound one that includes subprojects. The typed `project` filter of `list_work_packages` and
 `search_work_packages` names the project alone, without its subprojects, while one of those project fields is hidden.
@@ -653,9 +653,6 @@ that the sentences are true.
 - `list_types.project` and `list_query_filter_instance_schemas.project` select the types the project enables and the
   filter schemas that need a category or a visible subproject.
   <!-- limit: project-bound-type-lists | list_types.project, list_query_filter_instance_schemas.project -->
-- The `operators` and the custom field formats of a stored filter have no list of the server's own that
-  a test compares the owner rows with: a new operator or format is judged only by the rows written for it.
-  <!-- limit: stored-filter-operators-and-formats | operators, cf-formats -->
 - The `WorkPackageSummary.derived_*` and `WorkPackageDetail.derived_*` members of a work package
   (`derived_estimated_time`, `derived_remaining_time`, `derived_start_date`, `derived_due_date`,
   `derived_percentage_done`) include the values of its descendants: hiding `estimated_time`, `remaining_time`,

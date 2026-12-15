@@ -1,10 +1,12 @@
 """The filters a saved query can carry (`tools/api-check/query_filter_keys.json`) against the policy tables.
 
 `query_filter_keys.py` reads the pinned OpenProject sources and writes a snapshot of every work package filter a
-`Query` registers, by the API name the server stores in a saved query. `stored_query_policy` judges a stored filter by
-that name, so each name of the snapshot is owned, listed as not hideable with a reason, or the dynamic custom field
-pattern; the tool's own docstring states what it does not read. The snapshot is compared with the sources only where
-they are checked out (`op-sources/`, `tools/api-check/fetch-sources.sh`); the proof against a running instance is
+`Query` registers, by the API name the server stores in a saved query, with the operators of each filter and of each
+custom field format. `stored_query_policy` judges a stored filter by that name and operator, so each name of the
+snapshot is owned, listed as not hideable with a reason, or the dynamic custom field pattern, each (name, operator) pair
+is judged by the key's field or has a row, each operator class is judged by what it reads, and each custom field format
+has an owner row; the tools' own docstrings state what they do not read. The snapshot is compared with the sources only
+where they are checked out (`op-sources/`, `tools/api-check/fetch-sources.sh`); the proof against a running instance is
 `tests/integration/test_stored_query_filter_names.py`.
 """
 
@@ -18,8 +20,17 @@ from pathlib import Path
 import op_sources
 import pytest
 
+from openproject_ce_mcp.app.policies import stored_filter_operators
+from openproject_ce_mcp.app.policies.hidden_fields import CUSTOM_FIELD_FORMAT_OWNERS
+from openproject_ce_mcp.app.policies.stored_filter_operator_reads import (
+    KEY_DEPENDENT_OPERATORS,
+    KEY_VALUE_OPERATORS,
+    OPERATOR_CLASS_READS,
+)
 from openproject_ce_mcp.app.policies.stored_query_policy import (
     NOT_HIDEABLE_FILTERS,
+    OPERATORS_OF_THE_KEY,
+    OPERATORS_WITHOUT_OWNERS,
     STATE_OPERATOR_OWNERS,
     STORED_FILTER_OWNERS,
 )
@@ -32,11 +43,7 @@ _spec.loader.exec_module(qfk)
 
 SNAPSHOT = json.loads(qfk.SNAPSHOT.read_text())
 FILTERS = SNAPSHOT["filters"]
-# The filters whose class or a mixin decides its operators itself, instead of the type's default list. Of these only
-# the ones that name a state of a record (`o`, `c`, `l`) need an operator owner; the manual sort filter has one
-# operator that names no field.
-OPERATOR_OVERRIDES = {"manualSort", "observedInVersion", "status", "targetVersion", "version"}
-OVERRIDES_WITHOUT_STATE = {"manualSort": "its one operator orders by the dragged position, which no field shows"}
+PAIR_ROWS = set(STATE_OPERATOR_OWNERS) | set(OPERATORS_OF_THE_KEY) | set(OPERATORS_WITHOUT_OWNERS)
 
 
 def test_every_filter_of_the_snapshot_is_owned_or_not_hideable() -> None:
@@ -60,15 +67,99 @@ def test_the_snapshot_resolved_every_registered_class() -> None:
     assert all(entry["class"] and entry["versions"] for entry in FILTERS.values())
 
 
-def test_the_filters_that_decide_their_operators_are_the_ones_listed_here() -> None:
-    assert {name for name, entry in FILTERS.items() if entry["operator_override"]} == OPERATOR_OVERRIDES
+def _pairs(snapshot: dict) -> set[tuple[str, str]]:
+    return {(name, operator) for name, entry in snapshot["filters"].items() for operator in entry["operators"]}
 
 
-def test_every_operator_that_names_a_state_belongs_to_a_filter_that_decides_its_operators() -> None:
-    owned = {key for key, _ in STATE_OPERATOR_OWNERS}
+def _unjudged_pairs(snapshot: dict) -> list[tuple[str, str]]:
+    """The (key, operator) pairs of a snapshot that neither a symbol the key's field decides nor a pair row judges."""
+    return sorted(pair for pair in _pairs(snapshot) if pair[1] not in KEY_VALUE_OPERATORS and pair not in PAIR_ROWS)
 
-    assert owned <= OPERATOR_OVERRIDES
-    assert OPERATOR_OVERRIDES - owned == set(OVERRIDES_WITHOUT_STATE)
+
+def _formats_without_row(snapshot: dict) -> list[str]:
+    return sorted(set(snapshot["custom_field_formats"]) - set(CUSTOM_FIELD_FORMAT_OWNERS))
+
+
+def test_the_operators_were_read_without_a_form_the_reader_does_not_know() -> None:
+    assert SNAPSHOT["unresolved_operators"] == {}
+    assert all(entry["operators"] for entry in FILTERS.values())
+
+
+def test_every_operator_of_every_filter_is_judged_by_the_key_or_by_a_pair_row() -> None:
+    assert _unjudged_pairs(SNAPSHOT) == []
+
+
+def test_a_pair_row_names_a_pair_the_sources_have_and_the_key_does_not_decide_alone() -> None:
+    pairs = _pairs(SNAPSHOT)
+    exceptions = set(OPERATORS_WITHOUT_OWNERS)
+
+    assert sorted(PAIR_ROWS - pairs) == []
+    assert sorted(pair for pair in PAIR_ROWS - exceptions if pair[1] not in KEY_DEPENDENT_OPERATORS) == []
+    assert sorted(exceptions - {pair for pair in pairs if pair[1] in KEY_VALUE_OPERATORS}) == []
+
+
+def test_every_operator_the_key_does_not_decide_alone_has_a_pair_row() -> None:
+    rows = {operator for _, operator in PAIR_ROWS}
+
+    assert sorted(KEY_DEPENDENT_OPERATORS - rows) == []
+
+
+def test_every_operator_class_a_filter_reaches_is_judged_by_what_it_reads_and_no_other() -> None:
+    reached = {name for classes in SNAPSHOT["operator_classes_by_symbol"].values() for name in classes}
+
+    assert sorted(reached - set(OPERATOR_CLASS_READS)) == []
+    assert sorted(set(OPERATOR_CLASS_READS) - reached) == []
+    assert all(
+        read in {"own_field", "other_record", "filter_evaluated"} and reason
+        for read, reason in OPERATOR_CLASS_READS.values()
+    )
+
+
+def test_the_operator_classes_no_work_package_key_reaches_are_not_judged() -> None:
+    """`Past`, `Upcoming`, `StartsWith` (no strategy list a work package filter uses names their symbols) and the strict
+    boolean (only the members and notifications queries use it)."""
+    for name in ("Past", "Upcoming", "StartsWith", "BooleanEqualsStrict"):
+        assert f"Queries::Operators::{name}" not in OPERATOR_CLASS_READS
+
+
+def test_every_custom_field_format_has_an_owner_row() -> None:
+    assert _formats_without_row(SNAPSHOT) == []
+    assert sorted(set(CUSTOM_FIELD_FORMAT_OWNERS) - set(SNAPSHOT["custom_field_formats"])) == []
+
+
+def test_a_filter_added_to_the_snapshot_with_an_operator_nobody_judged_is_caught() -> None:
+    mutated = json.loads(json.dumps(SNAPSHOT))
+    mutated["filters"]["newFilter"] = {**FILTERS["assignee"], "operators": ["=", "o"]}
+
+    assert _unjudged_pairs(mutated) == [("newFilter", "o")]
+
+
+def test_a_format_added_to_the_snapshot_without_an_owner_row_is_caught() -> None:
+    mutated = json.loads(json.dumps(SNAPSHOT))
+    mutated["custom_field_formats"]["newFormat"] = mutated["custom_field_formats"]["string"]
+
+    assert _formats_without_row(mutated) == ["newFormat"]
+
+
+def test_the_shipped_operator_module_is_the_snapshot() -> None:
+    assert qfk.OPERATOR_MODULE.read_text() == qfk.render_operator_module(SNAPSHOT)
+    assert {key: sorted(operators) for key, operators in stored_filter_operators.STORED_FILTER_OPERATORS.items()} == {
+        name: entry["operators"] for name, entry in FILTERS.items()
+    }
+    assert {
+        symbol: sorted(classes) for symbol, classes in stored_filter_operators.OPERATOR_CLASSES_BY_SYMBOL.items()
+    } == SNAPSHOT["operator_classes_by_symbol"]
+
+
+def test_a_filter_whose_operators_differ_by_release_lists_each_set_once() -> None:
+    differing = {name: entry for name, entry in FILTERS.items() if "operators_by_version" in entry}
+
+    assert sorted(differing) == ["customField<N>", "version"]
+    for entry in differing.values():
+        groups = entry["operators_by_version"]
+        assert len(groups) > 1
+        assert sorted({operator for group in groups for operator in group["operators"]}) == entry["operators"]
+        assert sorted(version for group in groups for version in group["versions"]) == sorted(entry["versions"])
 
 
 def _conversion_keys_of_filters(added: set[str], ar_keys: set[str]) -> set[str]:
@@ -162,8 +253,8 @@ def test_the_extractor_names_filters_by_the_api_name_the_server_stores(checkout:
 def test_the_extractor_reads_type_and_operators_through_superclass_and_mixin(checkout: Path) -> None:
     filters = qfk.read_filters(checkout)["filters"]
 
-    assert filters["apiKey"]["type"] == "text" and filters["apiKey"]["operator_override"] is True
-    assert filters["assignee"]["operator_override"] is False
+    assert filters["apiKey"]["type"] == "text"
+    assert filters["apiKey"]["operators"] == []
 
 
 def test_the_extractor_marks_an_excluded_filter_and_skips_a_commented_one(checkout: Path) -> None:

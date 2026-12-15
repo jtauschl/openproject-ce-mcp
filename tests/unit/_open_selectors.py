@@ -8,8 +8,8 @@ reasons, tickets and sources are strings, so no comment carries a ticket id.
 The key is `(universe, member, owner)`:
 
 - universe `parameter`: member `tool.parameter`; `column`: `entity:column` (`work_package:id`, `project:cf_<id>`);
-  `stored-column`: the stored column name; `class`: `Class` or `Class.member`; `meta`: a literal that names a universe
-  no test compares yet; `design`: a slug-like literal for a recorded design limit that has no universe member.
+  `stored-column`: the stored column name; `class`: `Class` or `Class.member`; `design`: a slug-like literal for a recorded design
+  limit that has no universe member.
 - owner: `entity.field` of a hide entity for a probed entry, `*` for an unprobed one (no owner is named yet), `-` for a
   design limit.
 
@@ -262,17 +262,6 @@ for _member in ("list_types.project", "list_query_filter_instance_schemas.projec
         "project-bound-type-lists",
         "the types a project enables and the filter schemas of a project select by project facts no owner row lists; "
         "the plan of that ticket decides the metadata ownership policy",
-    )
-
-for _member in ("operators", "cf-formats"):
-    OPEN[("meta", _member, ANY_OWNER)] = Open(
-        UNPROBED,
-        PENDING_DECISION,
-        "OPM-968",
-        "tools/api-check/query_filter_keys.py: the snapshot cannot yet serve as the universe",
-        "stored-filter-operators-and-formats",
-        "no test compares the operator rows or the custom field format rows of a stored filter with a list of the "
-        "server's own",
     )
 
 for _member, _limit, _ticket, _reason in (

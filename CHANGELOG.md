@@ -126,7 +126,7 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - **Breaking:** a `cf_<N>` sort or group is refused while user or principal `email` is hidden, and `custom_field_filters` while group `members` is hidden.
 - **Breaking:** the status, type, priority, sprint, bucket and user sorts, `open_only`, `overdue_only`, `version_status`, `lft` and `include_images` follow the hiding of the entity that shows the value.
 - **Breaking:** `execute_query` refuses a saved query whose filter, sort or group-by uses a hidden field, and `create_board` and `update_board` refuse to store one ([details](docs/field-hiding.md)).
-- **Breaking:** a saved query filter is refused when a value holds a hidden entity's id, or is unreadable (a deleted user) while any field is hidden.
+- **Breaking:** a saved query filter is refused when a value holds a hidden entity's id, uses an operator this server does not know, or is unreadable (a deleted user) while any field is hidden.
 - **Breaking:** the `project` filter of `list_work_packages` and `search_work_packages` leaves out subprojects while the project hierarchy is hidden.
 - **Breaking:** help text `attribute_caption` is now the attribute label (null on 16.x before) and the stored caption is the new `caption`; add `caption` to hide lists naming `attribute_caption`.
 - `create_user` checks `admin` and `status` against the hide settings only when named, so hiding either field no longer blocks every user creation; leave the parameter out.
