@@ -34,9 +34,11 @@ from ..policies import scope as scope_policy
 from ..ports.project_ref import ProjectRefResolver
 from ..ports.view_api import ViewApi
 from ._error_masking import redacted_server_errors
+from ._payload_masking import stamped_results
 from .project_scoped_list import record_in_project, resolve_project_filter_id
 
 
+@stamped_results
 @redacted_server_errors("view")
 class ViewService:
     def __init__(

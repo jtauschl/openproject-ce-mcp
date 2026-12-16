@@ -263,4 +263,8 @@ COUPLED_FIELDS: dict[str, tuple[frozenset[str], ...]] = {
     "work_package": (frozenset({"version", "target_versions"}),),
     "time_entry": (frozenset({"user", "user_id"}),),
     "attachment": (frozenset({"title", "file_name"}),),
+    "view": (frozenset({"name", "query"}),),
+    "project_phase": (frozenset({"name", "phase_definition"}),),
+    "notification": (frozenset({"subject", "work_package_subject"}),),
+    "emoji_reaction": (frozenset({"reaction", "emoji"}),),
 }

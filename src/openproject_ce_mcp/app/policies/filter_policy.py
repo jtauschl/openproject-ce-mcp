@@ -55,9 +55,9 @@ FILTER_FIELDS: Mapping[tuple[str, str], FilterRow] = {
     ("list_documents", "search"): FilterRow("document", ("title",)),
     ("list_news", "project"): FilterRow("news", _PROJECT_OF),
     ("list_news", "search"): FilterRow("news", ("title", "summary")),
-    ("list_views", "project"): FilterRow("view", _PROJECT_OF),
+    ("list_views", "project"): FilterRow("view", _PROJECT_OF, also=(("board", "project_id"), ("board", "project"))),
     ("list_views", "type"): FilterRow("view", ("type",)),
-    ("list_views", "search"): FilterRow("view", ("name",)),
+    ("list_views", "search"): FilterRow("view", ("name", "query"), also=(("board", "name"),)),
     ("list_versions", "project"): FilterRow(
         "version",
         ("defining_project", "sharing"),

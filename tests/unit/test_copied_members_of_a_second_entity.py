@@ -25,6 +25,22 @@ COPIES = [
     ("RecurringMeetingSummary", "location", "meeting", "location"),
     ("RecurringMeetingSummary", "duration", "meeting", "duration"),
     ("RecurringMeetingSummary", "notify", "meeting", "notify"),
+    ("WorkPackageCostsByTypeElement", "cost_type", "cost_entry", "cost_type"),
+    ("WorkPackageCostsByTypeElement", "cost_type_id", "cost_entry", "cost_type"),
+    ("ProjectPhase", "name", "project_phase_definition", "name"),
+    ("ProjectPhase", "phase_definition", "project_phase_definition", "name"),
+    *[
+        (view_class, member, "board", owner)
+        for view_class in ("ViewSummary", "ViewDetail")
+        for member, owner in (
+            ("name", "name"),
+            ("query", "name"),
+            ("public", "public"),
+            ("starred", "starred"),
+            ("project_id", "project_id"),
+            ("project", "project"),
+        )
+    ],
 ]
 
 

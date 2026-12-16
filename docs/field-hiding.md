@@ -45,7 +45,7 @@ the sharpest case: with the address hidden from every result, the rows that matc
 | `list_boards` | `project`, `search` | board `project_id`/`project`, `name` |
 | `list_documents` | `project`, `search` | document `project_id`/`project`, `title` |
 | `list_news` | `project`, `search` | news `project_id`/`project`, `title` or `summary` |
-| `list_views` | `project`, `type`, `search` | view `project_id`/`project`, `type`, `name` |
+| `list_views` | `project`, `type`, `search` | view `project_id`/`project`, `type`, `name`/`query`; for `project` also board `project_id`/`project`, for `search` also board `name` |
 | `list_versions` | `project`, `search` | version `defining_project` or `sharing`, `name`; for `project` also the project `parent_id`, `parent_name`, `ancestors` and `active`, and the context `available_versions` |
 | `list_sprints` | `project`, `search` | `defining_workspace_id`/`defining_workspace`, `name`; for `project` also the project `parent_id`, `parent_name`, `ancestors` and `active`, and the work package `sprint` and `project` |
 | `list_backlog_buckets` | `project`, `search` | `defining_workspace_id`/`defining_workspace`, `name` |
@@ -387,7 +387,7 @@ entity is written `entity.field`.
 | --- | --- | --- |
 | `attachment` | `path.work_package` | `container_id`, `container_type` |
 | `board` | `_links.project` | `project_id` |
-| `emoji_reaction` | `reaction` | `reaction` |
+| `emoji_reaction` | `reaction` | `emoji`, `reaction` |
 | `meeting` | `_links.project` | `project_id` |
 | `meeting_agenda_item` | `_links.meeting` | `meeting_id` |
 | `meeting_agenda_item` | `_links.section` | `meeting_section_id` |
@@ -576,6 +576,19 @@ tool is about belongs to that record's entity.
   entries and its descendants' (time entry `hours`), and `spent_units` of a costs-by-type row the sum of the cost entries' units (cost entry
   `spent_units`). An aggregate is owned by the field it sums; the inputs that only decide which records are summed
   are not owners.
+- **A view shows values of the query it wraps**: `name`, `public`, `starred`, `project_id` and `project` of a view
+  (`list_views`, `get_view`) are the query's values, so the board `name`, `public`, `starred`, `project_id` and
+  `project` hide them as well as the view settings; the view's `query` label is the query's name and goes with the board
+  `name`. The `query_id` is the view's own member.
+- **The name of a project phase** is the name of its phase definition: `name` and the `phase_definition` label of a
+  phase go with the phase definition `name`. `phase_definition_id` is the phase's own member.
+- **A label that repeats another member of the same record** is one fact with it: `query` and `name` of a view,
+  `phase_definition` and `name` of a project phase, `work_package_subject` and `subject` of a notification, `emoji` and
+  `reaction` of an emoji reaction hide together, whichever of the two the setting names. A hidden `work_package_subject`
+  also hides the `subject` of a notification whose resource is no work package. A reaction write is refused while
+  either `reaction` or `emoji` is hidden. A count that sums the reactions stays its own member.
+- **The cost type of a costs-by-type row** (`cost_type`, `cost_type_id`) is the cost type of the cost entries it sums, so
+  the cost entry `cost_type` hides it.
 - **The rows of `children` and `ancestors`** are the work packages (or projects) around the record: `href` follows
   the `id` and `display_id`, `title` the `subject`, `display_id` the `display_id` (a project row: `href` follows
   the project `id`, `title` the `name`). The row of the parent also follows `parent_id` and `parent_display_id`
@@ -647,13 +660,11 @@ that the sentences are true.
   `display_id` of a work package show; an `id` sort, typed or stored in a saved query, equals that order and is judged
   like the default order.
   <!-- limit: default-order-and-id-sort | default_order -->
-- A value that a record delegates to another (the link label of a view, a cost sum) is judged by
-  the record's own setting, not by the setting of the entity it was taken from, except the members listed under
-  [Read results](#read-results-copies-of-a-hidden-value-outside-the-record). The classes that have no owner for such a member
-  yet are `ViewSummary` and `ViewDetail` (the name, the public and starred flags, the project and
-  the query label of the query the view wraps), `ProjectPhase` (the name of the phase definition) and
-  `WorkPackageCostsByTypeResult` (the rows group by the cost type).
-  <!-- limit: delegated-values | delegated_values, ViewSummary, ViewDetail, ProjectPhase, WorkPackageCostsByTypeResult -->
+- The grouping of the costs of a work package by cost type (`get_work_package_costs_by_type`) decides which cost entries
+  are summed into a row and how many rows there are (`count`); it is no owner of the sums, so the number of cost types
+  stays visible while only the cost entry `spent_units` is hidden. Hide the `cost_type` of the cost entry to remove the
+  type of each row.
+  <!-- limit: aggregate-groupings | aggregate_groupings -->
 
 ## Help text `attribute_caption` and `caption`
 

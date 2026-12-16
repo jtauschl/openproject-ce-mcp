@@ -90,6 +90,9 @@ def item(kind: str, number: int, project_id: int, marker: str) -> dict[str, Any]
             "user": {"href": "/api/v3/users/7", "title": marker},
             "type": {"href": "/api/v3/types/1", "title": marker},
             "status": {"href": "/api/v3/statuses/1", "title": marker},
+            "query": {"href": "/api/v3/queries/9", "title": marker},
+            "definition": {"href": "/api/v3/project_phase_definitions/3", "title": marker},
+            "costType": {"href": "/api/v3/cost_types/4", "title": marker},
         },
     }
 
@@ -310,6 +313,9 @@ def _without_names(node: Any) -> Any:
         return node
     own = "_type" in node and "href" not in node
     out = {key: _without_names(value) for key, value in node.items() if not (own and key in _NAME_KEYS)}
+    if own and isinstance(out.get("_links"), dict):
+        # A phase takes its name from the title of its definition link when it has none of its own.
+        out["_links"] = {key: value for key, value in out["_links"].items() if key != "definition"}
     origin = out.get("originData")
     if isinstance(origin, dict):
         out["originData"] = {key: value for key, value in origin.items() if key != "name"}

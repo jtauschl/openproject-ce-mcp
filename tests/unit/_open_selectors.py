@@ -125,30 +125,6 @@ for _member in ("WorkPackageSummary.derived_*", "WorkPackageDetail.derived_*"):
         "of the work package does not hide it",
     )
 
-for _member, _reason in (
-    (
-        "ViewSummary",
-        "the name, public flag, starred flag, project and query label are values of the query the view wraps, which "
-        "the board entity shows",
-    ),
-    ("ViewDetail", "the same members as the view summary"),
-    ("ProjectPhase", "the name is the name of the phase definition"),
-    (
-        "WorkPackageCostsByTypeResult",
-        "the rows group by the cost type of the cost entries, so hiding the units alone leaves the type membership "
-        "visible",
-    ),
-):
-    OPEN[("class", _member, ANY_OWNER)] = Open(
-        UNPROBED,
-        PENDING_DECISION,
-        "OPM-959",
-        "op-sources 16.0 to 17.9: lib/api/v3/views/view_representer.rb:38-52,71-85, app/models/project/phase.rb:43-49, "
-        "modules/costs/lib/costs/attributes_helper.rb:40-41",
-        "delegated-values",
-        _reason,
-    )
-
 for _member, _limit, _ticket, _reason in (
     (
         "hierarchy",
@@ -232,11 +208,11 @@ for _member, _limit, _ticket, _reason in (
         "the sequence number, and an explicit id sort equals the default order",
     ),
     (
-        "delegated_values",
-        "delegated-values",
+        "aggregate_groupings",
+        "aggregate-groupings",
         None,
-        "a value a record delegates to another is judged by the record's own setting, not by the setting of the entity "
-        "it was taken from",
+        "the rows of a sum group by the cost type of the cost entries, so the number of types and the count of rows stay "
+        "visible while only the units are hidden; a group-by input of an aggregate is no owner of it",
     ),
 ):
     OPEN[("design", _member, NO_OWNER)] = Open(

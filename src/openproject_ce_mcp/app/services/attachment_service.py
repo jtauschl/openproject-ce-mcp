@@ -407,7 +407,7 @@ class AttachmentService:
             "attachment", "file_size_bytes", settings=self._settings
         ):
             size_bytes = None
-        result = hidden_fields.apply_hidden_fields(
+        return hidden_fields.apply_hidden_fields(
             "attachment",
             AttachmentContentResult(
                 attachment_id=summary.id,
@@ -420,10 +420,6 @@ class AttachmentService:
             ),
             settings=self._settings,
         )
-        # The title of an upload is its file name: hiding either hides the key (`_FILE_NAME_ALIASES`).
-        if hidden_fields.field_hidden("attachment", "title", settings=self._settings):
-            result._hidden_keys = getattr(result, "_hidden_keys", frozenset()) | frozenset({"file_name"})
-        return result
 
     def _classify(
         self, summary: AttachmentSummary, content: AttachmentContent, *, limit: int, aggregate: bool = False
