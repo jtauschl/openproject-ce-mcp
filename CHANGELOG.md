@@ -132,6 +132,11 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - **Breaking:** `list_versions`, `list_sprints`, `list_types` and `list_query_filter_instance_schemas` refuse `project` while a field that shows the selected set, the project tree or its activity is hidden ([which](docs/field-hiding.md)); drop `project`.
 - **Breaking:** `get_project_work_package_context` returns null `available_versions` and leaves out version and `type` form entries while the fields that show those sets are hidden ([which](docs/field-hiding.md)); unhide the field to read them.
 - **Breaking:** help text `attribute_caption` is now the attribute label (null on 16.x before) and the stored caption is the new `caption`; add `caption` to hide lists naming `attribute_caption`.
+- **Breaking:** `list_views` and `get_view` hide `name`, `query`, `public`, `starred`, `project_id` and `project` while the board field of that name (`query`: board `name`) is hidden; the matching filters are refused ([which](docs/field-hiding.md)).
+- **Breaking:** a project phase `name` and `phase_definition` follow the phase definition `name`.
+- **Breaking:** a costs-by-type `cost_type` and `cost_type_id` follow the cost entry `cost_type`.
+- **Breaking:** `toggle_activity_emoji_reaction` is refused while the reaction `emoji` is hidden, and `list_views(search)` while the view `query` is hidden.
+- **Breaking:** hiding `work_package_subject` of a notification now hides its `subject` too, and the reverse.
 - `create_user` checks `admin` and `status` against the hide settings only when named, so hiding either field no longer blocks every user creation; leave the parameter out.
 
 ### Removed

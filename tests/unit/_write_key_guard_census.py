@@ -173,7 +173,7 @@ NEW_REFUSALS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
     ("attachment", "path.container", (("attachment", "container_id"), ("attachment", "container_type"))),
     ("attachment", "path.work_package", (("attachment", "container_id"), ("attachment", "container_type"))),
     ("board", "_links.project", (("board", "project_id"),)),
-    ("emoji_reaction", "reaction", (("emoji_reaction", "reaction"),)),
+    ("emoji_reaction", "reaction", (("emoji_reaction", "emoji"), ("emoji_reaction", "reaction"))),
     ("meeting", "_links.project", (("meeting", "project_id"),)),
     ("meeting_agenda_item", "_links.meeting", (("meeting_agenda_item", "meeting_id"),)),
     ("meeting_agenda_item", "_links.section", (("meeting_agenda_item", "meeting_section_id"),)),

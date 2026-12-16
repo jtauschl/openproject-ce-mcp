@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from _client_test_helpers import make_settings
+from _entity_fields import entity_fields
 
 from openproject_ce_mcp import models
 from openproject_ce_mcp.app.policies import hidden_fields
@@ -74,12 +75,7 @@ def test_the_coupled_groups_are_the_alias_groups_the_services_stamp() -> None:
     assert COUPLED_FIELDS["time_entry"] == (frozenset(_USER_ALIASES),)
     assert COUPLED_FIELDS["attachment"] == (frozenset(_FILE_NAME_ALIASES),)
     for entity, groups in COUPLED_FIELDS.items():
-        fields = (
-            _model_fields(entity)
-            if entity in _MODELS
-            else {f.name for f in dataclasses.fields(models.AttachmentSummary)}
-        )
-        assert all(group <= fields for group in groups)
+        assert all(group <= entity_fields(entity) for group in groups), entity
 
 
 # The form echo of each entity, written from the payload representer of 17.9. Keys under `_links` are written as

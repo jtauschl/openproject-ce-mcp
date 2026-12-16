@@ -458,7 +458,7 @@ def apply_hidden_fields(entity: str, value: Any, *, settings: Settings) -> Any:
     hidden = frozenset(
         field_def.name
         for field_def in dataclass_fields(value)
-        if field_hidden(entity, field_def.name, settings=settings)
+        if field_or_coupled_hidden(entity, field_def.name, settings=settings)
     )
     if hidden:
         # Dynamic attribute, not a declared dataclass field (see docstring) —

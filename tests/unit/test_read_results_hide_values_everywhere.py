@@ -296,6 +296,9 @@ PROBES: dict[str, tuple[str, dict[str, Any]]] = {
     "WorkPackageSummary": ("list_work_packages", {"project": "demo"}),
     "WorkPackageDetail": ("get_work_package", {"work_package_id": ARGUMENT_ID}),
     "ProjectDetail": ("get_project", {"project": "demo"}),
+    "ProjectPhase": ("get_project_phase", {"phase_id": ARGUMENT_ID}),
+    "ViewDetail": ("get_view", {"view_id": ARGUMENT_ID}),
+    "ViewSummary": ("list_views", {}),
 }
 MIN_TABLE_COPIES = 10
 
@@ -444,6 +447,22 @@ INDEPENDENT_OWNERS: dict[tuple[str, str], set[tuple[str, str]]] = {
         ("recurring_meeting", "start_time"),
         ("meeting", "start_time"),
     },
+    ("ProjectPhase", "name"): {("project_phase_definition", "name")},
+    ("ProjectPhase", "phase_definition"): {("project_phase_definition", "name")},
+    ("ViewDetail", "name"): {("board", "name")},
+    ("ViewDetail", "query"): {("board", "name")},
+    ("ViewDetail", "public"): {("board", "public")},
+    ("ViewDetail", "starred"): {("board", "starred")},
+    ("ViewDetail", "project_id"): {("board", "project_id")},
+    ("ViewDetail", "project"): {("board", "project")},
+    ("ViewSummary", "name"): {("board", "name")},
+    ("ViewSummary", "query"): {("board", "name")},
+    ("ViewSummary", "public"): {("board", "public")},
+    ("ViewSummary", "starred"): {("board", "starred")},
+    ("ViewSummary", "project_id"): {("board", "project_id")},
+    ("ViewSummary", "project"): {("board", "project")},
+    ("WorkPackageCostsByTypeElement", "cost_type"): {("cost_entry", "cost_type")},
+    ("WorkPackageCostsByTypeElement", "cost_type_id"): {("cost_entry", "cost_type")},
     ("UserDetail", "avatar_url"): {("user", "id")},
     ("UserSummary", "avatar_url"): {("user", "id")},
     ("WorkPackageCostsByTypeResult", "work_package_id"): {("work_package", "id"), ("work_package", "display_id")},
@@ -623,7 +642,7 @@ NOT_AN_IDENTITY_READ: dict[str, dict[str, str]] = {
     },
     "WorkPackageCostsByTypeResult": {
         "count": "a count of the rows",
-        "results": "the rows, grouped by cost type: a value delegated by the cost type, a limit the known limits list",
+        "results": "the rows, records the stamp descends into; the grouping by cost type is a recorded limit (`aggregate_groupings`)",
     },
     "WorkPackageFieldSchema": dict.fromkeys(
         ("key", "name", "type", "required", "writable", "has_default", "placeholder", "location"),

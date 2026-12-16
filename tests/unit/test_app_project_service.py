@@ -320,7 +320,7 @@ async def test_get_phase_applies_hidden_field_masking() -> None:
 
     phase = await service.get_phase(3)
 
-    assert getattr(phase, "_hidden_keys", frozenset()) == {"phase_definition"}
+    assert getattr(phase, "_hidden_keys", frozenset()) == {"name", "phase_definition"}
 
 
 @pytest.mark.asyncio

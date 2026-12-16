@@ -15,7 +15,9 @@ is listed too when the server fills it from a field of a second entity and the r
 state of an occurrence is the state of its meeting, the location, duration and notify flag of a recurring meeting are
 the template meeting's, `spent_time` of a work package is the sum of the hours of its time entries and its
 descendants', `spent_units` of a costs-by-type row the sum of the cost entries' units. An aggregate is owned by the
-field it sums; the inputs that only decide which records are summed are not owners.
+field it sums; the inputs that only decide which records are summed are not owners. A link label that repeats another
+member of the same record (`query` and `name` of a view) shares every owner of that member, and `COUPLED_FIELDS` ties
+the two names together so hiding either hides both.
 
 `IDENTITY_FIELDS[result class][member]` lists the (entity, model field) pairs that own the member; a member that can
 hold a work package reference in two spellings (the id or the display id the caller typed) lists both fields and is
@@ -147,6 +149,16 @@ IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
     },
 }
 
+# A view has no name, visibility, star or project of its own: the server reads them from its query, which is a board.
+_VIEW_QUERY_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
+    "name": (("board", "name"),),
+    "query": (("board", "name"),),
+    "public": (("board", "public"),),
+    "starred": (("board", "starred"),),
+    "project_id": (("board", "project_id"),),
+    "project": (("board", "project"),),
+}
+
 # The same for the classes a read tool returns. Kept apart: a write result class is found by its shape and every row
 # of `IDENTITY_FIELDS` is tested against that set.
 READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
@@ -184,9 +196,19 @@ READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
         "duration": (("meeting", "duration"),),
         "notify": (("meeting", "notify"),),
     },
+    "ProjectPhase": {
+        "name": (("project_phase_definition", "name"),),
+        "phase_definition": (("project_phase_definition", "name"),),
+    },
     "UserDetail": {"avatar_url": (("user", "id"),)},
     "UserSummary": {"avatar_url": (("user", "id"),)},
-    "WorkPackageCostsByTypeElement": {"spent_units": (("cost_entry", "spent_units"),)},
+    "ViewDetail": _VIEW_QUERY_VALUES,
+    "ViewSummary": _VIEW_QUERY_VALUES,
+    "WorkPackageCostsByTypeElement": {
+        "spent_units": (("cost_entry", "spent_units"),),
+        "cost_type": (("cost_entry", "cost_type"),),
+        "cost_type_id": (("cost_entry", "cost_type"),),
+    },
     "WorkPackageCostsByTypeResult": {"work_package_id": _WORK_PACKAGE_REFERENCE},
     "WorkPackageDetail": {"spent_time": (("time_entry", "hours"),)},
     "WorkPackageSummary": {"spent_time": (("time_entry", "hours"),)},

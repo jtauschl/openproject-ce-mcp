@@ -261,7 +261,7 @@ async def test_get_applies_hidden_field_masking() -> None:
 
     result = await service.get(1)
 
-    assert getattr(result, "_hidden_keys", frozenset()) == {"query"}
+    assert getattr(result, "_hidden_keys", frozenset()) == {"name", "query"}
     assert api.get_calls == [1]
 
 
@@ -281,7 +281,7 @@ async def test_get_query_hidden_by_view_scope_not_project_scope() -> None:
     settings_view_hidden = dataclasses.replace(make_settings(), hidden_fields={"view": ("query",)})
     service_view_hidden = _service(settings=settings_view_hidden)
     result_view_hidden = await service_view_hidden.get(1)
-    assert getattr(result_view_hidden, "_hidden_keys", frozenset()) == {"query"}
+    assert getattr(result_view_hidden, "_hidden_keys", frozenset()) == {"name", "query"}
 
 
 @pytest.mark.asyncio

@@ -30,7 +30,7 @@ EXPECTED: dict[tuple[str, str], tuple[str, tuple[str, ...], bool]] = {
     ("list_news", "search"): ("news", ("title", "summary"), False),
     ("list_views", "project"): ("view", ("project_id", "project"), False),
     ("list_views", "type"): ("view", ("type",), False),
-    ("list_views", "search"): ("view", ("name",), False),
+    ("list_views", "search"): ("view", ("name", "query"), False),
     ("list_versions", "project"): ("version", ("defining_project", "sharing"), False),
     ("list_versions", "search"): ("version", ("name",), False),
     ("list_sprints", "project"): ("sprint", ("defining_workspace_id", "defining_workspace"), False),
@@ -81,6 +81,8 @@ HIERARCHY = (("project", "parent_id"), ("project", "parent_name"), ("project", "
 
 ALSO: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("list_meetings", "title"): (("recurring_meeting", "title"),),
+    ("list_views", "project"): (("board", "project_id"), ("board", "project")),
+    ("list_views", "search"): (("board", "name"),),
     ("list_versions", "project"): (
         *HIERARCHY,
         ("project", "active"),
