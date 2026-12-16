@@ -6,7 +6,7 @@ their own policies for this (`project_query_policy`, `work_package_query_policy`
 other list. A parameter is a filter when it is optional on a list that also exists unfiltered; a
 parameter the caller must give (a container, a path, a record id) is not in the table unless the server decides
 the membership of the container through another record: what the argument names is then not all it selects
-(the versions that `get_project_work_package_context` lists for its project are a known gap). Pure, no I/O.
+(the versions and types of a project are such a container read, see `first_hidden_owner_of`). Pure, no I/O.
 """
 
 from __future__ import annotations
@@ -16,17 +16,19 @@ from dataclasses import dataclass
 from typing import Any
 
 from ...config import HIDE_FIELD_ENV_BY_ENTITY, Settings
+from ...work_package_columns import PROJECT_HIERARCHY_OWNERS
 from ..errors import InvalidInputError
 from . import hidden_fields
 
 
 @dataclass(frozen=True)
 class FilterRow:
-    """The result fields a filter parameter selects by. `always`: the call selects by them whether or not
-    the caller passed the parameter, because its default selects (the current year, `upcoming`, the server's
-    default relation type). `also`: the further (entity, field) pairs the call selects by, hidden through their own
-    setting: another owner of the same value in the result, or a field of a second entity that the server's predicate
-    reads (the occurrence filters read the state of the materialized meeting and the schedule of its series)."""
+    """The result fields that show the fact a filter parameter selects by. `always`: the call selects by them
+    whether or not the caller passed the parameter, because its default selects (the current year, `upcoming`, the
+    server's default relation type). `also`: the further (entity, field) pairs the call selects by, hidden through
+    their own setting: another owner of the same value in the result, or a field of a second entity that the
+    server's predicate reads (the occurrence filters read the state of the materialized meeting and the schedule
+    of its series)."""
 
     entity: str
     fields: tuple[str, ...]
@@ -40,6 +42,9 @@ class FilterRow:
 
 _PROJECT_OF = ("project_id", "project")
 _WORKSPACE_OF = ("defining_workspace_id", "defining_workspace")
+# The server selects the records of a project through the project tree and gates a shared branch on the activity of
+# its project; no field of the selected records shows either.
+_PROJECT_FACTS = (*PROJECT_HIERARCHY_OWNERS, ("project", "active"))
 
 FILTER_FIELDS: Mapping[tuple[str, str], FilterRow] = {
     ("list_users", "search"): FilterRow("user", ("name", "login", "email")),
@@ -54,9 +59,25 @@ FILTER_FIELDS: Mapping[tuple[str, str], FilterRow] = {
     ("list_views", "project"): FilterRow("view", _PROJECT_OF),
     ("list_views", "type"): FilterRow("view", ("type",)),
     ("list_views", "search"): FilterRow("view", ("name",)),
-    ("list_versions", "project"): FilterRow("version", ("defining_project", "sharing")),
+    ("list_versions", "project"): FilterRow(
+        "version",
+        ("defining_project", "sharing"),
+        also=(*_PROJECT_FACTS, ("project_work_package_context", "available_versions")),
+    ),
     ("list_versions", "search"): FilterRow("version", ("name",)),
-    ("list_sprints", "project"): FilterRow("sprint", _WORKSPACE_OF),
+    ("list_sprints", "project"): FilterRow(
+        "sprint",
+        _WORKSPACE_OF,
+        also=(*_PROJECT_FACTS, ("work_package", "sprint"), ("work_package", "project")),
+    ),
+    ("list_types", "project"): FilterRow("project_work_package_context", ("available_types",)),
+    # The union of the owners of every schema whose availability reads the project: the enabled types, the hierarchy
+    # and activity of the project, and its work packages.
+    ("list_query_filter_instance_schemas", "project"): FilterRow(
+        "project_work_package_context",
+        ("available_types",),
+        also=(*_PROJECT_FACTS, ("work_package", "project")),
+    ),
     ("list_sprints", "search"): FilterRow("sprint", ("name",)),
     ("list_backlog_buckets", "project"): FilterRow("backlog_bucket", _WORKSPACE_OF),
     ("list_backlog_buckets", "search"): FilterRow("backlog_bucket", ("name",)),
@@ -135,15 +156,22 @@ def _carries_a_value(value: Any) -> bool:
     return value is not None and value is not False and value != "" and value != []
 
 
+def first_hidden_owner_of(tool: str, parameter: str, *, settings: Settings) -> tuple[str, str] | None:
+    """The first hidden owner of the row of a parameter, whether or not a value is passed: the shared rule of a filter
+    and of a container read that returns the same set (`get_project_work_package_context` and its versions and types)."""
+    return hidden_fields.first_hidden_owner(FILTER_FIELDS[(tool, parameter)].owners, settings=settings)
+
+
 def ensure_filter_allowed(tool: str, *, settings: Settings, **parameters: Any) -> None:
     """Raises when a parameter the caller supplied, or one whose default selects, filters by a hidden field.
     The first hidden field of a row that stands for several fields (`project_id` and `project`) refuses it."""
     for (row_tool, parameter), row in FILTER_FIELDS.items():
         if row_tool != tool or not (row.always or _carries_a_value(parameters.get(parameter))):
             continue
-        for entity, field in row.owners:
-            if hidden_fields.field_hidden(entity, field, settings=settings):
-                raise InvalidInputError(
-                    f"OpenProject {entity.replace('_', ' ')} field '{field}' is hidden by "
-                    f"{HIDE_FIELD_ENV_BY_ENTITY[entity]} and cannot be used to filter ('{parameter}')."
-                )
+        owner = first_hidden_owner_of(row_tool, parameter, settings=settings)
+        if owner is not None:
+            entity, field = owner
+            raise InvalidInputError(
+                f"OpenProject {entity.replace('_', ' ')} field '{field}' is hidden by "
+                f"{HIDE_FIELD_ENV_BY_ENTITY[entity]} and cannot be used to filter ('{parameter}')."
+            )

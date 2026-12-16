@@ -43,13 +43,6 @@ class Open:
     reason: str
 
 
-_HIERARCHY = ("project.parent_id", "project.parent_name", "project.ancestors")
-_VERSION_LISTS_SOURCE = "op-sources 16.0 to 17.9: app/models/versions/scopes/shared_with.rb:49-84, rolled_up.rb:38-40"
-_SPRINT_LISTS_SOURCE = (
-    "op-sources 17.9: modules/backlogs/app/models/sprints/scopes/for_project.rb:35-41, receiving_projects.rb:46-80, "
-    "projects/sprint_settings.rb:56-57"
-)
-
 OPEN: dict[tuple[str, str, str], Open] = {}
 
 
@@ -58,47 +51,6 @@ def _probed(universe: str, member: str, owners: tuple[str, ...], entry: Open) ->
         OPEN[(universe, member, owner)] = entry
 
 
-_probed(
-    "parameter",
-    "list_versions.project",
-    (*_HIERARCHY, "project.active"),
-    Open(
-        PROBED,
-        CONFIRMED_GAP,
-        "OPM-962",
-        _VERSION_LISTS_SOURCE,
-        "project-bound-version-lists",
-        "the versions of a project are selected through the project tree and gated on the activity of the sharing "
-        "branches, which the refusal of the row does not list",
-    ),
-)
-_probed(
-    "parameter",
-    "list_sprints.project",
-    (*_HIERARCHY, "project.active", "work_package.sprint", "work_package.project"),
-    Open(
-        PROBED,
-        CONFIRMED_GAP,
-        "OPM-962",
-        _SPRINT_LISTS_SOURCE,
-        "project-bound-version-lists",
-        "the sprints of a project are selected through the tree, the sprint sharing setting and the work packages in "
-        "the project, none of which the refusal of the row lists",
-    ),
-)
-_probed(
-    "parameter",
-    "get_project_work_package_context.project",
-    ("version.defining_project", "version.sharing"),
-    Open(
-        PROBED,
-        CONFIRMED_GAP,
-        "OPM-962",
-        "app/services/version_service.py:74-78 (list_for_project_context)",
-        "project-bound-version-lists",
-        "the project context reads the version list of the project without the refusal that list_versions applies",
-    ),
-)
 _probed(
     "parameter",
     "list_recurring_meeting_occurrences.recurring_meeting_id",
@@ -197,17 +149,6 @@ for _member, _reason in (
         _reason,
     )
 
-for _member in ("list_types.project", "list_query_filter_instance_schemas.project"):
-    OPEN[("parameter", _member, ANY_OWNER)] = Open(
-        UNPROBED,
-        PENDING_DECISION,
-        "OPM-960",
-        "op-sources 17.9: lib/api/v3/types/types_by_workspace_api.rb:38, category_filter.rb:37, subproject_filter.rb:41",
-        "project-bound-type-lists",
-        "the types a project enables and the filter schemas of a project select by project facts no owner row lists; "
-        "the plan of that ticket decides the metadata ownership policy",
-    )
-
 for _member, _limit, _ticket, _reason in (
     (
         "hierarchy",
@@ -224,10 +165,45 @@ for _member, _limit, _ticket, _reason in (
         "names it",
     ),
     (
+        "custom_field_enablement",
+        "custom-field-joins",
+        None,
+        "a filter schema that needs a custom field is available only where the field is enabled for the project; no "
+        "result field shows the enablement",
+    ),
+    (
         "calculated_value",
         "custom-field-joins",
         None,
         "the derivation of a calculated custom field is not judged",
+    ),
+    (
+        "sprint_sharing_setting",
+        "project-bound-facts",
+        None,
+        "the sprints of a project come from its sprint source, chosen by the sharing setting of the project and its "
+        "ancestors; no field shows the setting",
+    ),
+    (
+        "caller_facts",
+        "project-bound-facts",
+        None,
+        "a list or a filter schema that exists only for a caller with a permission or a membership in the project "
+        "depends on a fact about the caller, which is no field of a hideable record",
+    ),
+    (
+        "lookup_in_project",
+        "project-bound-facts",
+        None,
+        "a type or a version name that a read or write tool resolves inside a project, and the `type` of the context, "
+        "confirm whether the record is enabled or visible there while the set that shows it is hidden",
+    ),
+    (
+        "category_existence",
+        "project-bound-facts",
+        None,
+        "the category filter exists only where the project has a category, which list_categories shows for the "
+        "project; that list is a required container that no single field hides",
     ),
     (
         "typed_id",

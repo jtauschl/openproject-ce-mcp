@@ -3676,7 +3676,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "get_project_work_package_context": {
-        "description_hash": "7edbc8e765733576429a0ceb9bf0333d8d9254eb53bf6c4130d86de916b03205",
+        "description_hash": "0246c68852576c4008d6bc3361e8a4474f37427a18854b2f3b6aa910eb7471a5",
         "input_schema": {
             "properties": {
                 "project": {

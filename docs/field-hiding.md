@@ -46,8 +46,11 @@ the sharpest case: with the address hidden from every result, the rows that matc
 | `list_documents` | `project`, `search` | document `project_id`/`project`, `title` |
 | `list_news` | `project`, `search` | news `project_id`/`project`, `title` or `summary` |
 | `list_views` | `project`, `type`, `search` | view `project_id`/`project`, `type`, `name` |
-| `list_versions` | `project`, `search` | version `defining_project` or `sharing`, `name` |
-| `list_sprints`, `list_backlog_buckets` | `project`, `search` | `defining_workspace_id`/`defining_workspace`, `name` |
+| `list_versions` | `project`, `search` | version `defining_project` or `sharing`, `name`; for `project` also the project `parent_id`, `parent_name`, `ancestors` and `active`, and the context `available_versions` |
+| `list_sprints` | `project`, `search` | `defining_workspace_id`/`defining_workspace`, `name`; for `project` also the project `parent_id`, `parent_name`, `ancestors` and `active`, and the work package `sprint` and `project` |
+| `list_backlog_buckets` | `project`, `search` | `defining_workspace_id`/`defining_workspace`, `name` |
+| `list_types` | `project` | context `available_types` |
+| `list_query_filter_instance_schemas` | `project` | context `available_types`, the project `parent_id`, `parent_name`, `ancestors` and `active`, and the work package `project` (the union of the schemas whose availability reads the project) |
 | `get_category` | `project` | category `project_id`/`project` |
 | `list_grids` | `scope` | grid `scope` |
 | `list_project_storages` | `project` | project storage `project_id`/`project` |
@@ -62,17 +65,17 @@ the sharpest case: with the address hidden from every result, the rows that matc
 | `list_non_working_days` | `year` (always) | non-working day `date` |
 | `list_user_non_working_times` | `year` (always) | `start_date` or `end_date` |
 
-A parameter whose default selects (marked "always": the current year, `upcoming`, the relation type `relates` that
-OpenProject applies when no type is given) is refused whether or not the caller passes it. The candidates of a new
-relation leave out the work packages that already have a relation or a hierarchy link to the anchor, so
-`list_work_package_available_relation_candidates` is refused as a whole while the relation `type`, `from_id` or `to_id`,
-or the `parent_id`, `ancestors`, `children` or `project` of the work package, is hidden (with cross-project relations
-off, the server keeps only the candidates in the project of the anchor). The `query` row names the fields of the
-newest pinned server; an older server matches fewer of them, so it refuses a little more than it must. A parameter the caller must give names a container and is not
-refused: the `project` of `list_categories` and `list_project_memberships`, the user of the schedule tools; a row that the caller recognises
-elsewhere by its id is tied to that container. A container whose membership the server decides through another
-record should be refused too; the one case, the versions that `get_project_work_package_context` lists for its
-project, is not refused yet (see [Known limits](#known-limits)). `user` and `principal` have separate hide settings, so hiding `email`
+A parameter whose default selects (marked "always": the current year, `upcoming`, the relation type `relates` that OpenProject applies when no type is given) is refused whether or not the caller passes it. The candidates of a new relation leave out the work packages that already have a relation or a hierarchy link to the anchor, so `list_work_package_available_relation_candidates` is refused as a whole while the relation `type`, `from_id` or `to_id`, or the `parent_id`, `ancestors`, `children` or `project` of the work package, is hidden (with cross-project relations off, the server keeps only the candidates in the project of the anchor). The `query` row names the fields of the newest pinned server; an older server matches fewer of them, so it refuses a little more than it must.
+A parameter the caller must give names a container and is not refused: the `project` of
+`list_categories` and `list_project_memberships`, the user of the schedule tools; a row that the caller recognises
+elsewhere by its id is tied to that container. A container whose membership the server decides through other
+records applies the owners of the list that selects the same records: `get_project_work_package_context` returns null
+`available_versions` and `available_versions_truncated` while an owner of the `list_versions` row is hidden. It leaves
+out every form entry of a version type while such an owner or the version `status` is hidden (the entries of open
+versions show the status; `observedInVersions` leaves with them although its membership does not). It leaves out the
+`type` entry of the form and masks `available_types` while the owner of the `list_types` row is hidden. A required
+version custom field that is left out no longer shows in the form the result carries; the write tools still enforce
+it. `user` and `principal` have separate hide settings, so hiding `email`
 of users does not hide it in `list_principals`. Hiding `email` of users also refuses the search by name:
 leave the field visible, or list without the filter. `include_images` of `list_work_package_attachments` is refused
 while the attachment `content_type` or `file_size_bytes` is hidden: those two choose the images that are inlined.
@@ -635,25 +638,26 @@ that the sentences are true.
   and the enablement of a custom field is joined by the filter; no setting names them. The `calculated_value`
   derivation is not judged. On 16.0 to 17.0 a user field filter has no group expansion, so it is refused for nothing
   there.
-  <!-- limit: custom-field-joins | hierarchy, weighted_item_list, calculated_value -->
+  <!-- limit: custom-field-joins | hierarchy, weighted_item_list, calculated_value, custom_field_enablement -->
 - An id a caller types by hand in a list or search call (for example `assignee` `5`) is the caller's own
   value: with `user` `id` hidden it still returns rows that show the assignee's name, so the id-to-name link stays open.
   A saved query whose server-side reduction drops values the user may not see (project
   membership, version sharing) is not judged.
   <!-- limit: typed-ids-and-reductions | typed_id, saved_query_reduction -->
-- `list_versions.project` and `list_sprints.project` select the versions and sprints through the project hierarchy
-  and the sharing, and `get_project_work_package_context.project` lists the versions of its project without the refusal
-  that `list_versions.project` applies while a version `defining_project` or `sharing` is hidden.
-  <!-- limit: project-bound-version-lists | list_versions.project, list_sprints.project, get_project_work_package_context.project -->
+- The sprints of a project come from its sprint source, which the sharing setting of the project and its ancestors
+  chooses, and no field shows that setting. A list or a filter schema that exists only for a caller with a permission
+  or a membership in the project depends on a fact about the caller, which is no field of a hideable record. The
+  category filter exists only where the project has a category, and `list_categories` shows the categories of the
+  project: it is a required container that no single field hides. A type or a version name that a tool resolves inside
+  a project, and the `type` of `get_project_work_package_context` (which echoes `selected_type_name`), confirm whether
+  the record is enabled or visible there while the set that shows it is hidden.
+  <!-- limit: project-bound-facts | sprint_sharing_setting, caller_facts, category_existence, lookup_in_project -->
 - `list_recurring_meeting_occurrences.recurring_meeting_id` selects the occurrences of a series by its id, which the
   `recurring_meeting_id` field of a meeting shows.
   <!-- limit: recurring-meeting-selector | list_recurring_meeting_occurrences.recurring_meeting_id -->
 - `get_user.user` resolves a login without judging it: with `user` `login` or `name` hidden, the answer still confirms
   whether a typed login names a user.
   <!-- limit: user-lookup | get_user.user -->
-- `list_types.project` and `list_query_filter_instance_schemas.project` select the types the project enables and the
-  filter schemas that need a category or a visible subproject.
-  <!-- limit: project-bound-type-lists | list_types.project, list_query_filter_instance_schemas.project -->
 - The `WorkPackageSummary.derived_*` and `WorkPackageDetail.derived_*` members of a work package
   (`derived_estimated_time`, `derived_remaining_time`, `derived_start_date`, `derived_due_date`,
   `derived_percentage_done`) include the values of its descendants: hiding `estimated_time`, `remaining_time`,

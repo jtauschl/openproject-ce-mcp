@@ -54,7 +54,7 @@ from test_filter_on_hidden_field_runtime import _call, _refusal_text
 
 from openproject_ce_mcp import models, project_columns, tools, work_package_columns
 from openproject_ce_mcp.app.errors import InvalidInputError
-from openproject_ce_mcp.app.policies import project_query_policy, work_package_query_policy
+from openproject_ce_mcp.app.policies import filter_policy, project_query_policy, work_package_query_policy
 from openproject_ce_mcp.app.policies.stored_query_policy import (
     STORED_COLUMN_OWNERS,
     STORED_ONLY_COLUMNS,
@@ -172,6 +172,23 @@ def test_every_probed_owner_is_a_field_of_a_hide_entity() -> None:
         entity, field = _owner(owner)
         if entity not in HIDE_FIELD_ENV_BY_ENTITY or field not in entity_fields(entity):
             problems.append(f"{universe}:{member}: {owner} is no (entity, field) of a hide entity")
+
+    assert problems == []
+
+
+def test_no_entry_stays_open_for_a_parameter_that_a_filter_row_guards() -> None:
+    """A parameter with a row in `FILTER_FIELDS` is refused by the row, so an entry for it is stale: an unprobed entry
+    (owner `*`) names no owner the row could not list, and a probed entry names an owner the row does not list yet."""
+    problems = []
+    for universe, member, owner in sorted(OPEN):
+        tool, _, parameter = member.partition(".")
+        row = filter_policy.FILTER_FIELDS.get((tool, parameter))
+        if universe != "parameter" or row is None:
+            continue
+        if owner == ANY_OWNER:
+            problems.append(f"{member}: the row guards the parameter, an unprobed entry is stale")
+        elif _owner(owner) in row.owners:
+            problems.append(f"{member}: the row lists {owner}, a probed entry for it is stale")
 
     assert problems == []
 

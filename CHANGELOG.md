@@ -129,6 +129,8 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - **Breaking:** `execute_query` refuses a saved query whose filter, sort or group-by uses a hidden field, and `create_board` and `update_board` refuse to store one ([details](docs/field-hiding.md)).
 - **Breaking:** a saved query filter is refused when a value holds a hidden entity's id, uses an operator this server does not know, or is unreadable (a deleted user) while any field is hidden.
 - **Breaking:** the `project` filter of `list_work_packages` and `search_work_packages` leaves out subprojects while the project hierarchy is hidden.
+- **Breaking:** `list_versions`, `list_sprints`, `list_types` and `list_query_filter_instance_schemas` refuse `project` while a field that shows the selected set, the project tree or its activity is hidden ([which](docs/field-hiding.md)); drop `project`.
+- **Breaking:** `get_project_work_package_context` returns null `available_versions` and leaves out version and `type` form entries while the fields that show those sets are hidden ([which](docs/field-hiding.md)); unhide the field to read them.
 - **Breaking:** help text `attribute_caption` is now the attribute label (null on 16.x before) and the stored caption is the new `caption`; add `caption` to hide lists naming `attribute_caption`.
 - `create_user` checks `admin` and `status` against the hide settings only when named, so hiding either field no longer blocks every user creation; leave the parameter out.
 

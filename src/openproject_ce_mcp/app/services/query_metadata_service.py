@@ -36,7 +36,7 @@ from ...models import (
 )
 from ...sort_criteria import parse_sort_criterion
 from ..errors import InvalidInputError
-from ..policies import access, hidden_fields
+from ..policies import access, filter_policy, hidden_fields
 from ..ports.project_ref import ProjectRefResolver
 from ..ports.query_metadata_api import QueryMetadataApi
 from ._error_masking import redacted_server_errors
@@ -83,6 +83,9 @@ class QueryMetadataService:
 
     async def list_filter_instance_schemas(self, *, project: str | None = None) -> QueryFilterInstanceSchemaListResult:
         access.ensure_read_enabled("board", settings=self._settings)
+        filter_policy.ensure_filter_allowed(
+            "list_query_filter_instance_schemas", settings=self._settings, project=project
+        )
         project_id: int | None = None
         if project is not None:
             project_payload = await self._resolve_project_ref(project, write=False)

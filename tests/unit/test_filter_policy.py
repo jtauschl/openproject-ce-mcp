@@ -35,6 +35,8 @@ EXPECTED: dict[tuple[str, str], tuple[str, tuple[str, ...], bool]] = {
     ("list_versions", "search"): ("version", ("name",), False),
     ("list_sprints", "project"): ("sprint", ("defining_workspace_id", "defining_workspace"), False),
     ("list_sprints", "search"): ("sprint", ("name",), False),
+    ("list_types", "project"): ("project_work_package_context", ("available_types",), False),
+    ("list_query_filter_instance_schemas", "project"): ("project_work_package_context", ("available_types",), False),
     ("list_backlog_buckets", "project"): ("backlog_bucket", ("defining_workspace_id", "defining_workspace"), False),
     ("list_backlog_buckets", "search"): ("backlog_bucket", ("name",), False),
     ("get_category", "project"): ("category", ("project_id", "project"), False),
@@ -72,9 +74,29 @@ EXPECTED: dict[tuple[str, str], tuple[str, tuple[str, ...], bool]] = {
 # The other owners of the same value in the result: the start time of an occurrence is also the meeting's. The rest
 # are the facts the occurrence selection depends on without any occurrence member showing them: the state and the
 # end of a materialized meeting, whether it is a template, the duration of a meeting and of its series template, and
-# the schedule fields that generate the planned times.
+# the schedule fields that generate the planned times. The project rows: the facts the server's selection by a project
+# reads and that no field of the selected records shows (where the project sits, whether it is active, the work
+# packages of the project and their sprints).
+HIERARCHY = (("project", "parent_id"), ("project", "parent_name"), ("project", "ancestors"))
+
 ALSO: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("list_meetings", "title"): (("recurring_meeting", "title"),),
+    ("list_versions", "project"): (
+        *HIERARCHY,
+        ("project", "active"),
+        ("project_work_package_context", "available_versions"),
+    ),
+    ("list_sprints", "project"): (
+        *HIERARCHY,
+        ("project", "active"),
+        ("work_package", "sprint"),
+        ("work_package", "project"),
+    ),
+    ("list_query_filter_instance_schemas", "project"): (
+        *HIERARCHY,
+        ("project", "active"),
+        ("work_package", "project"),
+    ),
     ("list_recurring_meeting_occurrences", "filter"): (
         ("meeting", "start_time"),
         ("meeting", "state"),
@@ -132,6 +154,8 @@ RECORD_OF = {
     ("view", "list_views"): "ViewSummary",
     ("version", "list_versions"): "VersionSummary",
     ("sprint", "list_sprints"): "SprintSummary",
+    ("project_work_package_context", "list_types"): "ProjectWorkPackageContext",
+    ("project_work_package_context", "list_query_filter_instance_schemas"): "ProjectWorkPackageContext",
     ("backlog_bucket", "list_backlog_buckets"): "BacklogBucketSummary",
     ("category", "get_category"): "CategorySummary",
     ("grid", "list_grids"): "GridSummary",
@@ -165,7 +189,7 @@ def test_the_table_is_the_one_written_here() -> None:
     assert {key: row.also for key, row in filter_policy.FILTER_FIELDS.items() if row.also} == ALSO
 
 
-def test_every_row_names_a_hide_entity_and_fields_of_the_record_it_filters() -> None:
+def test_every_row_names_a_hide_entity_and_fields_of_the_record_that_shows_the_filtered_fact() -> None:
     for (tool, parameter), (entity, fields, _) in EXPECTED.items():
         assert entity in HIDE_FIELD_ENV_BY_ENTITY, (tool, parameter)
         record = getattr(models, RECORD_OF[(entity, tool)])
@@ -300,3 +324,80 @@ def test_a_coupled_group_of_the_entity_that_touches_a_row_is_whole_in_the_row() 
         for group in COUPLED_FIELDS.get(entity, ()):
             if set(group) & set(fields):
                 assert set(group) <= set(fields), (tool, parameter, group)
+
+
+def test_the_shared_function_names_the_first_hidden_owner_of_a_row_and_nothing_when_none_is_hidden() -> None:
+    from _client_test_helpers import _base_settings
+
+    assert filter_policy.first_hidden_owner_of("list_versions", "project", settings=_base_settings()) is None
+    for (tool, parameter), (entity, fields, _) in EXPECTED.items():
+        owners = [(entity, field) for field in fields] + list(ALSO.get((tool, parameter), ()))
+        for owner_entity, owner_field in owners:
+            settings = _hiding(owner_entity, owner_field)
+            assert filter_policy.first_hidden_owner_of(tool, parameter, settings=settings) == (
+                owner_entity,
+                owner_field,
+            ), (tool, parameter, owner_field)
+
+
+def test_the_shared_function_applies_a_row_whether_or_not_a_value_is_passed() -> None:
+    settings = _hiding("project_work_package_context", "available_types")
+
+    assert filter_policy.first_hidden_owner_of("list_types", "project", settings=settings) == (
+        "project_work_package_context",
+        "available_types",
+    )
+    with pytest.raises(KeyError):
+        filter_policy.first_hidden_owner_of("list_types", "search", settings=settings)
+
+
+# The filter schemas whose `available?` reads the project, and the owner of each: the facts the project decides are the
+# enabled types, where the project sits, whether it is active, and whether it holds a visible work package. A schema
+# that a module enablement or the caller's own permission or membership decides has no owner: no result field shows it.
+NO_OWNER = "no-owner"
+SCHEMA_OWNERS: dict[str, object] = {
+    "subprojectId": {*HIERARCHY, ("project", "active")},
+    "onlySubproject": {*HIERARCHY, ("project", "active")},
+    "type": {("project_work_package_context", "available_types"), *HIERARCHY, ("project", "active")},
+    "isMilestone": {("project_work_package_context", "available_types"), *HIERARCHY, ("project", "active")},
+    **{
+        schema_id: {("work_package", "project"), *HIERARCHY, ("project", "active")}
+        for schema_id in (
+            "id",
+            "parent",
+            "ancestor",
+            "precedes",
+            "follows",
+            "blocks",
+            "blocked",
+            "requires",
+            "required",
+            "includes",
+            "partof",
+            "duplicates",
+            "duplicated",
+            "relates",
+        )
+    },
+    "category": NO_OWNER,
+    "budget": NO_OWNER,
+    "sprint": NO_OWNER,
+    "backlogBucket": NO_OWNER,
+    "backlogInbox": NO_OWNER,
+    "sharedWithUser": NO_OWNER,
+    "sharedWithMe": NO_OWNER,
+    "projectPhaseDefinition": NO_OWNER,
+    "assignee": NO_OWNER,
+    "author": NO_OWNER,
+    "responsible": NO_OWNER,
+    "assigneeOrGroup": NO_OWNER,
+    "watcher": NO_OWNER,
+}
+
+
+def test_the_row_of_the_filter_schemas_is_the_union_of_the_owners_of_every_schema() -> None:
+    union = set().union(*(owners for owners in SCHEMA_OWNERS.values() if owners != NO_OWNER))
+    row = filter_policy.FILTER_FIELDS[("list_query_filter_instance_schemas", "project")]
+
+    assert set(row.owners) == union
+    assert len(row.owners) == len(union) == 6
