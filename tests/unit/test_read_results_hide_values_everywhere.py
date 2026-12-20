@@ -71,16 +71,18 @@ COINCIDENCE: dict[tuple[str, str, str], str] = {
     ("get_project_work_package_context", "ProjectWorkPackageContext", "project_name"): _TWO_FIELDS,
     ("get_project_work_package_context", "VersionSummary", "defining_project"): _TWO_FIELDS,
 }
-# class -> why no entity owns its fields: the rows are the option lists of a context, governed by its `available_*`.
+# class -> why no entity owns its fields: the rows are option lists, judged by the list that carries them.
 ROW_CLASSES_OF_THEIR_PARENT: dict[str, str] = {
-    "OptionValue": "a row of an `available_*` list of the work package context; hiding a type's id is not hiding it",
+    "OptionValue": (
+        "a row of an `available_*` list of the work package context, where hiding a type's id is not hiding it, or of "
+        "`allowed_statuses`, which the table scan judges by its status owner rows"
+    ),
 }
 # Tools whose run shows no record field with a tracked value: the scan checks nothing for them, so they are listed.
 _STRING_IDS = "its ids are strings, which the fake gives no sentinel: the `url` copies are judged by the table scan"
 _NO_RECORD = "the fake gives no record with a tracked value, so the scan checks nothing (a stated boundary)"
 NO_TRACKED_VALUE: dict[str, str] = {
     "execute_query": _NO_RECORD,
-    "get_instance_configuration": _NO_RECORD,
     "get_job_status": _NO_RECORD,
     "get_my_preferences": _NO_RECORD,
     "get_query_column": _STRING_IDS,
@@ -274,6 +276,9 @@ PROBES: dict[str, tuple[str, dict[str, Any]]] = {
     "CapabilitySummary": ("list_capabilities", {}),
     "ProjectAccessSummary": ("get_my_project_access", {"project": "demo"}),
     "ProjectConfiguration": ("get_project_configuration", {"project": "demo"}),
+    "NotificationSummary": ("list_notifications", {}),
+    "NotificationDetail": ("get_notification", {"notification_id": 5}),
+    "BudgetSummary": ("list_project_budgets", {"project": "demo"}),
     "ProjectWorkPackageContext": ("get_project_work_package_context", {"project": "demo"}),
     "UserDetail": ("get_user", {}),
     "UserSummary": ("list_users", {}),
@@ -294,7 +299,7 @@ PROBES: dict[str, tuple[str, dict[str, Any]]] = {
     "WorkPackageCostsByTypeElement": ("get_work_package_costs_by_type", {"work_package_id": DISPLAY_ID}),
     "WorkPackageCostsByTypeResult": ("get_work_package_costs_by_type", {"work_package_id": DISPLAY_ID}),
     "WorkPackageSummary": ("list_work_packages", {"project": "demo"}),
-    "WorkPackageDetail": ("get_work_package", {"work_package_id": ARGUMENT_ID}),
+    "WorkPackageDetail": ("get_work_package", {"work_package_id": ARGUMENT_ID, "include_allowed_statuses": True}),
     "ProjectDetail": ("get_project", {"project": "demo"}),
     "ProjectPhase": ("get_project_phase", {"phase_id": ARGUMENT_ID}),
     "ViewDetail": ("get_view", {"view_id": ARGUMENT_ID}),
@@ -396,7 +401,12 @@ async def test_a_member_leaves_with_each_of_its_owners(cls: str, member: str, en
         assert f"field '{field}' is hidden by {HIDE_FIELD_ENV_BY_ENTITY[entity]}" in str(refusals[0])
         return
     assert hidden is not None
-    if all(isinstance(value, int) and value < SENTINEL_BASE for value in values) or (cls, member) in SAME_FACT:
+    assert all(value for value in values if isinstance(value, (list, tuple, dict))), "an empty list proves no leak"
+    if (
+        all(isinstance(value, int) and value < SENTINEL_BASE for value in values)
+        or any(isinstance(value, (list, tuple, dict)) for value in values)
+        or (cls, member) in SAME_FACT
+    ):
         # A small number (the project ids stay 1 and 97 to 99 in the fake) is not searchable, and a value that stays in
         # a field of its own is no proof of a leak: the key must go.
         assert _has_member(plain[1], member), "the visible run does not show the member"
@@ -421,6 +431,23 @@ INDEPENDENT_OWNERS: dict[tuple[str, str], set[tuple[str, str]]] = {
     ("ProjectAccessSummary", "project_id"): {("project", "id")},
     ("ProjectAccessSummary", "project_identifier"): {("project", "identifier")},
     ("ProjectAccessSummary", "project_name"): {("project", "name")},
+    ("ProjectConfiguration", "maximum_attachment_file_size_bytes"): {
+        ("instance_configuration", "maximum_attachment_file_size_bytes")
+    },
+    ("ProjectConfiguration", "maximum_api_v3_page_size"): {("instance_configuration", "maximum_api_v3_page_size")},
+    ("ProjectConfiguration", "per_page_options"): {("instance_configuration", "per_page_options")},
+    ("ProjectConfiguration", "duration_format"): {("instance_configuration", "duration_format")},
+    ("ProjectConfiguration", "hours_per_day"): {("instance_configuration", "hours_per_day")},
+    ("ProjectConfiguration", "days_per_month"): {("instance_configuration", "days_per_month")},
+    ("ProjectConfiguration", "active_feature_flags"): {("instance_configuration", "active_feature_flags")},
+    ("ProjectConfiguration", "available_features"): {("instance_configuration", "available_features")},
+    ("ProjectConfiguration", "trialling_features"): {("instance_configuration", "trialling_features")},
+    ("NotificationSummary", "project_id"): {("work_package", "project")},
+    ("NotificationSummary", "project_name"): {("work_package", "project")},
+    ("NotificationDetail", "project_id"): {("work_package", "project")},
+    ("NotificationDetail", "project_name"): {("work_package", "project")},
+    ("BudgetSummary", "project_id"): {("project", "id")},
+    ("BudgetSummary", "project"): {("project", "name")},
     ("ProjectConfiguration", "project_id"): {("project", "id")},
     ("ProjectConfiguration", "project_name"): {("project", "name")},
     ("ProjectWorkPackageContext", "project_id"): {("project", "id")},
@@ -442,6 +469,7 @@ INDEPENDENT_OWNERS: dict[tuple[str, str], set[tuple[str, str]]] = {
     ("RecurringMeetingSummary", "notify"): {("meeting", "notify")},
     ("WorkPackageCostsByTypeElement", "spent_units"): {("cost_entry", "spent_units")},
     ("WorkPackageDetail", "spent_time"): {("time_entry", "hours")},
+    ("WorkPackageDetail", "allowed_statuses"): {("status", "id"), ("status", "name")},
     ("WorkPackageSummary", "spent_time"): {("time_entry", "hours")},
     ("RecurringMeetingOccurrenceSummary", "start_time"): {
         ("recurring_meeting", "start_time"),
@@ -589,7 +617,8 @@ NOT_AN_IDENTITY_READ: dict[str, dict[str, str]] = {
     },
     "BoardFilter": {
         "key": "the name of the filter the board stores, no value of a record",
-        "name": "the label of that filter, no value of a record",
+        "name": "the label of the filter's attribute; the name of a custom field definition is an open limit "
+        "(`custom-field-definition-names`)",
         "operator": "the operator of the filter, no value of a record",
         "values": "withheld by `BoardService._stamp` through `filter_values_withheld` while a field the key depends on "
         "is hidden",

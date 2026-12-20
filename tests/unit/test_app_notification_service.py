@@ -954,6 +954,24 @@ async def test_get_hides_the_details_and_the_activity_through_the_notification_e
     assert "details" not in payload and "activity_id" not in payload
 
 
+@pytest.mark.parametrize(
+    ("hidden", "gone"),
+    [
+        ({"work_package": ("project",)}, {"project_id", "project_name"}),
+        ({"notification": ("work_package_subject",)}, {"subject", "work_package_subject"}),
+        ({"notification": ("subject",)}, {"subject", "work_package_subject"}),
+        ({"project": ("name",)}, set()),
+    ],
+)
+@pytest.mark.asyncio
+async def test_get_stamps_the_project_and_the_coupled_subjects_like_the_list(hidden: dict, gone: set[str]) -> None:
+    api = _FakeNotificationApi(by_id={10: _detail_record(details=_ALL_DETAILS)})
+
+    result = await _service(api=api, settings=_read_settings(hidden_fields=hidden)).get(10)
+
+    assert getattr(result, "_hidden_keys", frozenset()) == gone
+
+
 @pytest.mark.asyncio
 async def test_get_under_a_restricted_scope_returns_a_notification_about_an_allowed_project() -> None:
     api = _FakeNotificationApi(by_id={10: _detail_record(project_link=_DEMO_LINK)})

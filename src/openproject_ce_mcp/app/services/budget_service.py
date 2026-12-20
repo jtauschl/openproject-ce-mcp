@@ -13,8 +13,10 @@ from ..policies import access, hidden_fields
 from ..ports.budget_api import BudgetApi
 from ..ports.project_ref import ProjectRefResolver
 from ._error_masking import redacted_server_errors
+from ._payload_masking import stamped_results
 
 
+@stamped_results
 @redacted_server_errors("budget")
 class BudgetService:
     def __init__(

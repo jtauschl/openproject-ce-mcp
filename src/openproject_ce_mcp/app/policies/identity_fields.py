@@ -37,6 +37,18 @@ _OCCURRENCE_STATE = (("meeting", "state"),)
 _RELATION_TARGETS = _RELATION_ENDS + (("relation", "from_subject"), ("relation", "to_subject"))
 _PARENT = (("work_package", "parent_id"), ("work_package", "parent_display_id"))
 _PROJECT_PARENT = (("project", "parent_id"), ("project", "parent_name"))
+# The server builds a project's configuration from the instance settings (`ProjectConfiguration` delegates to `Setting`).
+_INSTANCE_SETTINGS = (
+    "maximum_attachment_file_size_bytes",
+    "maximum_api_v3_page_size",
+    "per_page_options",
+    "duration_format",
+    "hours_per_day",
+    "days_per_month",
+    "active_feature_flags",
+    "available_features",
+    "trialling_features",
+)
 _ATTACHMENT_ID = (("attachment", "id"),)
 
 IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
@@ -159,6 +171,12 @@ _VIEW_QUERY_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
     "project": (("board", "project"),),
 }
 
+# The server reads the project of a notification from the resource the notification is about.
+_NOTIFICATION_PROJECT: dict[str, tuple[tuple[str, str], ...]] = {
+    "project_id": (("work_package", "project"),),
+    "project_name": (("work_package", "project"),),
+}
+
 # The same for the classes a read tool returns. Kept apart: a write result class is found by its shape and every row
 # of `IDENTITY_FIELDS` is tested against that set.
 READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
@@ -166,6 +184,7 @@ READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
     "AttachmentContentResult": {"attachment_id": _ATTACHMENT_ID},
     "AttachmentSummary": {"download_url": _ATTACHMENT_ID},
     "BatchWorkPackageReadItemResult": {"id": _WORK_PACKAGE_REFERENCE},
+    "BudgetSummary": {"project_id": (("project", "id"),), "project": (("project", "name"),)},
     "CapabilitySummary": {"url": (("capability", "id"),)},
     "ProjectAccessSummary": {
         "current_user_id": (("current_user", "id"),),
@@ -174,7 +193,13 @@ READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
         "project_name": (("project", "name"),),
         "project_identifier": (("project", "identifier"),),
     },
-    "ProjectConfiguration": {"project_id": (("project", "id"),), "project_name": (("project", "name"),)},
+    "NotificationDetail": _NOTIFICATION_PROJECT,
+    "NotificationSummary": _NOTIFICATION_PROJECT,
+    "ProjectConfiguration": {
+        "project_id": (("project", "id"),),
+        "project_name": (("project", "name"),),
+        **{name: (("instance_configuration", name),) for name in _INSTANCE_SETTINGS},
+    },
     "ProjectWorkPackageContext": {
         "project_id": (("project", "id"),),
         "project_name": (("project", "name"),),
@@ -210,7 +235,10 @@ READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
         "cost_type_id": (("cost_entry", "cost_type"),),
     },
     "WorkPackageCostsByTypeResult": {"work_package_id": _WORK_PACKAGE_REFERENCE},
-    "WorkPackageDetail": {"spent_time": (("time_entry", "hours"),)},
+    "WorkPackageDetail": {
+        "spent_time": (("time_entry", "hours"),),
+        "allowed_statuses": (("status", "id"), ("status", "name")),
+    },
     "WorkPackageSummary": {"spent_time": (("time_entry", "hours"),)},
 }
 

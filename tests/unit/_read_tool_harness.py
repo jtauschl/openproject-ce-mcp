@@ -97,6 +97,19 @@ def item(kind: str, number: int, project_id: int, marker: str) -> dict[str, Any]
     }
 
 
+INSTANCE_SETTINGS: dict[str, Any] = {
+    "maximumAttachmentFileSize": 5242880,
+    "maximumAPIV3PageSize": 1000,
+    "perPageOptions": [20, 100],
+    "durationFormat": "hours_only",
+    "hoursPerDay": 8,
+    "daysPerMonth": 20,
+    "activeFeatureFlags": ["flag_alpha"],
+    "availableFeatures": ["feature_alpha"],
+    "triallingFeatures": ["trial_alpha"],
+}
+
+
 def serve(request: httpx.Request) -> httpx.Response:
     path = request.url.path.removeprefix("/api/v3/").strip("/")
     segments = path.split("/")
@@ -113,9 +126,26 @@ def serve(request: httpx.Request) -> httpx.Response:
     else:
         owner, marker = FOREIGN, CANARY
     last = segments[-1]
+    if segments[0] == "work_packages" and last == "form":
+        status = {
+            "_type": "Status",
+            "id": 1,
+            "name": marker,
+            "_links": {"self": {"href": "/api/v3/statuses/1", "title": marker}},
+        }
+        form = {
+            "_embedded": {
+                "payload": {},
+                "validationErrors": {},
+                "schema": {"status": {"_embedded": {"allowedValues": [status]}}},
+            }
+        }
+        return httpx.Response(200, json=form, request=request)
     kind = KIND_BY_SEGMENT.get(last) or KIND_BY_SEGMENT.get(segments[-2] if len(segments) > 1 else "", "Thing")
     if last.isdigit() or last in ("me", "configuration"):
         body = item(kind, int(last) if last.isdigit() else 1, owner, marker)
+        if last == "configuration":
+            body.update(INSTANCE_SETTINGS)
         return httpx.Response(200, json=body, request=request)
     body = {
         "_type": "Collection",

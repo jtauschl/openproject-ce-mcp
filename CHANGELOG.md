@@ -137,6 +137,7 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - **Breaking:** a costs-by-type `cost_type` and `cost_type_id` follow the cost entry `cost_type`.
 - **Breaking:** `toggle_activity_emoji_reaction` is refused while the reaction `emoji` is hidden, and `list_views(search)` while the view `query` is hidden.
 - **Breaking:** hiding `work_package_subject` of a notification now hides its `subject` too, and the reverse.
+- **Breaking:** `get_project_configuration` leaves out an instance setting while the instance configuration field of that name is hidden; a notification's `project_id` and `project_name` follow the work package `project`.
 - `create_user` checks `admin` and `status` against the hide settings only when named, so hiding either field no longer blocks every user creation; leave the parameter out.
 
 ### Removed

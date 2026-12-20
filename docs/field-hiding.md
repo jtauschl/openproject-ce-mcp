@@ -242,7 +242,7 @@ name, hide the member in the setting of each entity that carries it:
 - `news`: `author`
 - `wiki_page_link`: `author`
 - `reminder`: `creator`
-- `revision`: `author_name` (the name of the user the commit maps to, else the committer name the repository gave)
+- `revision`: `author_name` (the author the server renders for the commit: the mapped user, else the committer string; see [Known limits](#known-limits))
 - `project_storage`: `creator`
 - `emoji_reaction`: `users`
 - `user_non_working_time`: `user_name`
@@ -592,7 +592,15 @@ tool is about belongs to that record's entity.
   resolves to an id) with the work package `id` or `display_id`, `attachment_id` of an attachment's content and the
   `download_url` of an attachment with the attachment `id`, `project_id`, `project_name` and `project_identifier` of a
   project configuration, access summary and work package context with the project `id`, `name` and `identifier`,
-  `current_user_id` and `current_user_name` of the access summary with the current user's `id` and `name`.
+  `current_user_id` and `current_user_name` of the access summary with the current user's `id` and `name`, and
+  `project_id` and `project` of a budget (`list_project_budgets`, copied from the project the caller names) with the
+  project `id` and `name`.
+- **The instance settings in a project configuration** (`maximum_attachment_file_size_bytes`, `maximum_api_v3_page_size`,
+  `per_page_options`, `duration_format`, `hours_per_day`, `days_per_month`, `active_feature_flags`,
+  `available_features`, `trialling_features` of `get_project_configuration`) are the values of
+  `get_instance_configuration`: each goes with the instance configuration field of the same name.
+- **The project of a notification** (`project_id`, `project_name`, also in `get_notification`) is the project of the work
+  package the notification is about: both go with the work package `project`.
 - **Option lists of the work package context** (`available_*` and `selected_type_*` of `get_project_work_package_context`) are the context's own fields: hiding a type's or status's `id` or `name` does not reach them; hide them with the context's own settings.
 - **A URL built from the id of its own record** (`url` of an action, capability and query filter, column, operator,
   sort criterion and filter instance schema, `avatar_url` of a user) goes with that record's `id`. The perspective of
@@ -603,8 +611,9 @@ tool is about belongs to that record's entity.
 - **A member that copies or sums a field of a second entity** goes with that field: `location`, `duration` and `notify`
   of a recurring meeting are the template meeting's values (meeting `location`, `duration`, `notify`), `spent_time` of a
   work package (also in `execute_query` rows and in a confirmed write result) is the sum of the hours of its time
-  entries and its descendants' (time entry `hours`), and `spent_units` of a costs-by-type row the sum of the cost entries' units (cost entry
-  `spent_units`). An aggregate is owned by the field it sums; the inputs that only decide which records are summed
+  entries and its descendants' (time entry `hours`), `spent_units` of a costs-by-type row the sum of the cost entries' units (cost entry
+  `spent_units`), and `allowed_statuses` of a work package the statuses its update form offers (status `id` and
+  `name`; the list leaves the result while either is hidden). An aggregate is owned by the field it sums; the inputs that only decide which records are summed
   are not owners.
 - **A view shows values of the query it wraps**: `name`, `public`, `starred`, `project_id` and `project` of a view
   (`list_views`, `get_view`) are the query's values, so the board `name`, `public`, `starred`, `project_id` and
@@ -616,7 +625,11 @@ tool is about belongs to that record's entity.
   `phase_definition` and `name` of a project phase, `work_package_subject` and `subject` of a notification, `emoji` and
   `reaction` of an emoji reaction hide together, whichever of the two the setting names. A hidden `work_package_subject`
   also hides the `subject` of a notification whose resource is no work package. A reaction write is refused while
-  either `reaction` or `emoji` is hidden. A count that sums the reactions stays its own member.
+  either `reaction` or `emoji` is hidden. A count over a list the same record holds stays its own member: the reaction
+  count, `member_count` of a group and `filter_count` of a board stay when the list they count is hidden.
+- **The project of a job status** (`project`, and the project name inside `message`) is written when the copy job ends
+  (the new project's name on success, the source project's name in a failure message): it stays while `name` of the
+  project is hidden.
 - **The cost type of a costs-by-type row** (`cost_type`, `cost_type_id`) is the cost type of the cost entries it sums, so
   the cost entry `cost_type` hides it.
 - **The rows of `children` and `ancestors`** are the work packages (or projects) around the record: `href` follows
@@ -638,6 +651,15 @@ tool is about belongs to that record's entity.
   `record (name withheld)`. The reference the server sent is never shown, in scope or not. A write preview of the
   board still echoes the stored references of the filters whose field is visible, in or out of the read scope (a known
   limit of every write preview, tracked on its own); the values of a filter are left out when its field is hidden, when a value holds the id of a hidden entity, when a custom field filter's group expansion is hidden, or when a value cannot be read.
+- **Every member of every result class that carries a record has a verdict**, read at the server's representer on the
+  releases it names: its own column or link, a copy of its own id, a value of a second entity (the rules above), a
+  recorded limit, an open one (see [Known limits](#known-limits)) or a context field (see
+  [Context entities](#context-entities)). The verdict of a member rests on an inference, not on a getter read, for
+  `avatar_url` of a user, `scope` of a grid, `authorization_state` of a storage, `attachment_count` of a document,
+  `favorited` of a project, `sprint` of a work package and `html` of a rendered text. Seventeen classes that carry no
+  record of their own (a wrapper, a count, a nested row) are judged by a written reason per member, four of them with
+  owner rows for the record values they hold; an occurrence row is judged by its owner rows and an option row with its
+  parent, and a member typed `Any` or as a dictionary has one verdict for the whole structure.
 
 ## Known limits
 
@@ -676,14 +698,41 @@ that the sentences are true.
   `derived_percentage_done`) include the values of its descendants: hiding `estimated_time`, `remaining_time`,
   `start_date`, `due_date` or `percentage_done` does not hide them; hide each `derived_*` member by its own name.
   <!-- limit: derived-members | WorkPackageSummary.derived_*, WorkPackageDetail.derived_* -->
-- The rows `TimeEntrySummary`, `CostEntrySummary`, `RelationSummary`, `AttachmentSummary`, `NotificationSummary`,
-  `StorageSummary`, `FileLinkSummary`, `MembershipSummary`, `CapabilitySummary`, `CategorySummary`,
-  `DocumentSummary`, `NewsSummary`, `BoardSummary`, `VersionSummary`, `SprintSummary`, `BacklogBucketSummary`,
-  `GroupSummary`, `WatcherSummary`, `ReminderSummary`, `WikiPageLinkSummary`, `GridSummary` and `UserSummary` are not
-  checked against the server's representer yet; their members are judged only by their own setting. The
-  `overallCosts`, `laborCosts` and `materialCosts` sums of a work package list sum the costs of the time
-  and cost entries of each work package and its descendants, and no setting hides them.
-  <!-- limit: unchecked-result-classes | TimeEntrySummary, CostEntrySummary, RelationSummary, AttachmentSummary, NotificationSummary, StorageSummary, FileLinkSummary, MembershipSummary, CapabilitySummary, CategorySummary, DocumentSummary, NewsSummary, BoardSummary, VersionSummary, SprintSummary, BacklogBucketSummary, GroupSummary, WatcherSummary, ReminderSummary, WikiPageLinkSummary, GridSummary, UserSummary, cost_sums -->
+- The `overallCosts`, `laborCosts` and `materialCosts` sums of a work package list add up the costs of the time and cost
+  entries of each work package and its descendants, and no setting hides them: the sums are money, which no field of
+  a result shows.
+  <!-- limit: cost-sums | cost_sums -->
+- `ProjectAccessSummary.inferred_is_project_admin` is derived from the role names of the caller's membership in the
+  project, so hiding `role_names` of the membership does not hide it;
+  `ProjectAccessSummary.inferred_can_edit_project` and `ProjectAccessSummary.inferred_can_manage_memberships` include
+  that flag, so they also stay while `role_names` is hidden.
+  <!-- limit: inferred-project-admin | ProjectAccessSummary.inferred_is_project_admin, ProjectAccessSummary.inferred_can_edit_project, ProjectAccessSummary.inferred_can_manage_memberships -->
+- The label of a column, a sort, a grouping, a highlighted attribute or a filter is the name of the custom field
+  definition when the attribute is a custom field: `HelpTextSummary.attribute_caption`, `QueryColumnSummary.name`,
+  `QueryFilterSummary.name`, `QuerySortBySummary.name` and `QuerySortBySummary.column` of the query metadata tools, and
+  `BoardDetail.columns`, `BoardDetail.sort_by`, `BoardDetail.group_by`, `BoardDetail.highlighted_attributes` and
+  `BoardDetail.filters` of a board. The metadata and board tools do not apply the custom field hide patterns to these
+  labels, so a custom field hidden by its name or key stays named there.
+  <!-- limit: custom-field-definition-names | HelpTextSummary.attribute_caption, QueryColumnSummary.name, QueryFilterSummary.name, QuerySortBySummary.name, QuerySortBySummary.column, BoardDetail.columns, BoardDetail.sort_by, BoardDetail.group_by, BoardDetail.highlighted_attributes, BoardDetail.filters -->
+- `RevisionSummary.author_name` follows the rule for a person's name in another record (hiding `name` of the user never
+  removes it). The server renders the author of the commit from the changeset, which is the mapped user or else the
+  committer string; what it renders for a mapped user, and whether that is more than the name, was not read at the
+  source.
+  <!-- limit: revision-author-name | RevisionSummary.author_name -->
+- Some members are derived from a record that has no hide setting, so only their own field setting hides them:
+  `UserDetail.identity_url` (built from the authentication provider links of the user; 16.2 and later, on 16.0 and 16.1
+  it is a column of the user), `WorkPackageSummary.has_project_attributes` and `WorkPackageDetail.has_project_attributes`
+  (from the custom field configuration of the project and the type; 17.7 and later), and the `project_id` and `project`
+  of `PostDetail`, of `WikiPageDetail` and of `RevisionSummary` (`PostDetail.project_id`, `PostDetail.project`,
+  `WikiPageDetail.project_id`, `WikiPageDetail.project`, `RevisionSummary.project_id`, `RevisionSummary.project`: the
+  project of the forum, the wiki or the repository, which hiding the project's `id` or `name` does not reach; hide
+  them with the `project` and `project_id` of the post, the wiki page or the revision).
+  `ActivitySummary.details` names every record a journal entry refers to, and the set differs by release and by custom
+  field format (for example attachments, statuses, versions, projects, types, users, custom field options, sprints on
+  17.2 to 17.7 and meetings from 17.8): hiding the name of any of those records does not remove it from the details.
+  The whole member is withheld only while a work package field or a custom field is hidden or the read scope is
+  restricted.
+  <!-- limit: copied-values-without-an-owner | identity_url, has_project_attributes, container_project, activity_details -->
 - The default order of a list follows the id unless [Order of a list](#order-of-a-list) names another member, and the
   occurrence list follows the working days of the instance. With semantic work package identifiers the default order
   of a work package list is the project identifier and the sequence number, which the `identifier` of a project and the
@@ -706,7 +755,8 @@ names only `attribute_caption` leaves the stored caption visible; add `caption` 
 
 The context entities (`project_access`, `project_admin_context`, `project_configuration`, `project_work_package_context`) hide
 each listed field of their own result as a whole, including a list of options such as `available_statuses`; the rules of
-the entity an option belongs to (for example `status`) are not applied to the options inside such a field.
+the entity an option belongs to (for example `status`) are not applied to the options inside such a field. The settings
+of `project_configuration` that are values of the instance follow `instance_configuration` as well (see above).
 
 `project_admin_context.fields` and `project_work_package_context.fields` list the definitions of the writable fields, built-in ones
 included. A custom field definition (and the definition of its comment) follows the hiding of custom fields of the entity. The
