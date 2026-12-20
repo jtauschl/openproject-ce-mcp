@@ -22,6 +22,10 @@ on:
     branches: [main, release/0.4.6, release/0.5.0]
   pull_request:
   workflow_call:
+    outputs:
+      dist-artifact-id:
+        description: ID of the uploaded dist artifact (the wheel and the sdist built by the build job).
+        value: ${{ jobs.build.outputs.dist-artifact-id }}
   workflow_dispatch:
   # GitHub only fires `schedule` from a workflow file that exists on the
   # repo's default branch (main) — this file is on main, so this trigger
@@ -199,6 +203,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      dist-artifact-id: ${{ steps.dist.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -221,6 +227,124 @@ jobs:
         with:
           name: sbom
           path: sbom.json
+
+      - name: Upload built dist for the install-smoke job
+        id: dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  install-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported interpreter resolves an older mcp than a current one: the newest
+          # mcp that needs Python 3.11 reaches only the second leg, and a floor on that leg keeps
+          # it from silently resolving the older release.
+          - python: "3.10"
+            min-mcp: ""
+          - python: "3.12"
+            min-mcp: "2.4.0"
+    steps:
+      # By ID, not by name: any job of the run can upload another artifact called `dist`.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.dist-artifact-id }}
+          path: /tmp/dist
+
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.12.24"
+          python-version: "3.12"
+
+      - name: Install the interpreter under test
+        env:
+          PYTHON_VERSION: ${{ matrix.python }}
+        run: uv python install "$PYTHON_VERSION"
+
+      - name: Create scratch working directory
+        run: |
+          scratch="$(mktemp -d)"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+
+      - name: Install via pipx on the interpreter under test
+        working-directory: ${{ env.SCRATCH }}
+        env:
+          PYTHON_VERSION: ${{ matrix.python }}
+        # pipx itself is unpinned on purpose: users install the newest pipx, and this smoke test has to track what they run.
+        run: |
+          python3 -m pip install --user pipx
+          python3 -m pipx ensurepath
+          pipx install --python "$(uv python find "$PYTHON_VERSION")" /tmp/dist/openproject_ce_mcp-*.whl
+
+      - name: "pipx: the resolved mcp version"
+        env:
+          MIN_MCP: ${{ matrix.min-mcp }}
+        run: |
+          version="$(pipx runpip openproject-ce-mcp show mcp | sed -n 's/^Version: //p')"
+          echo "mcp $version"
+          if [ -n "$MIN_MCP" ] && [ "$(printf '%s\n%s\n' "$version" "$MIN_MCP" | sort -V | head -n 1)" != "$MIN_MCP" ]; then
+            echo "::error::resolved mcp $version is older than $MIN_MCP, so this leg no longer exercises the newest release" >&2
+            exit 1
+          fi
+
+      - name: "pipx: --version"
+        run: openproject-ce-mcp --version
+
+      - name: "pipx: configure --help"
+        run: openproject-ce-mcp configure --help
+
+      - name: "pipx: doctor --help"
+        run: openproject-ce-mcp doctor --help
+
+      - name: "pipx: bounded MCP STDIO startup"
+        working-directory: ${{ env.SCRATCH }}
+        run: |
+          set +e
+          OPENPROJECT_BASE_URL="https://op.invalid.example" \
+          OPENPROJECT_API_TOKEN="synthetic-ci-token" \
+            timeout --signal=TERM 20 openproject-ce-mcp </dev/null >stdout.log 2>stderr.log
+          exit_code=$?
+          set -e
+          cat stdout.log
+          cat stderr.log >&2
+          # Closed stdin reaches EOF immediately, so the stdio transport exits
+          # cleanly on its own (exit 0) well inside the timeout; the wrapper
+          # only guards against a future hang. A real startup failure
+          # (Settings/ConfigError, an uncaught exception) exits non-zero.
+          [ "$exit_code" -eq 0 ] || { echo "::error::server did not exit cleanly (exit $exit_code)" >&2; exit 1; }
+
+      - name: uv tool install on the interpreter under test
+        # A separate UV_TOOL_BIN_DIR keeps the pipx install intact: both install paths are verified.
+        working-directory: ${{ env.SCRATCH }}
+        env:
+          PYTHON_VERSION: ${{ matrix.python }}
+        run: |
+          mkdir -p "$SCRATCH/uv-tool-bin"
+          UV_TOOL_BIN_DIR="$SCRATCH/uv-tool-bin" uv tool install --python "$PYTHON_VERSION" /tmp/dist/openproject_ce_mcp-*.whl
+
+      - name: "uv-tool: --version"
+        run: '"$SCRATCH/uv-tool-bin/openproject-ce-mcp" --version'
+
+      - name: "uv-tool: bounded MCP STDIO startup"
+        working-directory: ${{ env.SCRATCH }}
+        run: |
+          set +e
+          OPENPROJECT_BASE_URL="https://op.invalid.example" \
+          OPENPROJECT_API_TOKEN="synthetic-ci-token" \
+            timeout --signal=TERM 20 "$SCRATCH/uv-tool-bin/openproject-ce-mcp" </dev/null >stdout.log 2>stderr.log
+          exit_code=$?
+          set -e
+          cat stdout.log
+          cat stderr.log >&2
+          [ "$exit_code" -eq 0 ] || { echo "::error::server did not exit cleanly (exit $exit_code)" >&2; exit 1; }
 
   shell-scripts:
     runs-on: ubuntu-latest

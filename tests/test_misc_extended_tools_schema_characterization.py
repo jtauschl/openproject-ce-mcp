@@ -12,6 +12,8 @@ the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
+
 from openproject_ce_mcp.config import Settings
 from openproject_ce_mcp.server import create_app
 
@@ -46,26 +48,31 @@ def test_render_text_schema() -> None:
         "documents, meetings, posts, users, groups, principals or views is hidden: OpenProject expands macros such as\n"
         "#123 or version#4 into the name or display id of any record, whatever its project."
     )
-    assert tool.output_schema == {
-        "properties": {
-            "format": {"title": "Format", "type": "string"},
-            "raw": {"title": "Raw", "type": "string"},
-            "html": {"title": "Html", "type": "string"},
+    assert without_generated_titles(tool.output_schema, keep_root_title=True) == without_generated_titles(
+        {
+            "properties": {
+                "format": {"title": "Format", "type": "string"},
+                "raw": {"title": "Raw", "type": "string"},
+                "html": {"title": "Html", "type": "string"},
+            },
+            "required": ["format", "raw", "html"],
+            "title": "RenderedText",
+            "type": "object",
         },
-        "required": ["format", "raw", "html"],
-        "title": "RenderedText",
-        "type": "object",
-    }
-    assert tool.parameters == {
-        "properties": {
-            "text": {"title": "Text", "type": "string"},
-            "format": {"default": "markdown", "title": "Format", "type": "string"},
-        },
-        "required": ["text"],
-        "title": "render_textArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+        keep_root_title=True,
+    )
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "text": {"title": "Text", "type": "string"},
+                "format": {"default": "markdown", "title": "Format", "type": "string"},
+            },
+            "required": ["text"],
+            "title": "render_textArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["text", "format"]
 
@@ -74,12 +81,14 @@ def test_list_help_texts_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_help_texts"]
     assert tool.description == "List all help texts configured for work-package and project attributes."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {},
-        "title": "list_help_textsArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {},
+            "title": "list_help_textsArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == []
 
@@ -87,39 +96,44 @@ def test_list_help_texts_schema() -> None:
 def test_get_help_text_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_help_text"]
     assert tool.description == "Get a single help text by id."
-    assert tool.output_schema == {
-        "properties": {
-            "id": {"title": "Id", "type": "integer"},
-            "attribute_name": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "title": "Attribute Name",
+    assert without_generated_titles(tool.output_schema, keep_root_title=True) == without_generated_titles(
+        {
+            "properties": {
+                "id": {"title": "Id", "type": "integer"},
+                "attribute_name": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "title": "Attribute Name",
+                },
+                "attribute_caption": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "title": "Attribute Caption",
+                },
+                "caption": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "title": "Caption",
+                },
+                "help_text": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "title": "Help Text",
+                },
             },
-            "attribute_caption": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "title": "Attribute Caption",
-            },
-            "caption": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "title": "Caption",
-            },
-            "help_text": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "title": "Help Text",
-            },
+            "required": ["id", "attribute_name", "attribute_caption", "caption", "help_text"],
+            "title": "HelpTextSummary",
+            "type": "object",
         },
-        "required": ["id", "attribute_name", "attribute_caption", "caption", "help_text"],
-        "title": "HelpTextSummary",
-        "type": "object",
-    }
-    assert tool.parameters == {
-        "properties": {
-            "help_text_id": {"title": "Help Text Id", "type": "integer"},
-        },
-        "required": ["help_text_id"],
-        "title": "get_help_textArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+        keep_root_title=True,
+    )
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "help_text_id": {"title": "Help Text Id", "type": "integer"},
+            },
+            "required": ["help_text_id"],
+            "title": "get_help_textArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["help_text_id"]
 
@@ -130,12 +144,14 @@ def test_list_working_days_schema() -> None:
         "List the Mon–Sun working-day configuration (7 entries showing which weekdays are working days)."
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {},
-        "title": "list_working_daysArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {},
+            "title": "list_working_daysArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == []
 
@@ -146,18 +162,20 @@ def test_list_non_working_days_schema() -> None:
         tool.description == "List non-working days (public holidays / closures) for a given year, or the current year."
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "year": {
-                "anyOf": [{"type": "integer"}, {"type": "null"}],
-                "default": None,
-                "title": "Year",
-            }
-        },
-        "title": "list_non_working_daysArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "year": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "title": "Year",
+                }
+            },
+            "title": "list_non_working_daysArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["year"]
 
@@ -165,26 +183,31 @@ def test_list_non_working_days_schema() -> None:
 def test_get_custom_option_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_custom_option"]
     assert tool.description == "Fetch the label/value of a single custom field option by id."
-    assert tool.output_schema == {
-        "properties": {
-            "id": {"title": "Id", "type": "integer"},
-            "value": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "title": "Value",
+    assert without_generated_titles(tool.output_schema, keep_root_title=True) == without_generated_titles(
+        {
+            "properties": {
+                "id": {"title": "Id", "type": "integer"},
+                "value": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "title": "Value",
+                },
             },
+            "required": ["id", "value"],
+            "title": "CustomOptionSummary",
+            "type": "object",
         },
-        "required": ["id", "value"],
-        "title": "CustomOptionSummary",
-        "type": "object",
-    }
-    assert tool.parameters == {
-        "properties": {
-            "custom_option_id": {"title": "Custom Option Id", "type": "integer"},
-        },
-        "required": ["custom_option_id"],
-        "title": "get_custom_optionArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+        keep_root_title=True,
+    )
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "custom_option_id": {"title": "Custom Option Id", "type": "integer"},
+            },
+            "required": ["custom_option_id"],
+            "title": "get_custom_optionArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["custom_option_id"]

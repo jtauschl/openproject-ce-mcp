@@ -221,7 +221,7 @@ def test_annotations_cover_exactly_the_classified_tools() -> None:
     assert set(tools.TOOL_ANNOTATIONS) == classified
 
 
-def test_a_client_receives_the_annotations_over_the_protocol(tmp_path) -> None:
+def test_a_client_receives_the_annotations_over_the_protocol(tmp_path, offline_app_lifespan: list[str]) -> None:
     from mcp.client import Client
 
     settings = Settings.from_env({**FULL_CATALOG_ENV, "OPENPROJECT_ATTACHMENT_ROOT": str(tmp_path)})

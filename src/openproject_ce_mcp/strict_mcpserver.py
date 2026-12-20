@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
@@ -7,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from mcp import types
+from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.utilities.func_metadata import FuncMetadata
@@ -188,61 +190,64 @@ class StrictMCPServer(MCPServer):
         tool.fn_metadata = _StrictFuncMetadata(arg_model=strict_model, container_fields=containers, **carried)
 
 
-async def verify_strict_dispatch(mcp: StrictMCPServer) -> None:
-    """Assert that unknown-argument rejection actually reaches this instance's
-    dispatch path, not just its Python method-resolution order.
+_SELF_TEST_TIMEOUT_SECONDS = 3.0
+_SELF_TEST_PROBE_TOOL = "__strict_mcpserver_probe__"
 
-    Uses the low-level server's internal handler registry
-    (``_lowlevel_server.get_request_handler``) rather than a full
-    client-server roundtrip — SDK-internal and version-sensitive by
-    necessity (there is no more public API for driving a request through the
-    dispatch path directly), but appropriate for a startup check that must
-    run fast and deterministically on every launch. A separate test
-    (test_strict_mcpserver.py) additionally exercises the real client-server
-    roundtrip via the SDK's ``mcp.client.Client`` to catch SDK changes to
-    serialization/dispatch/middleware this direct call cannot see.
+
+async def _probe_roundtrip(probe: StrictMCPServer) -> tuple[types.CallToolResult, types.CallToolResult]:
+    async with Client(probe, mode="legacy") as client:
+        unknown = await client.call_tool(_SELF_TEST_PROBE_TOOL, {"known": "x", "__unknown__": "x"})
+        typed = await client.call_tool(_SELF_TEST_PROBE_TOOL, {"flag": "true"})
+    return unknown, typed
+
+
+async def verify_strict_dispatch(mcp: StrictMCPServer, *, timeout: float = _SELF_TEST_TIMEOUT_SECONDS) -> None:
+    """Assert that unknown-argument rejection and strict argument types reach the
+    dispatch path of this server class, not just its method-resolution order.
+
+    A throwaway server of the same class answers a real client roundtrip over the
+    SDK's public in-memory transport: the SDK decides what request context a
+    call carries, so a future SDK release cannot break the check by changing an
+    internal handler signature. The app itself is not driven: its lifespan
+    opens the OpenProject client. The check covers the class wiring; an extension,
+    a handler or middleware added to one instance is not seen, and `create_app`
+    adds none. Every failure of the roundtrip, including a timeout and an
+    exception group raised by the client's task group, ends as one `RuntimeError`
+    that refuses the start.
     """
-    probe_name = "__strict_mcpserver_probe__"
+    probe = type(mcp)("strict-mcpserver-self-test")
 
-    @mcp.tool(name=probe_name)
+    @probe.tool(name=_SELF_TEST_PROBE_TOOL)
     async def _probe(known: str = "x", flag: bool = False) -> str:  # pragma: no cover - never runs
         return known
 
     try:
-        params = types.CallToolRequestParams(name=probe_name, arguments={"known": "x", "__unknown__": "x"})
-        entry = mcp._lowlevel_server.get_request_handler("tools/call")
-        if entry is None:
-            raise RuntimeError(
-                "StrictMCPServer self-test failed: no 'tools/call' request handler is "
-                "registered on the low-level server at all. The installed mcp SDK "
-                "version likely changed how MCPServer registers its handlers with "
-                "mcp.server.lowlevel.Server; strict argument validation cannot be "
-                "verified. Refusing to start."
-            )
-        # The handler's declared type requires a real ServerRequestContext, but
-        # for a plain tools/call dispatch it's only used to construct the
-        # injected Context object, never dereferenced otherwise -- verified
-        # at runtime that None works here. mypy can't see that leniency.
-        result = await entry.handler(None, params)  # type: ignore[arg-type]
-        is_error = getattr(result, "is_error", False)
-        text = "".join(getattr(block, "text", "") for block in getattr(result, "content", []))
-        if not is_error or "[validation_error]" not in text:
-            raise RuntimeError(
-                "StrictMCPServer self-test failed: an unknown tool argument was not "
-                "rejected by the live dispatch path. The installed mcp SDK version "
-                "likely changed how MCPServer.call_tool is wired into request "
-                "handling; strict argument validation is currently NOT enforced. "
-                "Refusing to start."
-            )
-        typed = types.CallToolRequestParams(name=probe_name, arguments={"flag": "true"})
-        typed_result = await entry.handler(None, typed)  # type: ignore[arg-type]
-        typed_text = "".join(getattr(block, "text", "") for block in getattr(typed_result, "content", []))
-        if not getattr(typed_result, "is_error", False) or "flag" not in typed_text:
-            raise RuntimeError(
-                'StrictMCPServer self-test failed: the string "true" was accepted for a boolean '
-                "tool argument. The installed mcp SDK version likely changed how tool arguments "
-                "are validated; strict argument types are currently NOT enforced. "
-                "Refusing to start."
-            )
-    finally:
-        mcp.remove_tool(probe_name)
+        unknown_result, typed_result = await asyncio.wait_for(_probe_roundtrip(probe), timeout)
+    except asyncio.TimeoutError as exc:
+        raise RuntimeError(
+            f"StrictMCPServer self-test failed: the probe did not answer within {timeout:g} s. Refusing to start."
+        ) from exc
+    except Exception as exc:
+        raise RuntimeError(
+            f"StrictMCPServer self-test failed: the probe roundtrip raised {type(exc).__name__}. "
+            "The installed mcp SDK version likely changed how a client call reaches the server; "
+            "strict argument validation cannot be verified. Refusing to start."
+        ) from exc
+
+    text = "".join(getattr(block, "text", "") for block in unknown_result.content)
+    if not unknown_result.is_error or "[validation_error]" not in text:
+        raise RuntimeError(
+            "StrictMCPServer self-test failed: an unknown tool argument was not "
+            "rejected by the live dispatch path. The installed mcp SDK version "
+            "likely changed how MCPServer.call_tool is wired into request "
+            "handling; strict argument validation is currently NOT enforced. "
+            "Refusing to start."
+        )
+    typed_text = "".join(getattr(block, "text", "") for block in typed_result.content)
+    if not typed_result.is_error or "flag" not in typed_text:
+        raise RuntimeError(
+            'StrictMCPServer self-test failed: the string "true" was accepted for a boolean '
+            "tool argument. The installed mcp SDK version likely changed how tool arguments "
+            "are validated; strict argument types are currently NOT enforced. "
+            "Refusing to start."
+        )

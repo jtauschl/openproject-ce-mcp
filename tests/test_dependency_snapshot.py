@@ -54,9 +54,15 @@ def real_resolved() -> dict[str, dict[str, Any]]:
     return dependency_snapshot.resolved_dependencies((ROOT / "uv.lock").read_text(encoding="utf-8"))
 
 
-def _entry(resolved: dict[str, dict[str, Any]], name: str) -> dict[str, Any]:
-    (entry,) = [entry for purl, entry in resolved.items() if _names([purl]) == {name}]
-    return entry
+def _entries(resolved: dict[str, dict[str, Any]], name: str) -> dict[str, dict[str, Any]]:
+    """Every resolved version of a package: a lock that forks on `requires-python` holds several."""
+    found = {purl: entry for purl, entry in resolved.items() if _names([purl]) == {name}}
+    assert found, name
+    return found
+
+
+def _classification(resolved: dict[str, dict[str, Any]], name: str) -> set[tuple[str, str]]:
+    return {(entry["relationship"], entry["scope"]) for entry in _entries(resolved, name).values()}
 
 
 def test_every_locked_package_except_the_project_is_resolved(
@@ -90,9 +96,7 @@ def test_every_locked_package_except_the_project_is_resolved(
 def test_real_lock_classification(
     real_resolved: dict[str, dict[str, Any]], name: str, relationship: str, scope: str
 ) -> None:
-    entry = _entry(real_resolved, name)
-
-    assert (entry["relationship"], entry["scope"]) == (relationship, scope)
+    assert _classification(real_resolved, name) == {(relationship, scope)}
 
 
 def test_real_lock_edges_list_every_child(real_lock: dict[str, Any], real_resolved: dict[str, dict[str, Any]]) -> None:
@@ -103,13 +107,37 @@ def test_real_lock_edges_list_every_child(real_lock: dict[str, Any], real_resolv
     def purls(entries: list[dict[str, Any]]) -> set[str]:
         return {f"pkg:pypi/{entry['name']}@{entry.get('version') or versions[entry['name']][0]}" for entry in entries}
 
-    (mcp,) = [package for package in real_lock["package"] if package["name"] == "mcp"]
+    mcps = [package for package in real_lock["package"] if package["name"] == "mcp"]
     (httpx,) = [package for package in real_lock["package"] if package["name"] == "httpx"]
     httpx_entries = httpx["dependencies"] + httpx["optional-dependencies"]["socks"]
 
-    assert set(_entry(real_resolved, "mcp")["dependencies"]) == purls(mcp["dependencies"])
-    assert set(_entry(real_resolved, "httpx")["dependencies"]) == purls(httpx_entries)
+    assert mcps
+    for mcp in mcps:
+        resolved = real_resolved[f"pkg:pypi/mcp@{mcp['version']}"]
+        assert set(resolved["dependencies"]) == purls(mcp["dependencies"])
+    (httpx_resolved,) = _entries(real_resolved, "httpx").values()
+    assert set(httpx_resolved["dependencies"]) == purls(httpx_entries)
     assert "socksio" in _names(sorted(purls(httpx_entries)))
+
+
+def test_a_lock_that_forks_on_the_python_version_resolves_every_fork_with_its_own_edges() -> None:
+    old_marker = "marker = \"python_full_version < '3.11'\""
+    new_marker = "marker = \"python_full_version >= '3.11'\""
+    lock = _lock(
+        ROOT_PACKAGE
+        + f'dependencies = [{{ name = "m", version = "1.0.0", {old_marker} }},'
+        + f' {{ name = "m", version = "2.0.0", {new_marker} }}]\n',
+        _package("m", "1.0.0", extra='dependencies = [{ name = "old-only" }]\n'),
+        _package("m", "2.0.0", extra='dependencies = [{ name = "new-only" }]\n'),
+        _package("old-only"),
+        _package("new-only"),
+    )
+
+    resolved = dependency_snapshot.resolved_dependencies(lock)
+
+    assert _classification(resolved, "m") == {("direct", "runtime")}
+    assert resolved["pkg:pypi/m@1.0.0"]["dependencies"] == ["pkg:pypi/old-only@1.0.0"]
+    assert resolved["pkg:pypi/m@2.0.0"]["dependencies"] == ["pkg:pypi/new-only@1.0.0"]
 
 
 @pytest.mark.parametrize("root_order", [("plain", "extra"), ("extra", "plain")])

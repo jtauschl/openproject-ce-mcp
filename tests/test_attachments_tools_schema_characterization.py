@@ -11,6 +11,8 @@ would mean the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
+
 from openproject_ce_mcp.config import Settings
 from openproject_ce_mcp.server import create_app
 
@@ -51,39 +53,41 @@ def test_list_work_package_attachments_schema() -> None:
         == "List attachments on a work package.\n\ninclude_total_size=true sums file_size_bytes across every attachment\n(independent of limit/offset); OpenProject's attachments endpoint\nalways returns the full list in one response, so this costs no extra\nrequest in the common case. Null if file_size_bytes is hidden by\nserver configuration, rather than leaking it indirectly through a sum.\n\ninclude_images=true also reads the listed PNG/JPEG/GIF/WebP attachments\nand returns them as images the model can see, appended after the list.\nOne shared byte budget covers the whole call\n(OPENPROJECT_ATTACHMENT_CONTENT_MAX_BYTES, 5 MB by default), taken in\nlisting order; every attachment that was not inlined is reported in\n`images` with its reason. Use get_attachment_content for one specific\nattachment, or for text content.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "offset": {
+                    "default": 1,
+                    "description": "1-based page number; pass the previous result's next_offset.",
+                    "title": "Offset",
+                    "type": "integer",
+                },
+                "limit": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
+                    "title": "Limit",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: author, container_id, container_type, content_type, created_at, description, download_url, file_name, file_size_bytes, id, status, title.",
+                    "title": "Select",
+                },
+                "include_total_size": {"default": False, "title": "Include Total Size", "type": "boolean"},
+                "include_images": {"default": False, "title": "Include Images", "type": "boolean"},
             },
-            "offset": {
-                "default": 1,
-                "description": "1-based page number; pass the previous result's next_offset.",
-                "title": "Offset",
-                "type": "integer",
-            },
-            "limit": {
-                "anyOf": [{"type": "integer"}, {"type": "null"}],
-                "default": None,
-                "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
-                "title": "Limit",
-            },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: author, container_id, container_type, content_type, created_at, description, download_url, file_name, file_size_bytes, id, status, title.",
-                "title": "Select",
-            },
-            "include_total_size": {"default": False, "title": "Include Total Size", "type": "boolean"},
-            "include_images": {"default": False, "title": "Include Images", "type": "boolean"},
-        },
-        "required": ["work_package_id"],
-        "title": "list_work_package_attachmentsArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["work_package_id"],
+            "title": "list_work_package_attachmentsArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == [
         "work_package_id",
@@ -105,172 +109,179 @@ def test_get_attachment_content_schema() -> None:
     # is registered through the trimming wrapper with structured_output=False
     # and carries no output schema -- see presentation.ContentBundle.
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "attachment_id": {"title": "Attachment Id", "type": "integer"},
-            "max_bytes": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None, "title": "Max Bytes"},
-        },
-        "required": ["attachment_id"],
-        "title": "get_attachment_contentArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "attachment_id": {"title": "Attachment Id", "type": "integer"},
+                "max_bytes": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None, "title": "Max Bytes"},
+            },
+            "required": ["attachment_id"],
+            "title": "get_attachment_contentArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     assert list(tool.parameters["properties"]) == ["attachment_id", "max_bytes"]
 
 
 def test_get_attachment_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_attachment"]
     assert tool.description == "Get a single attachment by id."
-    assert tool.output_schema == {
-        "properties": {
-            "id": {
-                "title": "Id",
-                "type": "integer",
+    assert without_generated_titles(tool.output_schema, keep_root_title=True) == without_generated_titles(
+        {
+            "properties": {
+                "id": {
+                    "title": "Id",
+                    "type": "integer",
+                },
+                "title": {
+                    "title": "Title",
+                    "type": "string",
+                },
+                "file_name": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "File Name",
+                },
+                "file_size_bytes": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "File Size Bytes",
+                },
+                "description": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "Description",
+                },
+                "content_type": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "Content Type",
+                },
+                "status": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "Status",
+                },
+                "author": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "Author",
+                },
+                "container_type": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "Container Type",
+                },
+                "container_id": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "Container Id",
+                },
+                "created_at": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "Created At",
+                },
+                "download_url": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "Download Url",
+                },
             },
-            "title": {
-                "title": "Title",
-                "type": "string",
-            },
-            "file_name": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "File Name",
-            },
-            "file_size_bytes": {
-                "anyOf": [
-                    {
-                        "type": "integer",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "File Size Bytes",
-            },
-            "description": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "Description",
-            },
-            "content_type": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "Content Type",
-            },
-            "status": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "Status",
-            },
-            "author": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "Author",
-            },
-            "container_type": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "Container Type",
-            },
-            "container_id": {
-                "anyOf": [
-                    {
-                        "type": "integer",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "Container Id",
-            },
-            "created_at": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "Created At",
-            },
-            "download_url": {
-                "anyOf": [
-                    {
-                        "type": "string",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "Download Url",
-            },
+            "required": [
+                "id",
+                "title",
+                "file_name",
+                "file_size_bytes",
+                "description",
+                "content_type",
+                "status",
+                "author",
+                "container_type",
+                "container_id",
+                "created_at",
+                "download_url",
+            ],
+            "title": "AttachmentSummary",
+            "type": "object",
         },
-        "required": [
-            "id",
-            "title",
-            "file_name",
-            "file_size_bytes",
-            "description",
-            "content_type",
-            "status",
-            "author",
-            "container_type",
-            "container_id",
-            "created_at",
-            "download_url",
-        ],
-        "title": "AttachmentSummary",
-        "type": "object",
-    }
-    assert tool.parameters == {
-        "properties": {
-            "attachment_id": {
-                "title": "Attachment Id",
-                "type": "integer",
+        keep_root_title=True,
+    )
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "attachment_id": {
+                    "title": "Attachment Id",
+                    "type": "integer",
+                },
             },
-        },
-        "required": ["attachment_id"],
-        "title": "get_attachmentArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["attachment_id"],
+            "title": "get_attachmentArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["attachment_id"]
 
@@ -282,36 +293,38 @@ def test_create_work_package_attachment_schema() -> None:
         == "Upload a local file as an attachment to a work package.\n\nThe preview checks that the file exists inside OPENPROJECT_ATTACHMENT_ROOT, is not a credential or\nconfiguration file, and fits OpenProject's maximum attachment size.\nThe result names the work package the reference resolved to in `target`.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "file_path": {
+                    "description": "Path on the MCP server's machine, inside OPENPROJECT_ATTACHMENT_ROOT; uploaded under its file name.",
+                    "title": "File Path",
+                    "type": "string",
+                },
+                "description": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Markdown text stored with the attachment.",
+                    "title": "Description",
+                },
+                "confirm": {
+                    "default": False,
+                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "title": "Confirm",
+                    "type": "boolean",
+                },
             },
-            "file_path": {
-                "description": "Path on the MCP server's machine, inside OPENPROJECT_ATTACHMENT_ROOT; uploaded under its file name.",
-                "title": "File Path",
-                "type": "string",
-            },
-            "description": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": "Markdown text stored with the attachment.",
-                "title": "Description",
-            },
-            "confirm": {
-                "default": False,
-                "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
-                "title": "Confirm",
-                "type": "boolean",
-            },
-        },
-        "required": ["work_package_id", "file_path"],
-        "title": "create_work_package_attachmentArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["work_package_id", "file_path"],
+            "title": "create_work_package_attachmentArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["work_package_id", "file_path", "description", "confirm"]
 
@@ -320,25 +333,27 @@ def test_delete_attachment_schema() -> None:
     tool = _tools(create_app(_make_settings()))["delete_attachment"]
     assert tool.description == "Delete an attachment; this cannot be undone."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "attachment_id": {
-                "description": "Attachment id, from list_work_package_attachments.",
-                "title": "Attachment Id",
-                "type": "integer",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "attachment_id": {
+                    "description": "Attachment id, from list_work_package_attachments.",
+                    "title": "Attachment Id",
+                    "type": "integer",
+                },
+                "confirm": {
+                    "default": False,
+                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "title": "Confirm",
+                    "type": "boolean",
+                },
             },
-            "confirm": {
-                "default": False,
-                "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
-                "title": "Confirm",
-                "type": "boolean",
-            },
-        },
-        "required": ["attachment_id"],
-        "title": "delete_attachmentArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["attachment_id"],
+            "title": "delete_attachmentArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["attachment_id", "confirm"]
 
@@ -350,37 +365,39 @@ def test_list_work_package_file_links_schema() -> None:
         == "List Nextcloud file links attached to a work package (Community Edition).\n\nFor files uploaded to OpenProject itself, use list_work_package_attachments."
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "offset": {
+                    "default": 1,
+                    "description": "1-based page number; pass the previous result's next_offset.",
+                    "title": "Offset",
+                    "type": "integer",
+                },
+                "limit": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
+                    "title": "Limit",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: created_at, id, storage_id, storage_name, title, updated_at.",
+                    "title": "Select",
+                },
             },
-            "offset": {
-                "default": 1,
-                "description": "1-based page number; pass the previous result's next_offset.",
-                "title": "Offset",
-                "type": "integer",
-            },
-            "limit": {
-                "anyOf": [{"type": "integer"}, {"type": "null"}],
-                "default": None,
-                "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
-                "title": "Limit",
-            },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: created_at, id, storage_id, storage_name, title, updated_at.",
-                "title": "Select",
-            },
-        },
-        "required": ["work_package_id"],
-        "title": "list_work_package_file_linksArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["work_package_id"],
+            "title": "list_work_package_file_linksArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["work_package_id", "offset", "limit", "select"]
 
@@ -391,155 +408,160 @@ def test_delete_file_link_schema() -> None:
         tool.description
         == "Delete a file link; this cannot be undone, but the file itself stays in the external storage."
     )
-    assert tool.output_schema == {
-        "$defs": {
-            "FileLinkSummary": {
-                "properties": {
-                    "id": {
-                        "title": "Id",
-                        "type": "integer",
+    assert without_generated_titles(tool.output_schema, keep_root_title=True) == without_generated_titles(
+        {
+            "$defs": {
+                "FileLinkSummary": {
+                    "properties": {
+                        "id": {
+                            "title": "Id",
+                            "type": "integer",
+                        },
+                        "title": {
+                            "title": "Title",
+                            "type": "string",
+                        },
+                        "storage_id": {
+                            "anyOf": [
+                                {
+                                    "type": "integer",
+                                },
+                                {
+                                    "type": "null",
+                                },
+                            ],
+                            "title": "Storage Id",
+                        },
+                        "storage_name": {
+                            "anyOf": [
+                                {
+                                    "type": "string",
+                                },
+                                {
+                                    "type": "null",
+                                },
+                            ],
+                            "title": "Storage Name",
+                        },
+                        "created_at": {
+                            "anyOf": [
+                                {
+                                    "type": "string",
+                                },
+                                {
+                                    "type": "null",
+                                },
+                            ],
+                            "title": "Created At",
+                        },
+                        "updated_at": {
+                            "anyOf": [
+                                {
+                                    "type": "string",
+                                },
+                                {
+                                    "type": "null",
+                                },
+                            ],
+                            "title": "Updated At",
+                        },
                     },
-                    "title": {
-                        "title": "Title",
-                        "type": "string",
-                    },
-                    "storage_id": {
-                        "anyOf": [
-                            {
-                                "type": "integer",
-                            },
-                            {
-                                "type": "null",
-                            },
-                        ],
-                        "title": "Storage Id",
-                    },
-                    "storage_name": {
-                        "anyOf": [
-                            {
-                                "type": "string",
-                            },
-                            {
-                                "type": "null",
-                            },
-                        ],
-                        "title": "Storage Name",
-                    },
-                    "created_at": {
-                        "anyOf": [
-                            {
-                                "type": "string",
-                            },
-                            {
-                                "type": "null",
-                            },
-                        ],
-                        "title": "Created At",
-                    },
-                    "updated_at": {
-                        "anyOf": [
-                            {
-                                "type": "string",
-                            },
-                            {
-                                "type": "null",
-                            },
-                        ],
-                        "title": "Updated At",
-                    },
+                    "required": ["id", "title", "storage_id", "storage_name", "created_at", "updated_at"],
+                    "title": "FileLinkSummary",
+                    "type": "object",
                 },
-                "required": ["id", "title", "storage_id", "storage_name", "created_at", "updated_at"],
-                "title": "FileLinkSummary",
-                "type": "object",
             },
+            "properties": {
+                "action": {
+                    "title": "Action",
+                    "type": "string",
+                },
+                "state": {
+                    "enum": ["rejected", "invalid", "preview", "confirmed"],
+                    "title": "State",
+                    "type": "string",
+                },
+                "ready": {
+                    "title": "Ready",
+                    "type": "boolean",
+                },
+                "message": {
+                    "title": "Message",
+                    "type": "string",
+                },
+                "file_link_id": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "File Link Id",
+                },
+                "work_package_id": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                    "title": "Work Package Id",
+                },
+                "validation_errors": {
+                    "additionalProperties": True,
+                    "title": "Validation Errors",
+                    "type": "object",
+                },
+                "result": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FileLinkSummary",
+                        },
+                        {
+                            "type": "null",
+                        },
+                    ],
+                },
+            },
+            "required": [
+                "action",
+                "state",
+                "ready",
+                "message",
+                "file_link_id",
+                "work_package_id",
+                "validation_errors",
+                "result",
+            ],
+            "title": "FileLinkWriteResult",
+            "type": "object",
         },
-        "properties": {
-            "action": {
-                "title": "Action",
-                "type": "string",
+        keep_root_title=True,
+    )
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "file_link_id": {
+                    "description": "File link id, from list_work_package_file_links.",
+                    "title": "File Link Id",
+                    "type": "integer",
+                },
+                "confirm": {
+                    "default": False,
+                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "title": "Confirm",
+                    "type": "boolean",
+                },
             },
-            "state": {
-                "enum": ["rejected", "invalid", "preview", "confirmed"],
-                "title": "State",
-                "type": "string",
-            },
-            "ready": {
-                "title": "Ready",
-                "type": "boolean",
-            },
-            "message": {
-                "title": "Message",
-                "type": "string",
-            },
-            "file_link_id": {
-                "anyOf": [
-                    {
-                        "type": "integer",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "File Link Id",
-            },
-            "work_package_id": {
-                "anyOf": [
-                    {
-                        "type": "integer",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-                "title": "Work Package Id",
-            },
-            "validation_errors": {
-                "additionalProperties": True,
-                "title": "Validation Errors",
-                "type": "object",
-            },
-            "result": {
-                "anyOf": [
-                    {
-                        "$ref": "#/$defs/FileLinkSummary",
-                    },
-                    {
-                        "type": "null",
-                    },
-                ],
-            },
-        },
-        "required": [
-            "action",
-            "state",
-            "ready",
-            "message",
-            "file_link_id",
-            "work_package_id",
-            "validation_errors",
-            "result",
-        ],
-        "title": "FileLinkWriteResult",
-        "type": "object",
-    }
-    assert tool.parameters == {
-        "properties": {
-            "file_link_id": {
-                "description": "File link id, from list_work_package_file_links.",
-                "title": "File Link Id",
-                "type": "integer",
-            },
-            "confirm": {
-                "default": False,
-                "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
-                "title": "Confirm",
-                "type": "boolean",
-            },
-        },
-        "required": ["file_link_id"],
-        "title": "delete_file_linkArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["file_link_id"],
+            "title": "delete_file_linkArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["file_link_id", "confirm"]
