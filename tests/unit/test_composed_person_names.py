@@ -186,3 +186,23 @@ def test_the_docs_list_every_member_under_the_setting_that_governs_it(entity: st
     missing = sorted(member for _, member, owner in PERSON_MEMBERS if owner == entity and f"`{member}`" not in lines[0])
 
     assert missing == []
+
+
+def test_the_docs_list_no_entity_and_no_member_that_the_table_lacks() -> None:
+    """The reverse of the test above: a row deleted from the table must not stay promised in the docs. The members of
+    a line are the ones named before its first parenthesis or second colon; the rest of the line is prose."""
+    in_the_table: dict[str, set[str]] = {}
+    for _, member, entity in PERSON_MEMBERS:
+        in_the_table.setdefault(entity, set()).add(member)
+    in_the_docs: dict[str, set[str]] = {}
+    for line in _section().splitlines():
+        entry = re.match(r"- `([a-z_]+)`: (.*)", line)
+        if entry:
+            in_the_docs[entry.group(1)] = set(
+                re.findall(r"`([a-z_]+)`", re.split(r"[(:]", entry.group(2), maxsplit=1)[0])
+            )
+
+    assert sorted(set(in_the_docs) ^ set(in_the_table)) == []
+    assert {entity: sorted(members - in_the_table[entity]) for entity, members in in_the_docs.items()} == {
+        entity: [] for entity in in_the_docs
+    }

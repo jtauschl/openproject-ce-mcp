@@ -97,7 +97,7 @@ LISTS: dict[str, tuple[str, str, str]] = {
     "list_recurring_meeting_occurrences": (
         "start_time",
         FIRST_N,
-        "upcoming occurrences by start time, the server keeps the first N; the other filters have no order",
+        "upcoming occurrences by start time, the server keeps the first N; the past ones come newest first by start time",
     ),
     "list_recurring_meetings": (ID, PAGED, "`modules/meeting/app/models/queries/recurring_meetings/`"),
     "list_relations": (ID, PAGED, _QUERY_FALLBACK),
@@ -261,5 +261,7 @@ def test_the_docs_name_a_list_under_the_member_its_order_follows(name: str) -> N
 
     assert len(bullets) == 1, f"{name} needs exactly one bullet in the docs"
     head = bullets[0].split(":", 1)[0]
-    missing = [token for token in re.findall(r"[a-z_]+", order) if token != "and" and f"`{token}`" not in head]
-    assert missing == [], f"the bullet of {name} does not name {missing}"
+    named = re.findall(r"`([a-z_]+)`", head)
+    assert named == [token for token in re.findall(r"[a-z_]+", order) if token != "and"], (
+        f"the bullet of {name} names {named} for the order {order!r}"
+    )

@@ -343,7 +343,7 @@ async def list_work_packages(
     only populated when group_by is also set; total_sums is populated
     either way (a sum over the whole filtered result set even without
     grouping). Same scope-safety rule as total above: groups/total_sums
-    come back null whenever the query cannot be proven restricted to
+    are left out whenever the query cannot be proven restricted to
     OPENPROJECT_READ_PROJECTS server-side. A group named after a version,
     sprint or backlog bucket defined in a project that
     OPENPROJECT_READ_PROJECTS does not cover keeps its count and sums under
@@ -537,7 +537,7 @@ async def get_work_packages(
     left out; id is left out while the work package id or display_id is
     hidden). index is the position of the first occurrence of the reference in
     work_package_ids and stays then. Listing index, success or error in select is accepted and
-    changes nothing, while id doubles as a selectable work_package field.
+    selects no work_package field, while id is also a work_package field and selects it.
 
     For batches with many full-detail items, set text_limit and/or select
     proactively; an unbounded batch of large work packages can exceed the
@@ -1026,13 +1026,14 @@ async def bulk_create_work_packages(
     package fields: fields of the written work package are selected as
     result.<field> (e.g. ["work_package_id", "result.display_id"]). Per item,
     index and success are always included; error only on a failed item; a
-    rejected item keeps its result with its validation_errors; with select, an
-    item whose write raised shows result: null (without select it has no
-    result). That tells you which items succeeded; listing index, success or
-    error in select is accepted and changes nothing. For batches with many
-    items or long descriptions, set select proactively; an unconfirmed preview
-    echoes each item's full proposed payload, and an unbounded batch can exceed
-    the tool-result size limit and get redirected to a file.
+    rejected item keeps its result, with its validation_errors unless select
+    leaves them out; with select, an item whose write raised shows result: null
+    (without select it has no result). That tells you which items succeeded;
+    listing index, success or error in select is accepted and selects no result
+    field. For batches with many items or long descriptions, set select
+    proactively; an unconfirmed preview echoes the visible proposed payload of
+    each item that has a result, unless select leaves it out, and an unbounded
+    batch can exceed the tool-result size limit and get redirected to a file.
 
     A per-item timeout is reported as that item's failure and does not stop
     the loop. If this call is cancelled outright (e.g. the host cancels the

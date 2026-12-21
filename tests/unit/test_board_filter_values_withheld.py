@@ -7,8 +7,10 @@ The decision is made per collection of the link, never per filter key: an instan
 every other one reads `<kind> (name withheld)`, a value that is no link reads `record (name withheld)`.
 
 Stated boundary: the board adapter and `link_titles` only (the census does not scan every adapter); a href bound to a
-variable first, or read through `getattr`, is not found by the census. The previews and `list` never reach the
-normalizer (a preview has no detail, `list` returns summaries), so they are asserted as such, not claimed as covered.
+variable first, or read through `getattr`, is not found by the census. A preview has no detail result (its `result` is
+None) and `list` returns summaries without filters; both are asserted as such, not claimed as covered by the
+normalizer. The `payload` of a write preview is not covered: it still echoes the stored references of the filters
+(`test_a_write_preview_still_echoes_the_stored_references_of_the_filters`).
 """
 
 from __future__ import annotations
@@ -312,13 +314,20 @@ async def test_a_confirmed_delete_returns_withheld_values() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_preview_and_list_do_not_reach_the_normalizer_of_filter_values() -> None:
+async def test_a_preview_has_no_detail_result() -> None:
     service, http_client = _service(_router)
     async with http_client:
         preview = await service.update(board_id=1, name="Renamed", confirm=False)
-        listed = await service.list()
 
     assert preview.result is None
+
+
+@pytest.mark.asyncio
+async def test_a_list_returns_summaries_that_carry_no_filters() -> None:
+    service, http_client = _service(_router)
+    async with http_client:
+        listed = await service.list()
+
     assert len(listed.results) == 1
     assert "filters" not in {field.name for field in dataclasses.fields(listed.results[0])}
 

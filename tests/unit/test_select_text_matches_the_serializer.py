@@ -56,20 +56,20 @@ SENTENCE_MARKER = "come back whatever is selected"
 EXPECTED_DESCRIPTION_PREFIX = {
     BATCH: (
         "Fields of each item's `work_package` to return; a requested unset field comes back as null. "
-        "The item fields id, index, success come back whatever is selected; naming index, success, error changes "
-        "nothing; with select, an item that has no work_package shows `work_package: null`, read `error`; "
+        "The item fields id, index, success come back whatever is selected (a hide setting can still hide `id`); naming index, success, error selects "
+        "no `work_package` field; with select, an item that has no work_package shows `work_package: null`, read `error`; "
         "`error` is there only when the item failed. Allowed: "
     ),
     BULK_CREATE: (
         "Fields of each item's `result` to return; a requested unset field comes back as null. "
-        "The item fields index, success come back whatever is selected; naming index, success, error changes "
-        "nothing; with select, an item that has no result shows `result: null`, read `error`; "
+        "The item fields index, success come back whatever is selected; naming index, success, error selects "
+        "no `result` field; with select, an item that has no result shows `result: null`, read `error`; "
         "`error` is there only when the item failed. Allowed: "
     ),
     BULK_UPDATE: (
         "Fields of each item's `result` to return; a requested unset field comes back as null. "
-        "The item fields index, success come back whatever is selected; naming index, success, error changes "
-        "nothing; with select, an item that has no result shows `result: null`, read `error`; "
+        "The item fields index, success come back whatever is selected; naming index, success, error selects "
+        "no `result` field; with select, an item that has no result shows `result: null`, read `error`; "
         "`error` is there only when the item failed. Allowed: "
     ),
 }
@@ -79,8 +79,8 @@ NEW_INSTRUCTIONS_SENTENCE = (
 )
 RETIRED_INSTRUCTIONS_SENTENCE = "a failed batch-read or\nbulk-write item keeps its nested"
 BULK_CREATE_DOCSTRING_CLAUSE = (
-    "index and success are always included; error only on a failed item; a rejected item keeps its result "
-    "with its validation_errors; with select, an item whose write raised shows result: null (without select it "
+    "index and success are always included; error only on a failed item; a rejected item keeps its result, "
+    "with its validation_errors unless select leaves them out; with select, an item whose write raised shows result: null (without select it "
     "has no result)"
 )
 
@@ -286,7 +286,7 @@ async def test_a_rejected_bulk_write_keeps_its_result_with_the_validation_errors
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tool", TOOLS)
-async def test_naming_a_wrapper_field_that_is_no_entity_field_changes_nothing(tool: str) -> None:
+async def test_naming_a_wrapper_field_that_is_no_entity_field_selects_nothing_of_the_entity(tool: str) -> None:
     base = await _call(tool, _settings(), [SET_FIELD[tool]])
     with_names = await _call(tool, _settings(), [SET_FIELD[tool], *NO_OP_NAMES])
 
@@ -299,6 +299,7 @@ async def test_naming_id_on_the_batch_read_selects_the_id_of_the_work_package() 
 
     assert set(rows[0]["work_package"]) == {"subject", "id"}
     assert str(rows[0]["id"]) == "6"
+    assert str(rows[0]["work_package"]["id"]) == "6"
 
 
 @pytest.mark.asyncio

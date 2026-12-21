@@ -1441,7 +1441,7 @@ async def test_bulk_create_work_packages_rejects_invalid_select_field() -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("select", [["index", "success", "error", "ready"], ["index", "success"]])
 async def test_bulk_create_work_packages_accepts_item_wrapper_fields_in_select(select) -> None:
-    # Naming a wrapper field in select is accepted and changes nothing, so a
+    # Naming a wrapper field in select is accepted and selects no entity field, so a
     # caller that lists only them must not be rejected.
     class StubClient:
         @property

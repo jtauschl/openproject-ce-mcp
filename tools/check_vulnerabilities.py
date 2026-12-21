@@ -41,6 +41,8 @@ from packaging.version import Version
 PYPI = "https://pypi.org/simple"
 DEFAULT_DISPOSITIONS = Path(__file__).with_name("vulnerability-dispositions.toml")
 DISPOSITION_FIELDS = ("scope", "id", "package", "reason", "owner", "revisit")
+MODES = ("lock", "floors")
+SCOPES = (*MODES, "lint-lock", "build-lock")
 
 Runner = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
 
@@ -176,6 +178,8 @@ def load_dispositions(text: str) -> list[Disposition]:
         for field in DISPOSITION_FIELDS[:-1]:
             if not isinstance(raw[field], str) or not raw[field].strip():
                 raise AuditError(f"disposition {number}: {field} must be a non-empty string")
+        if raw["scope"] not in SCOPES:
+            raise AuditError(f"disposition {number}: scope must be one of {', '.join(SCOPES)}, not {raw['scope']!r}")
         # tomllib parses a date-time as a datetime, which is a date subclass: only a plain date is a revisit date.
         if type(raw["revisit"]) is not datetime.date:
             raise AuditError(f"disposition {number}: revisit must be a TOML date such as 2027-01-15")
@@ -220,9 +224,9 @@ def _run(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
 def main(argv: Sequence[str] | None = None, run: Runner = _run, today: datetime.date | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dispositions", type=Path, default=DEFAULT_DISPOSITIONS)
-    parser.add_argument("--scope", help="the dispositions scope; defaults to the mode")
+    parser.add_argument("--scope", choices=SCOPES, help="the dispositions scope; defaults to the mode")
     parser.add_argument("--scanner", required=True, help="the pip-audit command, for example 'uvx pip-audit@2.10.1'")
-    parser.add_argument("mode", choices=("lock", "floors"))
+    parser.add_argument("mode", choices=MODES)
     parser.add_argument("source", type=Path, help="uv.lock for lock, pyproject.toml for floors")
     args = parser.parse_args(argv)
     scope = args.scope or args.mode

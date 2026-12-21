@@ -242,7 +242,7 @@ def _delete_version_handler(request: httpx.Request) -> httpx.Response:
 
 def _echo_with_selection(body: dict) -> dict:
     """What the server echoes: the request plus the selection members it always renders, so a stored selection is
-    readable (no filter, the manual sort, no group-by, bound to the project)."""
+    readable (no filter, an id sort, no group-by, bound to the project)."""
     links = {
         "project": {"href": "/api/v3/projects/6", "title": "Demo"},
         "sortBy": [{"href": "/api/v3/queries/sort_bys/id-asc"}],

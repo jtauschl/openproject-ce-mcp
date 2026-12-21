@@ -334,15 +334,16 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                 "select": {
                     "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
                     "default": None,
-                    "description": "Fields of each item's `result` to return; a requested "
-                    "unset field comes back as null. The item fields index, "
-                    "success come back whatever is selected; naming index, "
-                    "success, error changes nothing; with select, an item that "
-                    "has no result shows `result: null`, read `error`; `error` "
-                    "is there only when the item failed. Allowed: action, "
-                    "agenda_item_id, error, index, meeting_id, message, "
-                    "payload, position, ready, result, state, success, target, "
-                    "validation_errors.",
+                    "description": (
+                        "Fields of each item's `result` to return; a requested unset "
+                        "field comes back as null. The item fields index, success come "
+                        "back whatever is selected; naming index, success, error "
+                        "selects no `result` field; with select, an item that has no "
+                        "result shows `result: null`, read `error`; `error` is there "
+                        "only when the item failed. Allowed: action, agenda_item_id, "
+                        "error, index, meeting_id, message, payload, position, ready, "
+                        "result, state, success, target, validation_errors."
+                    ),
                     "title": "Select",
                 },
                 "confirm": {
@@ -373,7 +374,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "bulk_create_work_packages": {
-        "description_hash": "24a0e40102f5a9f1b7cb6da407f3154c09ac68ee0d729eb6d683aa49e009a050",
+        "description_hash": "2c4f85a780705be2415f0a867045e605c716250560df1c12fe5936fcb1b1fe6f",
         "input_schema": {
             "$defs": {
                 "BulkCreateWorkPackageItem": {
@@ -517,7 +518,30 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                 "select": {
                     "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
                     "default": None,
-                    "description": "Fields of each item's `result` to return; a requested unset field comes back as null. The item fields index, success come back whatever is selected; naming index, success, error changes nothing; with select, an item that has no result shows `result: null`, read `error`; `error` is there only when the item failed. Allowed: action, error, index, message, payload, project, ready, result, state, success, target, validation_errors, work_package_id; result.<field> for ancestors, ancestors_truncated, assignee, author, category, children, children_truncated, created_at, custom_comments, custom_comments_truncated, custom_fields, custom_fields_truncated, derived_due_date, derived_estimated_time, derived_percentage_done, derived_remaining_time, derived_start_date, description, description_length, description_truncated, display_id, due_date, duration, estimated_time, has_project_attributes, id, ignore_non_working_days, lock_version, observed_in_versions, parent_display_id, parent_id, percentage_done, priority, project, project_phase, remaining_time, responsible, schedule_manually, spent_time, sprint, start_date, status, subject, target_versions, type, updated_at, version.",
+                    "description": (
+                        "Fields of each item's `result` to return; a requested unset "
+                        "field comes back as null. The item fields index, success come "
+                        "back whatever is selected; naming index, success, error "
+                        "selects no `result` field; with select, an item that has no "
+                        "result shows `result: null`, read `error`; `error` is there "
+                        "only when the item failed. Allowed: action, error, index, "
+                        "message, payload, project, ready, result, state, success, "
+                        "target, validation_errors, work_package_id; result.<field> for "
+                        "ancestors, ancestors_truncated, assignee, author, category, "
+                        "children, children_truncated, created_at, custom_comments, "
+                        "custom_comments_truncated, custom_fields, "
+                        "custom_fields_truncated, derived_due_date, "
+                        "derived_estimated_time, derived_percentage_done, "
+                        "derived_remaining_time, derived_start_date, description, "
+                        "description_length, description_truncated, display_id, "
+                        "due_date, duration, estimated_time, has_project_attributes, "
+                        "id, ignore_non_working_days, lock_version, "
+                        "observed_in_versions, parent_display_id, parent_id, "
+                        "percentage_done, priority, project, project_phase, "
+                        "remaining_time, responsible, schedule_manually, spent_time, "
+                        "sprint, start_date, status, subject, target_versions, type, "
+                        "updated_at, version."
+                    ),
                     "title": "Select",
                 },
                 "confirm": {
@@ -737,7 +761,30 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                 "select": {
                     "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
                     "default": None,
-                    "description": "Fields of each item's `result` to return; a requested unset field comes back as null. The item fields index, success come back whatever is selected; naming index, success, error changes nothing; with select, an item that has no result shows `result: null`, read `error`; `error` is there only when the item failed. Allowed: action, error, index, message, parent_target, payload, project, ready, result, state, success, target, validation_errors, work_package_id; result.<field> for ancestors, ancestors_truncated, assignee, author, category, children, children_truncated, created_at, custom_comments, custom_comments_truncated, custom_fields, custom_fields_truncated, derived_due_date, derived_estimated_time, derived_percentage_done, derived_remaining_time, derived_start_date, description, description_length, description_truncated, display_id, due_date, duration, estimated_time, has_project_attributes, id, ignore_non_working_days, lock_version, observed_in_versions, parent_display_id, parent_id, percentage_done, priority, project, project_phase, remaining_time, responsible, schedule_manually, spent_time, sprint, start_date, status, subject, target_versions, type, updated_at, version.",
+                    "description": (
+                        "Fields of each item's `result` to return; a requested unset "
+                        "field comes back as null. The item fields index, success come "
+                        "back whatever is selected; naming index, success, error "
+                        "selects no `result` field; with select, an item that has no "
+                        "result shows `result: null`, read `error`; `error` is there "
+                        "only when the item failed. Allowed: action, error, index, "
+                        "message, parent_target, payload, project, ready, result, "
+                        "state, success, target, validation_errors, work_package_id; "
+                        "result.<field> for ancestors, ancestors_truncated, assignee, "
+                        "author, category, children, children_truncated, created_at, "
+                        "custom_comments, custom_comments_truncated, custom_fields, "
+                        "custom_fields_truncated, derived_due_date, "
+                        "derived_estimated_time, derived_percentage_done, "
+                        "derived_remaining_time, derived_start_date, description, "
+                        "description_length, description_truncated, display_id, "
+                        "due_date, duration, estimated_time, has_project_attributes, "
+                        "id, ignore_non_working_days, lock_version, "
+                        "observed_in_versions, parent_display_id, parent_id, "
+                        "percentage_done, priority, project, project_phase, "
+                        "remaining_time, responsible, schedule_manually, spent_time, "
+                        "sprint, start_date, status, subject, target_versions, type, "
+                        "updated_at, version."
+                    ),
                     "title": "Select",
                 },
                 "confirm": {
@@ -3072,7 +3119,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "execute_query": {
-        "description_hash": "711495c47f1a36d2f9830b327f7e636a7c294c8bf0c1a8d160d6e1049e0e86db",
+        "description_hash": "681fe17f925256f8b68907be9fa017f07315566cf205939a1266624f3f03a881",
         "input_schema": {
             "properties": {
                 "query_id": {"title": "Query Id", "type": "integer"},
@@ -4031,7 +4078,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "get_work_packages": {
-        "description_hash": "43fd9c9772817af901b6fb43811c9f984121fcb3565bbc5d3aa6d7559099c3c7",
+        "description_hash": "18756448eea77a4587845753d469547c3aa63cc5cbfcb2c83c6a45037492453f",
         "input_schema": {
             "properties": {
                 "work_package_ids": {
@@ -4048,7 +4095,29 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
                 "select": {
                     "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
                     "default": None,
-                    "description": "Fields of each item's `work_package` to return; a requested unset field comes back as null. The item fields id, index, success come back whatever is selected; naming index, success, error changes nothing; with select, an item that has no work_package shows `work_package: null`, read `error`; `error` is there only when the item failed. Allowed: ancestors, ancestors_truncated, assignee, author, category, children, children_truncated, created_at, custom_comments, custom_comments_truncated, custom_fields, custom_fields_truncated, derived_due_date, derived_estimated_time, derived_percentage_done, derived_remaining_time, derived_start_date, description, description_length, description_truncated, display_id, due_date, duration, error, estimated_time, has_project_attributes, id, ignore_non_working_days, index, lock_version, observed_in_versions, parent_display_id, parent_id, percentage_done, priority, project, project_phase, remaining_time, responsible, schedule_manually, spent_time, sprint, start_date, status, subject, success, target_versions, type, updated_at, version.",
+                    "description": (
+                        "Fields of each item's `work_package` to return; a requested "
+                        "unset field comes back as null. The item fields id, index, "
+                        "success come back whatever is selected (a hide setting can "
+                        "still hide `id`); naming index, success, error selects no "
+                        "`work_package` field; with select, an item that has no "
+                        "work_package shows `work_package: null`, read `error`; `error` "
+                        "is there only when the item failed. Allowed: ancestors, "
+                        "ancestors_truncated, assignee, author, category, children, "
+                        "children_truncated, created_at, custom_comments, "
+                        "custom_comments_truncated, custom_fields, "
+                        "custom_fields_truncated, derived_due_date, "
+                        "derived_estimated_time, derived_percentage_done, "
+                        "derived_remaining_time, derived_start_date, description, "
+                        "description_length, description_truncated, display_id, "
+                        "due_date, duration, error, estimated_time, "
+                        "has_project_attributes, id, ignore_non_working_days, index, "
+                        "lock_version, observed_in_versions, parent_display_id, "
+                        "parent_id, percentage_done, priority, project, project_phase, "
+                        "remaining_time, responsible, schedule_manually, spent_time, "
+                        "sprint, start_date, status, subject, success, target_versions, "
+                        "type, updated_at, version."
+                    ),
                     "title": "Select",
                 },
             },
@@ -6224,7 +6293,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "list_work_packages": {
-        "description_hash": "dc3c89c05af04a409ac0fffe2823299318e25d7bc8ded8281f43a1d41b329698",
+        "description_hash": "0864104cff38fdc1b3ca8725aeb158dd953f0eb91816bef4fda6bc6cbfbe66a3",
         "input_schema": {
             "properties": {
                 "project": {

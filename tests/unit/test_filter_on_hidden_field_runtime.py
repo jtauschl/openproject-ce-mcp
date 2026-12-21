@@ -50,9 +50,9 @@ Handler = Callable[[httpx.Request], httpx.Response | None]
 MAX_CANNOT_CALL = 3
 
 
-def _settings(hidden: dict[str, tuple[str, ...]] | None = None):
+def _settings(hidden: dict[str, tuple[str, ...]] | None = None, read_projects: tuple[str, ...] = ("*",)):
     enabled = {group.read_attr: True for group in TOOL_GROUPS}
-    settings = _base_settings(read_projects=("*",), write_projects=(), **enabled)
+    settings = _base_settings(read_projects=read_projects, write_projects=(), **enabled)
     return dataclasses.replace(settings, hidden_fields=hidden or {})
 
 
@@ -65,24 +65,29 @@ async def _call(
     supply: bool = True,
     value: Any = None,
     handler: Handler | None = None,
+    read_projects: tuple[str, ...] = ("*",),
+    startup: list[str] | None = None,
 ) -> tuple[Exception | None, int]:
     """The exception the call raised (or None) and the number of requests the server saw after start-up. A `value`
-    replaces the one of `VALUE`, and a `handler` answers the requests it knows before the generic fake does."""
+    replaces the one of `VALUE`, and a `handler` answers the requests it knows before the generic fake does. The
+    paths of the start-up requests are appended to `startup` when it is given."""
     function = _TOOL_FUNCTIONS[tool]
     seen: list[str] = []
 
     def serve(request: httpx.Request) -> httpx.Response:
-        seen.append(request.url.path)
         answered = handler(request) if handler else None
         return answered if answered is not None else _serve_in_the_readable_project(request)
 
-    client = OpenProjectClient(
-        _settings(hidden),
-        transport=httpx.MockTransport(
-            serving_projects(serve, [(READABLE, "demo", "Demo"), (FOREIGN, "foreign", "Foreign")])
-        ),
-    )
+    answer = serving_projects(serve, [(READABLE, "demo", "Demo"), (FOREIGN, "foreign", "Foreign")])
+
+    def record_then_answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return answer(request)
+
+    client = OpenProjectClient(_settings(hidden, read_projects), transport=httpx.MockTransport(record_then_answer))
     await client.initialize()
+    if startup is not None:
+        startup.extend(seen)
     seen.clear()
     given = {**arguments(function), **OVERRIDES.get(tool, {}), **EXTRA.get(tool, {})}
     if supply:
@@ -139,6 +144,50 @@ async def test_a_hidden_field_refuses_the_filter_before_any_request(
     assert baseline_requests >= 1, "the visible baseline reached no server: the scan would pass without a request"
     assert isinstance(refusal, ToolInputError), repr(refusal)
     assert str(refusal) == _refusal_text(entity, field, parameter)
+    assert requests == 0, f"{requests} request(s) went out before the refusal"
+
+
+# The fixtures of these tools answer with a record in a project outside the one-project read scope below, so their
+# visible baseline is refused for the scope, not for the filter.
+OUTSIDE_THE_RESTRICTED_SCOPE = frozenset(
+    {
+        "list_recurring_meeting_occurrences",
+        "list_time_entries",
+        "list_work_package_attachments",
+        "list_work_package_available_relation_candidates",
+    }
+)
+
+
+@pytest.mark.asyncio
+async def test_the_recorder_sees_the_project_index_read_of_a_restricted_read_scope() -> None:
+    """Positive control: the requests of the tests below are counted at the transport, so a read of the project
+    index must show up in that count; a recorder placed behind the helper that answers the index would miss it."""
+    startup: list[str] = []
+    tool, parameter = next(row for row in sorted(EXPECTED) if row[0] not in OUTSIDE_THE_RESTRICTED_SCOPE)
+    await _call(tool, parameter, None, with_project=False, read_projects=("demo",), startup=startup)
+
+    assert "/api/v3/projects" in startup
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "parameter", "entity", "field", "with_project"),
+    [case for case in CASES if case[0] not in OUTSIDE_THE_RESTRICTED_SCOPE],
+)
+async def test_a_hidden_field_refuses_the_filter_before_the_project_index_is_read_too(
+    tool: str, parameter: str, entity: str, field: str, with_project: bool
+) -> None:
+    """A read allowlist that names a project makes the client scan the project index at start-up and again when it
+    is stale; the refusal must come before that read as well, so the requests are counted at the transport."""
+    restricted = ("demo",)
+    baseline_error, _ = await _call(tool, parameter, None, with_project=with_project, read_projects=restricted)
+    refusal, requests = await _call(
+        tool, parameter, {entity: (field,)}, with_project=with_project, read_projects=restricted
+    )
+
+    assert baseline_error is None, repr(baseline_error)
+    assert isinstance(refusal, ToolInputError), repr(refusal)
     assert requests == 0, f"{requests} request(s) went out before the refusal"
 
 
