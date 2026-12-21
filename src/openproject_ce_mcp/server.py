@@ -15,6 +15,7 @@ from mcp.server.mcpserver import MCPServer
 from . import __version__
 from .client import OpenProjectClient, with_instance_page_limit
 from .config import ConfigError, Settings, configure_logging, legacy_env_warnings
+from .http_server import HttpSettings, TokenClientPool, selected_transport, serve_http
 from .strict_mcpserver import StrictMCPServer, verify_strict_dispatch
 from .tools import register_tools
 
@@ -107,6 +108,14 @@ class AppContext:
     client: OpenProjectClient
 
 
+@dataclass(slots=True)
+class HttpAppContext:
+    """The HTTP transport's lifespan context: no shared client, only the per-token pool."""
+
+    settings: Settings
+    token_pool: TokenClientPool
+
+
 async def open_context(settings: Settings) -> AppContext:
     """The client for the configured settings, capped to the instance's API page size."""
     effective = await with_instance_page_limit(settings)
@@ -115,10 +124,16 @@ async def open_context(settings: Settings) -> AppContext:
     return AppContext(settings=effective, client=client)
 
 
-def create_app(settings: Settings) -> StrictMCPServer:
+def create_app(settings: Settings, *, token_pool: TokenClientPool | None = None) -> StrictMCPServer:
+    """The MCP server. With `token_pool` (HTTP transport) no shared client is opened: every tool call
+    uses the client of its caller's own token; the pool's owner closes it."""
+
     @asynccontextmanager
-    async def app_lifespan(_: MCPServer) -> AsyncIterator[AppContext]:
+    async def app_lifespan(_: MCPServer) -> AsyncIterator[AppContext | HttpAppContext]:
         configure_logging(settings.log_level)
+        if token_pool is not None:
+            yield HttpAppContext(settings=settings, token_pool=token_pool)
+            return
         context = await open_context(settings)
         client = context.client
         try:
@@ -171,15 +186,54 @@ def _run_server() -> None:
         print(f"[WARN] {warning}", file=sys.stderr)
 
     try:
-        settings = Settings.from_env()
+        transport = selected_transport(os.environ)
+        http_settings = HttpSettings.from_env(os.environ) if transport == "http" else None
+        settings = Settings.from_env(require_api_token=transport == "stdio")
     except ConfigError as exc:
         raise _SettingsError(str(exc)) from exc
+    if http_settings is not None:
+        _run_http_server(settings, http_settings)
+        return
     app = create_app(settings)
     # Fails loudly at startup if a future `mcp` SDK upgrade changes how
     # MCPServer.call_tool is wired into request dispatch, instead of silently
     # letting StrictMCPServer's validation go dark. See strict_mcpserver.py.
     asyncio.run(verify_strict_dispatch(app))
     app.run(transport="stdio")
+
+
+def _run_http_server(settings: Settings, http_settings: HttpSettings) -> None:
+    if os.environ.get("OPENPROJECT_API_TOKEN"):
+        print(
+            "[WARN] OPENPROJECT_API_TOKEN is ignored by the HTTP transport: every caller "
+            "authenticates with their own OpenProject API token as a bearer token.",
+            file=sys.stderr,
+        )
+    if settings.attachment_root:
+        print(
+            "[WARN] OPENPROJECT_ATTACHMENT_ROOT is set: over HTTP, every authenticated caller can "
+            "upload files from that directory on this server's filesystem.",
+            file=sys.stderr,
+        )
+    if http_settings.host not in ("127.0.0.1", "localhost", "::1") and not http_settings.allowed_hosts:
+        print(
+            "[WARN] Listening on a non-loopback address without OPENPROJECT_MCP_ALLOWED_HOSTS; "
+            "terminate TLS at a reverse proxy and never expose this port over plain HTTP.",
+            file=sys.stderr,
+        )
+    pool = TokenClientPool(
+        settings,
+        max_clients=http_settings.max_clients,
+        token_cache_seconds=http_settings.token_cache_seconds,
+        client_idle_seconds=http_settings.client_idle_seconds,
+    )
+    app = create_app(settings, token_pool=pool)
+
+    async def _serve() -> None:
+        await verify_strict_dispatch(app)
+        await serve_http(app, pool, http_settings, log_level=settings.log_level)
+
+    asyncio.run(_serve())
 
 
 def _build_parser() -> argparse.ArgumentParser:

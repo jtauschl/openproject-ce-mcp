@@ -40,6 +40,7 @@ from .client import (
     TransportError,
     tool_call,
 )
+from .http_server import bearer_token
 from .presentation import ContentBundle, _to_payload
 from .tool_errors import ToolCallError, ToolInputError
 
@@ -157,8 +158,21 @@ def register_selected_tools(
 
 
 def _client_from_context(ctx: Context) -> OpenProjectClient:
+    """The OpenProject client this tool call runs with.
+
+    stdio: the one client of the configured OPENPROJECT_API_TOKEN. HTTP: the client of the caller's
+    own token, read from this request's Authorization header (the HTTP middleware has already
+    authenticated it). A request without one never gets a client: there is no fallback identity."""
     app_context = cast(Any, ctx.request_context.lifespan_context)
-    return app_context.client
+    pool = getattr(app_context, "token_pool", None)
+    if pool is None:
+        return app_context.client
+    request = getattr(ctx.request_context, "request", None)
+    headers = getattr(request, "headers", None)
+    token = bearer_token(headers.get("authorization") if headers is not None else None)
+    if token is None:
+        raise AuthenticationError("No OpenProject API token on this request.")
+    return pool.client_for(token)
 
 
 # Stable, machine-readable category prefixes so a calling agent can branch on the

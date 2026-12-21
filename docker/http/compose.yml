@@ -1,0 +1,47 @@
+# Runs the MCP server next to an existing OpenProject Docker installation, with
+# Caddy terminating HTTPS in front of it. Copy .env.example to .env first.
+#
+#   docker compose -f docker/http/compose.yml --env-file docker/http/.env up -d --build
+#
+# Clients then connect to https://${MCP_DOMAIN}/mcp with
+#   Authorization: Bearer <their own OpenProject API token>
+services:
+  openproject-mcp:
+    build:
+      context: ../..
+      dockerfile: docker/http/Dockerfile
+    restart: unless-stopped
+    environment:
+      OPENPROJECT_BASE_URL: ${OPENPROJECT_BASE_URL}
+      # Only the reverse proxy below may use this Host header.
+      OPENPROJECT_MCP_ALLOWED_HOSTS: ${MCP_DOMAIN}
+      OPENPROJECT_MCP_FORWARDED_ALLOW_IPS: "*"
+      OPENPROJECT_LOG_LEVEL: ${OPENPROJECT_LOG_LEVEL:-INFO}
+      # Write scopes and project allowlists: see docs/configuration.md.
+      OPENPROJECT_READ_PROJECTS: ${OPENPROJECT_READ_PROJECTS:-*}
+      OPENPROJECT_WRITE_PROJECTS: ${OPENPROJECT_WRITE_PROJECTS:-}
+    # No published port: only Caddy reaches it.
+    expose: ["8000"]
+    networks: [mcp, openproject]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["443:443", "80:80"]
+    environment:
+      MCP_DOMAIN: ${MCP_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks: [mcp]
+
+networks:
+  mcp: {}
+  # The network of the OpenProject compose project (`docker network ls`);
+  # lets OPENPROJECT_BASE_URL point at the OpenProject container directly.
+  openproject:
+    external: true
+    name: ${OPENPROJECT_DOCKER_NETWORK:-openproject_default}
+
+volumes:
+  caddy_data: {}
