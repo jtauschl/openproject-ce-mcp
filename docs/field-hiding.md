@@ -66,7 +66,8 @@ the sharpest case: with the address hidden from every result, the rows that matc
 A parameter whose default selects (marked "always": the current year, `upcoming`) is refused whether or not the
 caller passes it. A parameter the caller must give names a container and is not refused: the `project` of
 `list_categories` and `list_project_memberships`, the user of the schedule tools; a row that the caller recognises
-elsewhere by its id is tied to that container. A container whose membership the server decides through other
+elsewhere by its id is tied to that container. The `project` of `list_capabilities` is required unless `capability_id`
+is given and is refused while the capability `context` is hidden, whichever of the two is passed. A container whose membership the server decides through other
 records applies the owners of the list that selects the same records: `get_project_work_package_context` returns null
 `available_versions` and `available_versions_truncated` while an owner of the `list_versions` row is hidden. It leaves
 out every form entry of a version type while such an owner or the version `status` is hidden (the entries of open
@@ -101,8 +102,9 @@ that does:
 A column whose value the row shows under its own field (project, category, version for the name, the names of the
 users and the sprint, the phase, which the row leaves out while it is inactive) is decided by the work package
 setting. Not
-covered: the order of a list the caller does not choose (the sort by the work package `id` and the default
-order, see [Order of a list](#order-of-a-list)), and a name, login or display id that the caller types as a reference.
+covered: the default order of a list, which the caller does not choose, the explicit sort by the work package `id`,
+which in ascending order equals the default order and in descending order reverses it, so either direction shows nothing the unsorted list does not (see
+[Order of a list](#order-of-a-list)), and a name, login or display id that the caller types as a reference.
 
 `execute_query` runs the filters, the sort and the group-by that the saved query stores, so the same rule is applied
 to that stored definition on every page, before any row of the page is read and before a result is returned: a
@@ -173,11 +175,12 @@ by group membership) are refused while `group` `members` is hidden, whatever the
 A list the caller does not sort comes back in the order the server gives it, and a list that keeps only some
 records keeps them by that order. The order follows a member that a hide setting can hide (`id`, `position`, the
 journal `version`, a start time). The hide setting does not cover it: the order and the cut by it show which record
-comes before another, never the value of the member, so the rule is the same for every list and no list is refused
-for it. What a caller chooses is judged: the `sort_by` and `group_by` of the work package and project lists, the
+comes before another and not the value of the member itself, except where the order is a count (the journal `version`
+and a `position` that counts from 1, below), so the rule is the same for every list and no list is refused
+for it. What a caller chooses is judged: the `sort_by` and `group_by` of the work package list, the `sort_by` of the project list, the
 `filter` of the occurrences and the sort of a saved query are refused when they use a hidden field. A sort by a
-column that no result field stands for, the work package `id` among them, is not judged; the `id` sort is the default
-order, so it shows nothing the unsorted list does not. The project sorts `latest_activity_at`, `required_disk_space`
+column that no result field stands for, the work package `id` among them, is not judged; the ascending `id` sort is the default
+order and the descending one reverses it, so neither shows anything the unsorted list does not. The project sorts `latest_activity_at`, `required_disk_space`
 and `project_phase_<id>` order by values other entities show and are refused while a field that shows one is hidden
 (the `updated_at` of a project, a work package, a time entry or a meeting, the `file_size_bytes` of an attachment,
 the `active` flag and the definition of a phase). A value no field shows cannot be hidden and so closes no sort: the timestamps of
@@ -189,11 +192,12 @@ The lists whose order follows a member other than the `id` are:
 - `position`: `list_statuses`, `list_priorities`, `list_types`, `list_time_entry_activities`,
   `list_project_phase_definitions`, `list_meeting_agenda_items`, `list_meeting_sections`;
 - `name`: `list_categories`;
-- `date`, `start_date` and `valid_from`: `list_non_working_days`, `list_user_non_working_times`,
-  `list_user_working_hours`;
+- `date`: `list_non_working_days`;
+- `start_date`: `list_user_non_working_times`;
+- `valid_from`: `list_user_working_hours`;
 - `start_time`: `list_recurring_meeting_occurrences` (the upcoming ones, of which the server keeps the first
-  `limit`, and adds the opened ones; `limit_reached` says the limit cut them and is read from the rows before a hide
-  setting applies, like the cut itself) and `list_work_package_meeting_agenda_items` (the start time of the
+  `limit`, and adds the opened ones; `limit_reached` says the limit was reached, so later ones may exist, and is read from the rows before a hide
+  setting applies, like the cut itself; the past ones come newest first by start time) and `list_work_package_meeting_agenda_items` (the start time of the
   meeting);
 - `action`, `principal` and `context`: `list_capabilities`;
 - the journal `version`: `get_work_package_activities` shows the most recent activity first and pages back through
@@ -248,8 +252,8 @@ name, hide the member in the setting of each entity that carries it:
 The `author` and `merged_by` of GitHub and GitLab records are accounts of those services, not people of the
 instance, and are not in the list. A write preview hides `firstName` for `firstname` and `lastName` for `lastname`, and
 both for `name`, because the server echoes the name it builds from the two parts; the reverse does not hold, as `name`
-has no key of its own in a write. `list_users` searches `name`, `login` and `email` and is refused for those three
-only: the search shows nothing beyond the visible `name`.
+has no key of its own in a write. `list_users` searches `name`, `login` and `email` and is refused while any of the three is hidden:
+the search matches all three, so it could show a hidden `login` or `email`.
 
 ## Project attributes
 
@@ -616,7 +620,7 @@ tool is about belongs to that record's entity.
   collection reads `<kind> (name withheld)` (`version`, `project`, `work package`, `category`, `custom option`,
   `budget`; any other collection, `placeholder_users` included, reads `record`), and a value that is no link reads
   `record (name withheld)`. The reference the server sent is never shown, in scope or not. A write preview of the
-  board still echoes the stored references of the filters whose field is visible, in or out of the read scope (a known
+  board, and the payload of a rejected or invalid write, still echo the stored references of the filters whose field is visible, in or out of the read scope (a known
   limit of every write preview, tracked on its own); the values of a filter are left out when its field is hidden, when a value holds the id of a hidden entity, when a custom field filter's group expansion is hidden, or when a value cannot be read.
 - **Every member of every result class that carries a record has a verdict**, read at the server's representer on the
   releases it names: its own column or link, a copy of its own id, a value of a second entity (the rules above), a
@@ -697,7 +701,7 @@ that the sentences are true.
 - The default order of a list follows the id unless [Order of a list](#order-of-a-list) names another member, and the
   occurrence list follows the working days of the instance. With semantic work package identifiers the default order
   of a work package list is the project identifier and the sequence number, which the `identifier` of a project and the
-  `display_id` of a work package show; an `id` sort, typed or stored in a saved query, equals that order and is judged
+  `display_id` of a work package show; an ascending `id` sort, typed or stored in a saved query, equals that order and a descending one reverses it; both are judged
   like the default order.
   <!-- limit: default-order-and-id-sort | default_order -->
 - The grouping of the costs of a work package by cost type (`get_work_package_costs_by_type`) decides which cost entries

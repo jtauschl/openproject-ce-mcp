@@ -420,15 +420,23 @@ async def test_a_linked_option_list_on_another_host_is_never_contacted() -> None
 
 
 @pytest.mark.asyncio
-async def test_the_copy_schema_is_the_schema_of_the_copy_form() -> None:
+async def test_the_copy_schema_is_the_copy_form_and_reads_no_linked_options() -> None:
+    schema = {
+        "customField1": {"name": "Effort", "type": "String"},
+        "customField2": {
+            "name": "Owner",
+            "type": "User",
+            "_links": {"allowedValues": {"href": "/api/v3/projects/6/available_assignees"}},
+        },
+    }
     paths: list[str] = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
         paths.append(request.url.path)
-        return httpx.Response(200, json=_form({"customField1": {"name": "Effort", "type": "String"}}), request=request)
+        return httpx.Response(200, json=_form(schema), request=request)
 
     async with _client(handler) as http_client:
         result = await _api(http_client).get_copy_schema(6, draft_payload={"name": "Copy"})
 
     assert paths == ["/api/v3/projects/6/copy/form"]
-    assert [field.key for field in result.fields] == ["customField1"]
+    assert [field.key for field in result.fields] == ["customField1", "customField2"]

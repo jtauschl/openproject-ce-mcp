@@ -865,8 +865,8 @@ def _validate_select(
     Returns the cleaned list of entity fields (or None). ``wrapper_row`` is the
     item row of a batch or bulk tool: the item's own fields come back whatever
     ``select`` says, so naming one is accepted rather than rejected as an
-    unknown entity field; a name that is no entity field changes nothing, one
-    that is also an entity field selects that entity field. The trimming wrapper
+    unknown entity field; a name that is no entity field selects no entity field, one
+    that is also an entity field selects it. The trimming wrapper
     (tools_runtime._normalize_select) reads the same ``select`` kwarg and
     applies it after the result resolves.
     """

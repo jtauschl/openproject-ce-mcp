@@ -346,6 +346,16 @@ def _planned(count: int) -> list[RecurringMeetingOccurrenceSummary]:
             False,
             id="opened ones do not count as computed",
         ),
+        *(
+            pytest.param(
+                [_occurrence(state, 7), *_planned(1)],
+                "upcoming",
+                2,
+                False,
+                id=f"{state} is an opened meeting, not a computed slot",
+            )
+            for state in ("draft", "in_progress", "closed")
+        ),
         pytest.param(
             [_occurrence("cancelled", 7), *_planned(1)],
             "upcoming",
@@ -359,7 +369,7 @@ def _planned(count: int) -> list[RecurringMeetingOccurrenceSummary]:
         pytest.param(_planned(5), "cancelled", 2, False, id="cancelled returns its full set"),
     ],
 )
-async def test_list_occurrences_says_when_the_limit_cut_the_upcoming_list(
+async def test_list_occurrences_says_when_the_limit_was_reached_by_the_computed_upcoming_ones(
     occurrences: list[RecurringMeetingOccurrenceSummary], filter_: str, limit: int | None, limit_reached: bool
 ) -> None:
     result = await _service(api=_FakeRecurringMeetingApi(occurrences=occurrences)).list_occurrences(

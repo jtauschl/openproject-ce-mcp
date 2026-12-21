@@ -1023,12 +1023,13 @@ class AttachmentContentOutcome:
 
 @dataclass(frozen=True)
 class AttachmentListWithImages:
-    """`list_work_package_attachments`' result when `include_images` is set.
+    """`list_work_package_attachments`' result, with `include_images` set or not.
 
     `list_result.images` already describes every attachment that was
-    considered (including the skipped ones and why); `included` carries only
-    the ones that actually produced bytes, in the same order, so the tool
-    layer can append their blocks without re-filtering. Not a `*ListResult`
+    considered (including the skipped ones and why); `included` is empty
+    without `include_images` and otherwise carries only the ones that
+    actually produced bytes, in the same order, so the tool layer can append
+    their blocks without re-filtering. Not a `*ListResult`
     itself (deliberately: it wraps one) and never serialized directly.
     """
 

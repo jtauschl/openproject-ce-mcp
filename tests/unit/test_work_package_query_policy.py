@@ -2,7 +2,7 @@
 
 Every sort and group column (`SORTABLE_FIELDS` and `GROUPABLE_FIELDS`) has an owner, an entry of the registry of open
 selectors, or a reason in `COLUMNS_WITHOUT_RESULT_FIELD` that says why no field shows its value or that the column
-equals the default order.
+shows no order the default order does not (ascending or descending).
 
 Stated boundary: the reasons and the owners are read from the policy tables, so a wrong owner reading is outside this
 file (the registry's probe covers the open columns only); the dispositions are checked for presence and for the
@@ -191,7 +191,7 @@ def test_the_custom_fields_hide_setting_of_work_packages_closes_every_custom_fie
 
 @pytest.mark.parametrize("hidden", [("project", "identifier"), ("work_package", "display_id")])
 @pytest.mark.parametrize("direction", ["asc", "desc"])
-def test_an_id_sort_is_the_default_order_and_stays_open_while_the_semantic_identifier_is_hidden(
+def test_an_id_sort_in_either_direction_stays_open_while_the_semantic_identifier_is_hidden(
     hidden: tuple[str, str], direction: str
 ) -> None:
     entity, field = hidden

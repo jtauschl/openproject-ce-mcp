@@ -49,8 +49,8 @@ licenses() {
 }
 
 # pip-audit is pinned because tools/check_vulnerabilities.py parses its JSON and a scanner that changes under it would
-# change what a green gate means. The lock and the declared floors are audited from their files, so no environment is
-# needed (--locked: the audited lock is the committed one, never a re-resolved copy); the floors are the only check that an install resolving to the oldest allowed version is free of advisories.
+# change what a green gate means. The lock and the declared floors are audited from their files, so pip-audit needs no environment of its
+# own (--locked: the audited lock is the committed one, never a re-resolved copy); the checker runs in the project environment because it imports `packaging`. The floors are the only check that an install resolving to the oldest allowed version is free of advisories.
 audit() {
     local scanner="uvx pip-audit@2.10.1"
     uv run --locked python tools/check_vulnerabilities.py --scanner "$scanner" lock uv.lock

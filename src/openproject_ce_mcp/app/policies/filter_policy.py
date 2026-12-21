@@ -6,7 +6,8 @@ their own policies for this (`project_query_policy`, `work_package_query_policy`
 other list. A parameter is a filter when it is optional on a list that also exists unfiltered; a
 parameter the caller must give (a container, a path, a record id) is not in the table unless the server decides
 the membership of the container through another record: what the argument names is then not all it selects
-(the versions and types of a project are such a container read, see `first_hidden_owner_of`). Pure, no I/O.
+(the versions and types of a project are such a container read, see `first_hidden_owner_of`), or it is the one
+that must be given when another is not (the `project` of `list_capabilities` without `capability_id`). Pure, no I/O.
 """
 
 from __future__ import annotations

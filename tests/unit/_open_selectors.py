@@ -237,7 +237,7 @@ for _member, _limit, _ticket, _reason in (
         None,
         "the default order of a list follows the id unless the docs name another member, and the occurrence list follows "
         "the working days of the instance; with semantic work package identifiers that id is the project identifier and "
-        "the sequence number, and an explicit id sort equals the default order",
+        "the sequence number, and an explicit id sort, ascending or descending, shows no order the default order does not",
     ),
     (
         "aggregate_groupings",

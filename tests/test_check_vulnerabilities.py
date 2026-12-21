@@ -275,7 +275,7 @@ def test_scan_returns_the_findings_once_per_package_and_id() -> None:
 
 
 def test_scan_fails_on_a_dependency_the_database_could_not_check() -> None:
-    entries = [{"name": "ghost", "version": "9.9", "skip_reason": "Dependency not found on PyPI"}]
+    entries = [{"name": "ghost", "skip_reason": "Dependency not found on PyPI"}]
 
     with pytest.raises(AuditError, match=r"ghost.*not found on PyPI"):
         check_vulnerabilities.scan(
@@ -350,6 +350,13 @@ def test_a_disposition_without_one_field_is_refused(field: str) -> None:
     text = "\n".join(line for line in DISPOSITIONS_TOML.splitlines() if not line.startswith(f"{field} ="))
 
     with pytest.raises(AuditError, match=field):
+        check_vulnerabilities.load_dispositions(text)
+
+
+def test_a_disposition_with_a_mistyped_scope_is_refused() -> None:
+    text = DISPOSITIONS_TOML.replace('scope = "lock"', 'scope = "lcok"')
+
+    with pytest.raises(AuditError, match=r"scope.*lcok"):
         check_vulnerabilities.load_dispositions(text)
 
 
@@ -481,6 +488,15 @@ def _main(
     return check_vulnerabilities.main(argv, run=run, today=TODAY)
 
 
+def test_a_mistyped_scope_argument_is_refused_by_the_parser(tmp_path: Path) -> None:
+    paths = _plant(tmp_path)
+
+    with pytest.raises(SystemExit) as raised:
+        _main("lock", paths["lock"], paths["dispositions"], scope="lcok")
+
+    assert raised.value.code == 2
+
+
 def test_a_clean_lock_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     paths = _plant(tmp_path)
 
@@ -586,7 +602,7 @@ def test_the_default_runner_executes_the_scanner_command(tmp_path: Path) -> None
 
 
 def test_a_pin_the_database_skipped_is_not_also_reported_missing() -> None:
-    entries = [{"name": "ghost", "version": "9.9", "skip_reason": "Dependency not found on PyPI"}]
+    entries = [{"name": "ghost", "skip_reason": "Dependency not found on PyPI"}]
 
     with pytest.raises(AuditError) as raised:
         check_vulnerabilities.scan(

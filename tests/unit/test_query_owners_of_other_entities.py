@@ -21,6 +21,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from _client_test_helpers import make_settings
@@ -180,27 +181,43 @@ async def test_the_list_and_search_tools_refuse_before_any_request(
     assert api.list_calls == [] and api.get_calls == [] and api.validate_create_calls == []
 
 
+def _count_reads_of_the_current_user(service: Any) -> list[int]:
+    """The read of the current user is a request of its own that the list and get counters do not see."""
+    reads: list[int] = []
+
+    async def current_user() -> SimpleNamespace:
+        reads.append(1)
+        return SimpleNamespace(id=1)
+
+    service._current_user = current_user
+    return reads
+
+
 @pytest.mark.asyncio
 async def test_list_my_open_is_refused_while_the_closed_flag_of_a_status_is_hidden() -> None:
     api = _FakeWorkPackageApi()
     service, _ = _service(api, settings=_hiding("status", "is_closed"))
+    reads_of_the_current_user = _count_reads_of_the_current_user(service)
 
     with pytest.raises(InvalidInputError) as refusal:
         await service.list_my_open()
 
     assert str(refusal.value) == _refusal("status", "is_closed", "filter", "open_only")
     assert api.list_calls == [] and api.get_calls == [] and api.validate_create_calls == []
+    assert reads_of_the_current_user == []
 
 
 @pytest.mark.asyncio
 async def test_the_same_calls_complete_while_nothing_is_hidden() -> None:
     api = _FakeWorkPackageApi()
     service, _ = _service(api)
+    reads_of_the_current_user = _count_reads_of_the_current_user(service)
 
     await service.list(open_only=True, version_status="open", group_by="priority")
     await service.list_my_open()
 
     assert len(api.list_calls) == 2
+    assert len(reads_of_the_current_user) == 1
 
 
 # --- a typed display id leaves a hidden display_id out of the result ------------------------------------------------

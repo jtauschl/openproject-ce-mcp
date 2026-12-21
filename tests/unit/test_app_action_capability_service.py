@@ -317,6 +317,22 @@ async def test_list_capabilities_checks_read_enabled() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("capability_id", [None, "update-project"])
+async def test_a_project_is_refused_while_the_capability_context_is_hidden_with_or_without_a_capability_id(
+    capability_id: str | None,
+) -> None:
+    settings = dataclasses.replace(make_settings(), hidden_fields={"capability": ("context",)})
+    api = _FakeActionCapabilityApi()
+    service = _service(api, settings=settings)
+
+    with pytest.raises(InvalidInputError, match="capability field 'context' is hidden .* \\('project'\\)"):
+        await service.list_capabilities(project="demo", capability_id=capability_id)
+
+    assert api.list_capabilities_calls == []
+    assert api.get_capability_calls == []
+
+
+@pytest.mark.asyncio
 async def test_capability_hidden_by_capability_scope_not_action_scope() -> None:
     """Regression test for the entity="capability" vs a same-named neighbor
     ("action") hide-field bug class (same bug class the runbook flags as

@@ -144,6 +144,21 @@ def _wp_write(*, state: m.WriteResultState) -> m.WorkPackageWriteResult:
     )
 
 
+def _wp_write_failed(*, state: m.WriteResultState) -> m.WorkPackageWriteResult:
+    """A validation failure as the service builds it: not ready, the errors set, no detail, no work package yet."""
+    return m.WorkPackageWriteResult(
+        action="create",
+        state=state,
+        ready=False,
+        message="invalid",
+        work_package_id=None,
+        project="Demo",
+        payload={"subject": "x", "description": {"format": "markdown", "raw": "long text"}},
+        validation_errors={"type": ["Type is invalid."]},
+        result=None,
+    )
+
+
 # ── _returns_trimmable ────────────────────────────────────────────────────────
 
 
@@ -250,8 +265,8 @@ def test_rejected_and_invalid_writes_keep_payload() -> None:
     # Only "confirmed" drops payload -- the other two non-preview states
     # ("rejected"/"invalid", both validation-error outcomes) must keep it too,
     # same as "preview" above.
-    assert "payload" in _to_payload(_wp_write(state="rejected"))
-    assert "payload" in _to_payload(_wp_write(state="invalid"))
+    assert "payload" in _to_payload(_wp_write_failed(state="rejected"))
+    assert "payload" in _to_payload(_wp_write_failed(state="invalid"))
 
 
 def test_bulk_drops_nested_item_payload_on_confirm() -> None:
@@ -363,6 +378,8 @@ def test_batch_read_select_trims_nested_work_package_fields() -> None:
     out = _to_payload(_batch_read(), select=frozenset({"id", "subject"}))
     row = out["results"][0]
     assert sorted(row["work_package"]) == ["id", "subject"]
+    assert row["work_package"]["id"] == 5
+    assert row["id"] == 5
     # wrapper fields survive whatever select says when they have a value and are
     # not hidden; error=None on this successful item is elided.
     assert sorted(row) == ["id", "index", "success", "work_package"]
@@ -377,7 +394,7 @@ def test_batch_read_select_with_only_wrapper_fields_keeps_the_full_work_package(
 
 def test_batch_read_select_id_selects_the_work_package_id() -> None:
     out = _to_payload(_batch_read(), select=frozenset({"id"}))
-    assert list(out["results"][0]["work_package"]) == ["id"]
+    assert out["results"][0]["work_package"] == {"id": 5}
 
 
 def test_batch_read_select_none_returns_full_detail() -> None:
@@ -393,6 +410,8 @@ def test_batch_read_select_skips_failed_items_without_crash() -> None:
     out = _to_payload(_batch_read(items=items), select=frozenset({"id", "subject"}))
     assert out["results"][1]["work_package"] is None
     assert out["results"][1]["error"] == "not found"
+    assert out["results"][1]["id"] == 6
+    assert out["results"][0]["work_package"]["id"] == 5
 
 
 def test_validate_select_rejects_unknown_field_for_work_package_detail() -> None:
@@ -435,6 +454,7 @@ def test_select_custom_fields_round_trips_through_batch_nested_work_package() ->
 
     row = out["results"][0]["work_package"]
     assert sorted(row) == ["custom_fields", "id"]
+    assert row["id"] == 5
     assert row["custom_fields"] == {"customField1": "Acme Corp"}
 
 
@@ -445,7 +465,9 @@ def test_returns_trimmable_true_for_batch_read() -> None:
 # ── select trims the nested result on bulk writes ────────────────────────────
 
 
-def _bulk_write(*, items=None) -> m.BulkWorkPackageWriteResult:
+def _bulk_write(
+    *, items=None, confirmed: bool = False, requires_confirmation: bool | None = None
+) -> m.BulkWorkPackageWriteResult:
     items = (
         items
         if items is not None
@@ -453,8 +475,8 @@ def _bulk_write(*, items=None) -> m.BulkWorkPackageWriteResult:
     )
     return m.BulkWorkPackageWriteResult(
         action="bulk_create",
-        confirmed=False,
-        requires_confirmation=True,
+        confirmed=confirmed,
+        requires_confirmation=not confirmed if requires_confirmation is None else requires_confirmation,
         total=len(items),
         succeeded=sum(1 for item in items if item.success),
         failed=sum(1 for item in items if not item.success),
@@ -470,7 +492,7 @@ def test_bulk_select_none_keeps_full_preview_payload() -> None:
 
 def _confirmed_bulk_write() -> m.BulkWorkPackageWriteResult:
     item = m.BulkWorkPackageItemResult(index=0, success=True, error=None, result=_wp_write(state="confirmed"))
-    return _bulk_write(items=[item])
+    return _bulk_write(items=[item], confirmed=True)
 
 
 def test_confirmed_bulk_item_never_returns_its_payload_even_when_selected() -> None:
@@ -485,6 +507,22 @@ def test_preview_bulk_item_returns_its_payload_when_selected() -> None:
     out = _to_payload(_bulk_write(), select=frozenset({"payload"}))
 
     assert out["items"][0]["result"] == {"payload": _wp_write(state="preview").payload}
+
+
+def test_a_preview_bulk_item_selecting_ready_omits_its_payload() -> None:
+    out = _to_payload(_bulk_write(), select=frozenset({"ready"}))
+
+    assert out["items"][0]["result"] == {"ready": True}
+
+
+@pytest.mark.parametrize("state", ["rejected", "invalid"])
+def test_a_rejected_or_invalid_bulk_item_returns_its_payload_when_selected(state: m.WriteResultState) -> None:
+    failed = _wp_write_failed(state=state)
+    item = m.BulkWorkPackageItemResult(index=0, success=False, error=failed.message, result=failed)
+
+    out = _to_payload(_bulk_write(items=[item], requires_confirmation=False), select=frozenset({"payload"}))
+
+    assert out["items"][0]["result"] == {"payload": failed.payload}
 
 
 def test_bulk_select_with_only_wrapper_fields_keeps_the_full_nested_result() -> None:

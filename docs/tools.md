@@ -77,9 +77,9 @@ than one target version — use `target_versions` explicitly instead, so a
 multi-version assignment is never silently collapsed to one or wiped by a call
 that only meant to touch the single-value field.
 
-All list tools are bounded. A list with `offset` pages until `next_offset` is null; the occurrences of a recurring
-meeting have no `offset` and say with `limit_reached` that the limit cut them. They return compact summaries — not
-raw OpenProject HAL payloads.
+A list either pages (a list with `offset` pages until `next_offset` is null), is cut by `limit` (the occurrences of a
+recurring meeting have no `offset`; `limit_reached` says the limit was reached, so later ones may exist), or returns its
+full set. They return compact summaries — not raw OpenProject HAL payloads.
 
 Responses are trimmed for context economy: list results omit the derivable
 `count`/`truncated` fields, and a confirmed write omits the echoed request
@@ -454,10 +454,12 @@ fields resolve by name rather than numeric ID:
 | Update, no optional fields (only the target work package's id) | 3 requests | 3 requests (no batch saving) |
 | Update, type + version + sprint by name, one custom field, closing status without explicit remaining time | `12 + L` requests | `6 + L` requests |
 
-`L` is the number of distinct, not-yet-cached `allowedValues` schema hrefs
-of the fields the batch's items set (e.g. a User-typed custom field's candidate
-list); a field no item sets is never read. `L` is data-dependent, with no fixed
-upper bound. A simpler mix of optional fields costs
+`L` is the number of requests that read the not-yet-cached `allowedValues`
+collections of the fields the batch's items set (e.g. a User-typed custom field's
+candidate list): one request per page the server returns, asked for 100 options
+per page until `total` is reached, so an empty collection costs one request and a
+server that serves smaller pages costs more; a field no item sets is never read.
+`L` is data-dependent, with no fixed upper bound. A simpler mix of optional fields costs
 less than the table's worked examples — e.g. update with just a type and
 version by name, no custom fields or status change, runs closer to `8 + L`
 first item / `4 + L` later items. Spreading a batch across multiple projects

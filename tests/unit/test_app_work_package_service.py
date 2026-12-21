@@ -2878,7 +2878,7 @@ async def test_bulk_update_passes_the_same_cache_but_each_item_gets_its_own_form
         confirm=False,
     )
 
-    assert len(api.validate_update_calls) >= 2
+    assert [ref for ref, _payload in api.validate_update_calls] == ["6", "6", "7", "7"]
     caches = [cache for _field, cache in api.field_options_calls]
     assert len(caches) == 2
     assert caches[0] is not None

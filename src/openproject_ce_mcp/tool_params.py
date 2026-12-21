@@ -17,6 +17,7 @@ from pydantic import ConfigDict, Field, with_config
 from pydantic.fields import FieldInfo
 from typing_extensions import Required, TypedDict
 
+from .app.policies.identity_fields import READ_IDENTITY_FIELDS
 from .presentation import nested_entity_field, wrapper_field_names
 from .tool_types import IdOrName
 
@@ -178,13 +179,17 @@ def select_field(
     hints = get_type_hints(wrapper_row)
     optional = [name for name in wrapper if type(None) in get_args(hints[name])]
     always = ", ".join(name for name in wrapper if name not in optional)
+    maskable = [name for name in wrapper if name in READ_IDENTITY_FIELDS.get(wrapper_row.__name__, {})]
+    maskable_note = (
+        f" (a hide setting can still hide {', '.join(f'`{name}`' for name in maskable)})" if maskable else ""
+    )
     no_ops = ", ".join(name for name in wrapper if name not in entity_fields)
     allowed = ", ".join(sorted(allowed_select_fields(row_type, wrapper_fields=frozenset(wrapper), unfilled=unfilled)))
     optional_names = ", ".join(f"`{name}`" for name in optional)
     return Field(
         description=(
             f"Fields of each item's `{entity_key}` to return; a requested unset field comes back as null. "
-            f"The item fields {always} come back whatever is selected; naming {no_ops} changes nothing; "
+            f"The item fields {always} come back whatever is selected{maskable_note}; naming {no_ops} selects no `{entity_key}` field; "
             f"with select, an item that has no {entity_key} shows `{entity_key}: null`, read {optional_names}; "
             f"{optional_names} is there only when the item failed. Allowed: {allowed}."
         )

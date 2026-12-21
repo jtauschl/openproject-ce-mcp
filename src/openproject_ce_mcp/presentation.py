@@ -89,8 +89,9 @@ def _to_payload(value: Any, *, select: frozenset[str] | None = None, elide_none:
     - **selected fields**: requesting a field via ``select`` guarantees its
       presence in the response, even when its value is ``None`` — see
       ``_select_fields``. This is how a caller distinguishes "unset" from
-      "not requested" for select-capable tools. Two exceptions: a hidden
-      field is absent, and the own fields of a batch/bulk item follow the
+      "not requested" for select-capable tools. Three exceptions: a hidden
+      field is absent, the ``payload`` of a confirmed write result is dropped
+      even when selected, and the own fields of a batch/bulk item follow the
       rule in ``_select_fields``.
 
     ``select`` is applied to the top-level row list — ``results`` for list reads,
@@ -215,14 +216,16 @@ def _select_fields(row: Any, select: frozenset[str], *, elide_none: bool) -> Any
     still emitted as an explicit ``null`` rather than being dropped, so that
     a caller who selected entity fields sees the item has none instead of a
     missing key it could read as trimmed away. A bulk write that was rejected
-    has an entity and keeps it. Naming a wrapper field changes nothing unless
-    the name is also an entity field, which then selects that entity field.
+    has an entity and keeps it. A name that is only a wrapper field selects no
+    entity field (the entity is kept in full); one that is also an entity field
+    selects that entity field.
 
     For the plain (non-nested) case below, a field named in ``select`` is
-    always emitted, even when its value is ``None`` — this is what lets a
+    emitted even when its value is ``None``, except a hidden field and the
+    ``payload`` of a confirmed write result — this is what lets a
     caller distinguish "this field is unset" from "this field was never
-    requested" for select-capable tools. Fields not in ``select``, or in
-    ``hidden``, are omitted entirely regardless of their value.
+    requested" for select-capable tools. Fields not in ``select``, in
+    ``hidden``, and that ``payload`` are omitted entirely regardless of their value.
 
     ``elide_none`` has no default, deliberately: it is a required, explicit
     parameter (not silently inherited from ``_to_payload``'s own default) so a

@@ -698,17 +698,44 @@ CLIENT_SITES: dict[tuple[str, str], dict[str, str]] = {
 }
 
 
+def _census_discrepancies(
+    found: dict[tuple[str, str], set[str]], written: dict[tuple[str, str], dict[str, str]]
+) -> list[str]:
+    problems = [f"site not written down: {key}" for key in sorted(set(found) - set(written))]
+    problems += [f"written site not found: {key}" for key in sorted(set(written) - set(found))]
+    for key in sorted(set(found) & set(written)):
+        for comparison in sorted(found[key] - set(written[key])):
+            problems.append(f"comparison not written down: {key} {comparison}")
+        for comparison in sorted(set(written[key]) - found[key]):
+            problems.append(f"written comparison not found: {key} {comparison}")
+    return problems
+
+
 def test_every_client_side_comparison_is_written_down_with_what_it_decides() -> None:
     found = {(tool, label): set(compares) for tool, label, compares in _read_sites()}
 
-    assert set(found) == set(CLIENT_SITES), (
-        sorted(set(found) - set(CLIENT_SITES)),
-        sorted(set(CLIENT_SITES) - set(found)),
-    )
+    assert _census_discrepancies(found, CLIENT_SITES) == []
     for key, written in CLIENT_SITES.items():
-        assert found[key] == set(written), (key, sorted(found[key] - set(written)), sorted(set(written) - found[key]))
         for comparison, decides in written.items():
             assert decides in KINDS or (key[0], decides) in EXPECTED, (key, comparison, decides)
+
+
+def test_the_census_reports_a_site_or_comparison_that_is_not_written_down() -> None:
+    found = {(tool, label): set(compares) for tool, label, compares in _read_sites()}
+    key = ("list_work_packages", "WorkPackageService.list")
+
+    assert _census_discrepancies({**found, ("list_planets", "PlanetService.list"): {"a == b"}}, CLIENT_SITES) == [
+        "site not written down: ('list_planets', 'PlanetService.list')"
+    ]
+    assert _census_discrepancies({**found, key: found[key] | {"extra == 1"}}, CLIENT_SITES) == [
+        f"comparison not written down: {key} extra == 1"
+    ]
+    assert _census_discrepancies({k: v for k, v in found.items() if k != key}, CLIENT_SITES) == [
+        f"written site not found: {key}"
+    ]
+    assert _census_discrepancies({**found, key: found[key] - {"value != []"}}, CLIENT_SITES) == [
+        f"written comparison not found: {key} value != []"
+    ]
 
 
 # A read tool that calls a client method of its own and no service: its parameters are classified above, and no
@@ -817,12 +844,6 @@ def _planted(method: str) -> list[str]:
 )
 def test_the_census_finds_each_planted_shape_of_a_client_side_filter(method: str, expected: list[str]) -> None:
     assert _planted(method) == expected
-
-
-def test_a_site_that_is_not_in_the_written_table_is_reported() -> None:
-    planted = {("list_planets", "PlanetService.list")}
-
-    assert planted - set(CLIENT_SITES) == planted
 
 
 def test_the_mechanisms_are_the_functions_of_the_pagination_module_that_take_a_list_or_a_callback() -> None:
