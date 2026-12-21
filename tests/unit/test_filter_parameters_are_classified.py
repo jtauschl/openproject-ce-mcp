@@ -600,7 +600,7 @@ KINDS = {
     "presence": "tells whether the caller set a parameter, selects nothing",
     "cut signal": "counts the rows of a cut list to say the cut may have left rows out, selects nothing",
     "scope": "the read allowlist of the record, not a parameter of the caller",
-    "deferred": "selects by a field that no policy guards yet (the inlined images are one)",
+    "deferred": "selects by a field that no policy guards yet",
 }
 CLIENT_SITES: dict[tuple[str, str], dict[str, str]] = {
     ("get_grid", "GridService.get"): {

@@ -59,7 +59,8 @@ async def execute_query(
     still filtered against this MCP's own OPENPROJECT_READ_PROJECTS allowlist
     before being returned, since the query itself executes with the API
     token's full server-side permissions. A query whose stored filter, sort or
-    group-by uses a hidden field is refused, naming the part, and returns no row.
+    group-by uses a hidden field is refused, naming the part, and returns no row. A filter whose values cannot be
+    read (a deleted user, a malformed `values` list) is refused while any field is hidden.
     """
     client = _client_from_context(ctx)
     safe_query_id = _validate_positive_int(query_id, field_name="query_id")

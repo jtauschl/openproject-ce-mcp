@@ -21,7 +21,7 @@ and 0.2.0 the first one published to PyPI.
 - **Breaking:** the status, type, priority, sprint, bucket and user sorts, `open_only`, `overdue_only`, `version_status`, `lft` and `include_images` follow the hiding of the entity that shows the value.
 - **Breaking:** the project sorts `latest_activity_at`, `required_disk_space` and `project_phase_<id>` follow the hiding of the entities whose values they order by.
 - **Breaking:** `execute_query` refuses a saved query whose filter, sort or group-by uses a hidden field, and `create_board` and `update_board` refuse to store one ([details](docs/field-hiding.md)).
-- **Breaking:** a saved query filter is refused when a value holds a hidden entity's id, uses an operator this server does not know, or is unreadable (a deleted user) while any field is hidden.
+- **Breaking:** with a field hidden, a saved query filter is refused for a hidden entity's id, an unknown operator or an unreadable value (a deleted user, a malformed `values` list).
 - **Breaking:** the `project` filter of `list_work_packages` and `search_work_packages` leaves out subprojects while the project hierarchy is hidden.
 - **Breaking:** `list_versions`, `list_sprints`, `list_types` and `list_query_filter_instance_schemas` refuse `project` while a field that shows the selected set, the project tree or its activity is hidden ([which](docs/field-hiding.md)); drop `project`.
 - **Breaking:** `get_project_work_package_context` returns null `available_versions` and leaves out version and `type` form entries while the fields that show those sets are hidden ([which](docs/field-hiding.md)); unhide the field to read them.
@@ -52,7 +52,7 @@ and 0.2.0 the first one published to PyPI.
 - `delete_user_working_hours` leaves out hidden fields in the schedule its preview and result show.
 - Write results no longer repeat a hidden field's value in identity fields, `target`, `payload` copies of ids or messages.
 - Hiding an attachment's `title` or `file_name` hides both: the title of an upload is its file name.
-- `create_work_package`, `create_subtask` and `bulk_create_work_packages` no longer copy a scheduled parent's dates into a child that names none; a parent with no dated child loses its span ([details](docs/tools.md#dates-of-a-work-package-created-under-a-parent)).
+- `create_work_package`, `create_subtask` and `bulk_create_work_packages` no longer copy an automatically scheduled parent's dates into a child that names none; with no dated child it loses its span ([details](docs/tools.md#dates-of-a-work-package-created-under-a-parent)).
 - Read results no longer repeat a hidden field's value outside its record (batch `id`, costs, attachments, `url`s, project copies, `ancestors` rows); batch items gain `index`.
 - Records the server sends without a name are labelled `Unnamed <kind>`, no longer with a text built from their id, which repeated a hidden `id`.
 - A project allowlist pattern matches the trimmed name of a project in every path, as it does in a list.
@@ -85,7 +85,7 @@ and 0.2.0 the first one published to PyPI.
 ### Security
 
 - Requires `mcp` 2.2 or later, the first release without five advisories (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv).
-- A redirect, absolute URL or link that leaves the instance's origin or `/api/v3` is refused; a redirect no longer replays a write body elsewhere.
+- A redirect, absolute URL or link outside the instance's origin or `/api/v3` is refused, except attachment-content download hops; no redirect replays a write body elsewhere.
 - **Breaking:** `OPENPROJECT_BASE_URL` with credentials in the URL is refused at startup; pass the token in `OPENPROJECT_API_TOKEN`.
 
 ## [0.4.5] - 2026-11-08
