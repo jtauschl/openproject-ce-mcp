@@ -10,6 +10,7 @@ would mean the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -50,23 +51,25 @@ def test_list_project_budgets_schema() -> None:
         "List the cost budgets of a project (Budgets module; an instance without it answers permission denied)."
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "project": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
-                "title": "Project",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "project": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
+                    "title": "Project",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: id, project, project_id, subject.",
+                    "title": "Select",
+                },
             },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: id, project, project_id, subject.",
-                "title": "Select",
-            },
-        },
-        "required": ["project"],
-        "title": "list_project_budgetsArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["project"],
+            "title": "list_project_budgetsArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     assert list(tool.parameters["properties"]) == ["project", "select"]

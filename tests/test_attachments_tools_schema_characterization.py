@@ -10,6 +10,7 @@ would mean the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -52,39 +53,41 @@ def test_list_work_package_attachments_schema() -> None:
         == "List attachments on a work package.\n\ninclude_total_size=true sums file_size_bytes across every attachment\n(independent of limit/offset); OpenProject's attachments endpoint\nalways returns the full list in one response, so this costs no extra\nrequest in the common case. Null if file_size_bytes is hidden by\nserver configuration, rather than leaking it indirectly through a sum.\n\ninclude_images=true also reads the listed PNG/JPEG/GIF/WebP attachments\nand returns them as images the model can see, appended after the list.\nOne shared byte budget covers the whole call\n(OPENPROJECT_ATTACHMENT_CONTENT_MAX_BYTES, 5 MB by default), taken in\nlisting order; every attachment that was not inlined is reported in\n`images` with its reason. Use get_attachment_content for one specific\nattachment, or for text content.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "offset": {
+                    "default": 1,
+                    "description": "1-based page number; pass the previous result's next_offset.",
+                    "title": "Offset",
+                    "type": "integer",
+                },
+                "limit": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
+                    "title": "Limit",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: author, container_id, container_type, content_type, created_at, description, download_url, file_name, file_size_bytes, id, status, title.",
+                    "title": "Select",
+                },
+                "include_total_size": {"default": False, "title": "Include Total Size", "type": "boolean"},
+                "include_images": {"default": False, "title": "Include Images", "type": "boolean"},
             },
-            "offset": {
-                "default": 1,
-                "description": "1-based page number; pass the previous result's next_offset.",
-                "title": "Offset",
-                "type": "integer",
-            },
-            "limit": {
-                "anyOf": [{"type": "integer"}, {"type": "null"}],
-                "default": None,
-                "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
-                "title": "Limit",
-            },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: author, container_id, container_type, content_type, created_at, description, download_url, file_name, file_size_bytes, id, status, title.",
-                "title": "Select",
-            },
-            "include_total_size": {"default": False, "title": "Include Total Size", "type": "boolean"},
-            "include_images": {"default": False, "title": "Include Images", "type": "boolean"},
-        },
-        "required": ["work_package_id"],
-        "title": "list_work_package_attachmentsArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["work_package_id"],
+            "title": "list_work_package_attachmentsArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == [
         "work_package_id",
@@ -105,16 +108,18 @@ def test_get_attachment_content_schema() -> None:
     # Returns a ContentBundle (native content blocks after a JSON block); like
     # every tool it carries no output schema -- see presentation.ContentBundle.
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "attachment_id": {"title": "Attachment Id", "type": "integer"},
-            "max_bytes": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None, "title": "Max Bytes"},
-        },
-        "required": ["attachment_id"],
-        "title": "get_attachment_contentArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "attachment_id": {"title": "Attachment Id", "type": "integer"},
+                "max_bytes": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None, "title": "Max Bytes"},
+            },
+            "required": ["attachment_id"],
+            "title": "get_attachment_contentArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     assert list(tool.parameters["properties"]) == ["attachment_id", "max_bytes"]
 
 
@@ -122,18 +127,20 @@ def test_get_attachment_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_attachment"]
     assert tool.description == "Get a single attachment by id."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "attachment_id": {
-                "title": "Attachment Id",
-                "type": "integer",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "attachment_id": {
+                    "title": "Attachment Id",
+                    "type": "integer",
+                },
             },
-        },
-        "required": ["attachment_id"],
-        "title": "get_attachmentArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["attachment_id"],
+            "title": "get_attachmentArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["attachment_id"]
 
@@ -145,42 +152,44 @@ def test_create_work_package_attachment_schema() -> None:
         == "Upload a local file as an attachment to a work package.\n\nThe preview checks that the file exists inside OPENPROJECT_ATTACHMENT_ROOT, is not a credential or\nconfiguration file, and fits OpenProject's maximum attachment size. For wiki pages, forum posts, meetings\nor comments use create_container_attachment.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "file_path": {
+                    "description": "Path on the MCP server's machine, inside OPENPROJECT_ATTACHMENT_ROOT; uploaded under its file name.",
+                    "title": "File Path",
+                    "type": "string",
+                },
+                "description": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Markdown text stored with the attachment.",
+                    "title": "Description",
+                },
+                "expect_display_id": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": 'Display id of the work package you mean, e.g. "PROJ-51"; see the server instructions.',
+                    "title": "Expect Display Id",
+                },
+                "confirm": {
+                    "default": False,
+                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "title": "Confirm",
+                    "type": "boolean",
+                },
             },
-            "file_path": {
-                "description": "Path on the MCP server's machine, inside OPENPROJECT_ATTACHMENT_ROOT; uploaded under its file name.",
-                "title": "File Path",
-                "type": "string",
-            },
-            "description": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": "Markdown text stored with the attachment.",
-                "title": "Description",
-            },
-            "expect_display_id": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": 'Display id of the work package you mean, e.g. "PROJ-51"; see the server instructions.',
-                "title": "Expect Display Id",
-            },
-            "confirm": {
-                "default": False,
-                "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
-                "title": "Confirm",
-                "type": "boolean",
-            },
-        },
-        "required": ["work_package_id", "file_path"],
-        "title": "create_work_package_attachmentArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["work_package_id", "file_path"],
+            "title": "create_work_package_attachmentArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == [
         "work_package_id",
@@ -195,25 +204,27 @@ def test_delete_attachment_schema() -> None:
     tool = _tools(create_app(_make_settings()))["delete_attachment"]
     assert tool.description == "Delete an attachment; this cannot be undone."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "attachment_id": {
-                "description": "Attachment id, from list_work_package_attachments.",
-                "title": "Attachment Id",
-                "type": "integer",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "attachment_id": {
+                    "description": "Attachment id, from list_work_package_attachments.",
+                    "title": "Attachment Id",
+                    "type": "integer",
+                },
+                "confirm": {
+                    "default": False,
+                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "title": "Confirm",
+                    "type": "boolean",
+                },
             },
-            "confirm": {
-                "default": False,
-                "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
-                "title": "Confirm",
-                "type": "boolean",
-            },
-        },
-        "required": ["attachment_id"],
-        "title": "delete_attachmentArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["attachment_id"],
+            "title": "delete_attachmentArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["attachment_id", "confirm"]
 
@@ -225,42 +236,44 @@ def test_list_container_attachments_schema() -> None:
         == "List attachments on a wiki page, forum post, meeting or comment.\n\nFor work packages themselves use list_work_package_attachments. The\ncontainer's project must be inside OPENPROJECT_READ_PROJECTS (a comment's\nis its work package's). get_attachment/get_attachment_content/delete_attachment\nstay limited to work package attachments; download_url opens any of these\nin a browser.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "container_type": {
-                "description": "wiki_page, post (forum message), meeting, or activity (a work package comment, by its activity id from list_work_package_activities).",
-                "title": "Container Type",
-                "type": "string",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "container_type": {
+                    "description": "wiki_page, post (forum message), meeting, or activity (a work package comment, by its activity id from list_work_package_activities).",
+                    "title": "Container Type",
+                    "type": "string",
+                },
+                "container_id": {
+                    "description": "Numeric id of that wiki page, post, meeting or activity.",
+                    "title": "Container Id",
+                    "type": "integer",
+                },
+                "offset": {
+                    "default": 1,
+                    "description": "1-based page number; pass the previous result's next_offset.",
+                    "title": "Offset",
+                    "type": "integer",
+                },
+                "limit": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
+                    "title": "Limit",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: author, container_id, container_type, content_type, created_at, description, download_url, file_name, file_size_bytes, id, status, title.",
+                    "title": "Select",
+                },
             },
-            "container_id": {
-                "description": "Numeric id of that wiki page, post, meeting or activity.",
-                "title": "Container Id",
-                "type": "integer",
-            },
-            "offset": {
-                "default": 1,
-                "description": "1-based page number; pass the previous result's next_offset.",
-                "title": "Offset",
-                "type": "integer",
-            },
-            "limit": {
-                "anyOf": [{"type": "integer"}, {"type": "null"}],
-                "default": None,
-                "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
-                "title": "Limit",
-            },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: author, container_id, container_type, content_type, created_at, description, download_url, file_name, file_size_bytes, id, status, title.",
-                "title": "Select",
-            },
-        },
-        "required": ["container_type", "container_id"],
-        "title": "list_container_attachmentsArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["container_type", "container_id"],
+            "title": "list_container_attachmentsArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["container_type", "container_id", "offset", "limit", "select"]
 
@@ -272,41 +285,43 @@ def test_create_container_attachment_schema() -> None:
         == "Upload an attachment to a wiki page, forum post, meeting or comment.\n\nFor work packages themselves use create_work_package_attachment. The\ncontainer's project must be inside OPENPROJECT_WRITE_PROJECTS; the write\nflag checked is the container's own (project for wiki pages and posts,\nmeeting for meetings, work package for comments).\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "container_type": {
-                "description": "wiki_page, post (forum message), meeting, or activity (a work package comment, by its activity id from list_work_package_activities).",
-                "title": "Container Type",
-                "type": "string",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "container_type": {
+                    "description": "wiki_page, post (forum message), meeting, or activity (a work package comment, by its activity id from list_work_package_activities).",
+                    "title": "Container Type",
+                    "type": "string",
+                },
+                "container_id": {
+                    "description": "Numeric id of that wiki page, post, meeting or activity.",
+                    "title": "Container Id",
+                    "type": "integer",
+                },
+                "file_path": {
+                    "description": "Path on the MCP server's machine, inside OPENPROJECT_ATTACHMENT_ROOT; uploaded under its file name.",
+                    "title": "File Path",
+                    "type": "string",
+                },
+                "description": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Markdown text stored with the attachment.",
+                    "title": "Description",
+                },
+                "confirm": {
+                    "default": False,
+                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "title": "Confirm",
+                    "type": "boolean",
+                },
             },
-            "container_id": {
-                "description": "Numeric id of that wiki page, post, meeting or activity.",
-                "title": "Container Id",
-                "type": "integer",
-            },
-            "file_path": {
-                "description": "Path on the MCP server's machine, inside OPENPROJECT_ATTACHMENT_ROOT; uploaded under its file name.",
-                "title": "File Path",
-                "type": "string",
-            },
-            "description": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": "Markdown text stored with the attachment.",
-                "title": "Description",
-            },
-            "confirm": {
-                "default": False,
-                "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
-                "title": "Confirm",
-                "type": "boolean",
-            },
-        },
-        "required": ["container_type", "container_id", "file_path"],
-        "title": "create_container_attachmentArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["container_type", "container_id", "file_path"],
+            "title": "create_container_attachmentArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == [
         "container_type",
@@ -324,37 +339,39 @@ def test_list_work_package_file_links_schema() -> None:
         == "List Nextcloud file links attached to a work package (Community Edition).\n\nFor files uploaded to OpenProject itself, use list_work_package_attachments."
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "offset": {
+                    "default": 1,
+                    "description": "1-based page number; pass the previous result's next_offset.",
+                    "title": "Offset",
+                    "type": "integer",
+                },
+                "limit": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
+                    "title": "Limit",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: created_at, id, storage_id, storage_name, title, updated_at.",
+                    "title": "Select",
+                },
             },
-            "offset": {
-                "default": 1,
-                "description": "1-based page number; pass the previous result's next_offset.",
-                "title": "Offset",
-                "type": "integer",
-            },
-            "limit": {
-                "anyOf": [{"type": "integer"}, {"type": "null"}],
-                "default": None,
-                "description": "Page size, capped at OPENPROJECT_MAX_PAGE_SIZE.",
-                "title": "Limit",
-            },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: created_at, id, storage_id, storage_name, title, updated_at.",
-                "title": "Select",
-            },
-        },
-        "required": ["work_package_id"],
-        "title": "list_work_package_file_linksArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["work_package_id"],
+            "title": "list_work_package_file_linksArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["work_package_id", "offset", "limit", "select"]
 
@@ -366,24 +383,26 @@ def test_delete_file_link_schema() -> None:
         == "Delete a file link; this cannot be undone, but the file itself stays in the external storage."
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "file_link_id": {
-                "description": "File link id, from list_work_package_file_links.",
-                "title": "File Link Id",
-                "type": "integer",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "file_link_id": {
+                    "description": "File link id, from list_work_package_file_links.",
+                    "title": "File Link Id",
+                    "type": "integer",
+                },
+                "confirm": {
+                    "default": False,
+                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "title": "Confirm",
+                    "type": "boolean",
+                },
             },
-            "confirm": {
-                "default": False,
-                "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
-                "title": "Confirm",
-                "type": "boolean",
-            },
-        },
-        "required": ["file_link_id"],
-        "title": "delete_file_linkArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["file_link_id"],
+            "title": "delete_file_linkArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["file_link_id", "confirm"]

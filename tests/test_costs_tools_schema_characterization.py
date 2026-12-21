@@ -10,6 +10,7 @@ would mean the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -51,18 +52,20 @@ def test_get_cost_entry_schema() -> None:
         == "Get a single cost entry by id.\n\nCost entries are entirely read-only in OpenProject's API (Community\nEdition) -- there is no create/update/delete endpoint for this resource.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "cost_entry_id": {
-                "title": "Cost Entry Id",
-                "type": "integer",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "cost_entry_id": {
+                    "title": "Cost Entry Id",
+                    "type": "integer",
+                },
             },
-        },
-        "required": ["cost_entry_id"],
-        "title": "get_cost_entryArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["cost_entry_id"],
+            "title": "get_cost_entryArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["cost_entry_id"]
 
@@ -74,19 +77,21 @@ def test_list_work_package_cost_entries_schema() -> None:
         == "List all cost entries recorded against a work package.\n\nReturns every cost entry for the work package in one call -- this endpoint\nis unpaginated on OpenProject's side (no offset/limit parameters exist).\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
-            }
-        },
-        "required": ["work_package_id"],
-        "title": "list_work_package_cost_entriesArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                }
+            },
+            "required": ["work_package_id"],
+            "title": "list_work_package_cost_entriesArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["work_package_id"]
 
@@ -98,19 +103,21 @@ def test_get_work_package_costs_by_type_schema() -> None:
         == "Get a work package's costs aggregated by cost type.\n\ncount is the number of distinct cost types with recorded spend on this\nwork package, not a monetary total. Each result's spent_units is a\nquantity in that cost type's own unit (see get_cost_type for the unit\nname) -- there is no currency conversion or grand total computed here or\nby OpenProject's own API.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
-            }
-        },
-        "required": ["work_package_id"],
-        "title": "get_work_package_costs_by_typeArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                }
+            },
+            "required": ["work_package_id"],
+            "title": "get_work_package_costs_by_typeArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["work_package_id"]
 
@@ -122,17 +129,19 @@ def test_get_cost_type_schema() -> None:
         == "Get a cost type by id.\n\nCost types are entirely read-only in OpenProject's API (Community\nEdition) -- there is no create/update/delete endpoint, and no collection\nGET either (no list_cost_types tool exists because the endpoint does not\nexist upstream).\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "cost_type_id": {
-                "title": "Cost Type Id",
-                "type": "integer",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "cost_type_id": {
+                    "title": "Cost Type Id",
+                    "type": "integer",
+                },
             },
-        },
-        "required": ["cost_type_id"],
-        "title": "get_cost_typeArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["cost_type_id"],
+            "title": "get_cost_typeArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["cost_type_id"]

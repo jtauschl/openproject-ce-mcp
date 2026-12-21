@@ -1,19 +1,26 @@
 """Tests for StrictMCPServer: unknown tool arguments must be rejected, not silently
 dropped by the SDK's default extra="ignore" argument-model validation.
 
-These drive calls through the real MCP protocol dispatch path (the low-level
-server's "tools/call" request handler), not by awaiting the raw Python tool
+These drive calls through the SDK's own client over its in-process transport
+(real serialization, real request loop), not by awaiting the raw Python tool
 function directly — a raw-function call would TypeError on an unknown kwarg,
 which is a different failure mode than the silent-drop bug being closed here.
+A value JSON cannot carry (NaN, Infinity) is driven through the public
+`call_tool`, because the client turns it into `null` before the server sees it.
 """
 
+import asyncio
+import io
 import logging
 from typing import Any
 
+import anyio
 import pytest
 from mcp import types
 from mcp.client import Client
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.stdio import stdio_server
+from mcp.shared.exceptions import MCPError
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from openproject_ce_mcp.config import Settings
@@ -39,15 +46,21 @@ def make_settings(**overrides) -> Settings:
 
 
 async def _dispatch(mcp: StrictMCPServer, name: str, arguments: dict[str, Any]) -> types.CallToolResult:
-    """Drive a tool call through the real low-level "tools/call" request handler."""
-    params = types.CallToolRequestParams(name=name, arguments=arguments)
-    entry = mcp._lowlevel_server.get_request_handler("tools/call")
-    assert entry is not None
-    return await entry.handler(None, params)
+    """Drive a tool call through the SDK client, as a stdio client of today does."""
+    async with Client(mcp, mode="legacy") as client:
+        return await client.call_tool(name, arguments)
 
 
 def _text(result: types.CallToolResult) -> str:
     return "".join(getattr(block, "text", "") for block in result.content)
+
+
+async def _rejection(mcp: StrictMCPServer, name: str, arguments: dict[str, Any]) -> str:
+    """The message of a call the server refuses; it bypasses the client, which turns NaN and
+    Infinity into `null` before the server sees them."""
+    with pytest.raises(ToolInputError) as raised:
+        await mcp.call_tool(name, arguments)
+    return str(raised.value)
 
 
 @pytest.fixture
@@ -211,13 +224,11 @@ async def test_dispatch_validation_log_does_not_leak_a_prior_calls_counters(
     never runs for this call. Without call_tool's own reset, a validation
     failure right after a call that left the counters non-empty/non-None
     would misattribute that PRIOR call's http_requests/project_scope/
-    policy_decision to this one. Currently masked by the real MCP SDK's
-    per-request task isolation (each dispatch gets a fresh ContextVar
-    context copy) -- this test drives both calls through the SAME task
-    (matching this file's own _dispatch helper, which calls the handler
-    directly rather than through the SDK's request-dispatch loop) to prove
-    the reset is genuinely local to call_tool, not borrowed from that
-    isolation."""
+    policy_decision to this one. The counters are set in the caller's task
+    before the dispatch; the in-process client runs the server in its own
+    task, which starts from a copy of that context, so the values reach the
+    server side. Only call_tool's own reset keeps them out of the log entry,
+    and that is what this test proves."""
     import logging
 
     from openproject_ce_mcp import http_request_counter, policy_observation
@@ -255,11 +266,8 @@ async def test_tool_schema_has_top_level_additional_properties_false(strict_mcp:
 async def test_unknown_argument_rejected_over_a_real_client_server_roundtrip(
     strict_mcp: StrictMCPServer, mode: str
 ) -> None:
-    """Complements the direct-dispatch tests above (which reach into SDK-internal
-    handler registries) with the SDK's own client: real serialization, real
-    request loop. Catches SDK changes to serialization/dispatch/middleware the
-    direct-dispatch tests cannot see. "legacy" is the initialize handshake
-    today's stdio clients use, "auto" the SDK's newer per-request path."""
+    """The same rejection over both client modes: "legacy" is the initialize
+    handshake today's stdio clients use, "auto" the SDK's newer per-request path."""
     async with Client(strict_mcp, mode=mode) as client:
         result = await client.call_tool("plain_tool", {"name": "World", "filters": ["x"]})
         assert result.is_error is True
@@ -283,7 +291,7 @@ async def test_unknown_argument_is_logged_as_a_caller_mistake_not_a_crash(
 # ── regression coverage for the two originally reported bugs ──────────────────
 
 
-async def test_list_work_packages_rejects_unknown_filters_argument() -> None:
+async def test_list_work_packages_rejects_unknown_filters_argument(offline_app_lifespan: list[str]) -> None:
     mcp = create_app(make_settings())
     result = await _dispatch(
         mcp,
@@ -301,7 +309,7 @@ async def test_list_work_packages_rejects_unknown_filters_argument() -> None:
     assert "filters" in _text(result)
 
 
-async def test_list_versions_rejects_unknown_page_argument() -> None:
+async def test_list_versions_rejects_unknown_page_argument(offline_app_lifespan: list[str]) -> None:
     mcp = create_app(make_settings())
     result = await _dispatch(mcp, "list_versions", {"project": "ENC", "page": 3})
     assert result.is_error is True
@@ -309,7 +317,7 @@ async def test_list_versions_rejects_unknown_page_argument() -> None:
     assert "page" in _text(result)
 
 
-async def test_search_work_packages_rejects_legacy_query_argument() -> None:
+async def test_search_work_packages_rejects_legacy_query_argument(offline_app_lifespan: list[str]) -> None:
     """v0.4.0 renamed the free-text parameter to `search`; a caller still using
     the v0.3.6 name `query` must now be rejected loudly instead of silently
     running an unfiltered/defaulted search."""
@@ -381,7 +389,7 @@ async def test_verify_strict_dispatch_raises_if_dispatch_not_enforced() -> None:
             return await super(StrictMCPServer, self).call_tool(name, arguments, context)
 
     mcp = _AlwaysPermissiveMCP("broken")
-    with pytest.raises(RuntimeError, match="StrictMCPServer self-test failed"):
+    with pytest.raises(RuntimeError, match="was not rejected by the live dispatch path"):
         await verify_strict_dispatch(mcp)
 
 
@@ -422,10 +430,32 @@ def typed_mcp() -> StrictMCPServer:
 async def test_a_non_finite_number_inside_an_untyped_container_is_rejected(
     typed_mcp: StrictMCPServer, extra: dict[str, Any]
 ) -> None:
-    result = await _dispatch(typed_mcp, "bag", {"extra": extra})
+    message = await _rejection(typed_mcp, "bag", {"extra": extra})
 
-    assert result.is_error is True
-    assert "NaN or Infinity" in _text(result)
+    assert "NaN or Infinity" in message
+    assert typed_mcp._test_calls == []  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("line", ['{"a": NaN}', '{"a": [1, Infinity]}', '{"a": -Infinity}'])
+async def test_the_stdio_transport_delivers_a_non_finite_number_and_the_server_refuses_it(
+    typed_mcp: StrictMCPServer, line: str
+) -> None:
+    request = (
+        '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", '
+        f'"params": {{"name": "bag", "arguments": {{"extra": {line}}}}}}}\n'
+    )
+    stdout = io.StringIO()
+    async with stdio_server(stdin=anyio.wrap_file(io.StringIO(request)), stdout=anyio.wrap_file(stdout)) as (
+        read,
+        write,
+    ):
+        received = await read.receive()
+        await write.aclose()
+
+    assert not isinstance(received, Exception)
+    arguments = received.message.params["arguments"]  # type: ignore[union-attr]
+    message = await _rejection(typed_mcp, "bag", arguments)
+    assert "NaN or Infinity" in message
     assert typed_mcp._test_calls == []  # type: ignore[attr-defined]
 
 
@@ -474,8 +504,6 @@ async def test_finite_numbers_inside_an_untyped_container_reach_the_tool(typed_m
         {"count": None},
         {"ratio": True},
         {"ratio": "1.5"},
-        {"ratio": float("nan")},
-        {"ratio": float("inf")},
         {"flag": "yes"},
         {"flag": "true"},
         {"flag": "false"},
@@ -497,6 +525,16 @@ async def test_a_mistyped_argument_is_rejected_before_the_tool_runs(
 
     assert result.is_error is True
     assert next(iter(arguments)) in _text(result)
+    assert typed_mcp._test_calls == []  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")], ids=repr)
+async def test_a_non_finite_typed_number_is_rejected_before_the_tool_runs(
+    typed_mcp: StrictMCPServer, value: float
+) -> None:
+    message = await _rejection(typed_mcp, "typed", {"ratio": value})
+
+    assert "ratio" in message
     assert typed_mcp._test_calls == []  # type: ignore[attr-defined]
 
 
@@ -565,6 +603,54 @@ async def test_verify_strict_dispatch_raises_if_argument_types_are_not_enforced(
 
     with pytest.raises(RuntimeError, match='the string "true" was accepted'):
         await verify_strict_dispatch(StrictMCPServer("lax"))
+
+
+async def test_verify_strict_dispatch_ends_a_hanging_probe_as_a_refusal_to_start() -> None:
+    class _Hanging(StrictMCPServer):
+        async def call_tool(self, name, arguments, context=None):  # type: ignore[override]
+            await asyncio.sleep(3600)
+
+    with pytest.raises(RuntimeError, match=r"StrictMCPServer self-test failed: .*did not answer within 0\.2 s"):
+        await verify_strict_dispatch(_Hanging("hanging"), timeout=0.2)
+
+
+async def test_verify_strict_dispatch_ends_a_failing_client_call_as_a_refusal_to_start() -> None:
+    """An error the client call raises (here a protocol error) leaves the client as an exception
+    group; the check must still raise its own RuntimeError, not leak the group."""
+
+    class _Failing(StrictMCPServer):
+        async def call_tool(self, name, arguments, context=None):  # type: ignore[override]
+            raise MCPError(-32602, "invalid params")
+
+    with pytest.raises(RuntimeError, match="StrictMCPServer self-test failed: the probe roundtrip raised"):
+        await verify_strict_dispatch(_Failing("failing"))
+
+
+async def test_verify_strict_dispatch_probes_the_class_it_is_given_without_touching_the_app() -> None:
+    seen: list[type] = []
+
+    class _Recording(StrictMCPServer):
+        async def call_tool(self, name, arguments, context=None):  # type: ignore[override]
+            seen.append(type(self))
+            return await super().call_tool(name, arguments, context)
+
+    app = _Recording("recording")
+    before = {tool.name for tool in app._tool_manager.list_tools()}
+    await verify_strict_dispatch(app)
+
+    assert seen == [_Recording, _Recording]
+    assert {tool.name for tool in app._tool_manager.list_tools()} == before
+
+
+def test_the_app_has_the_class_wiring_the_startup_check_covers() -> None:
+    """The self-check drives a throwaway server of the app's class, so what it cannot see must
+    not exist on the app: a different class, extensions, or middleware beyond the class default."""
+    app = create_app(make_settings())
+    bare = StrictMCPServer("bare")
+
+    assert type(app) is StrictMCPServer
+    assert app._extensions == []
+    assert [type(item) for item in app.middleware] == [type(item) for item in bare.middleware]
 
 
 _VALID_SAMPLE = {"integer": 1, "number": 1.0, "boolean": True, "string": "x", "array": [], "object": {}}

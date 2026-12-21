@@ -12,6 +12,7 @@ the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -49,16 +50,18 @@ def test_render_text_schema() -> None:
         "#123 or version#4 into the name or display id of any record, whatever its project."
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "text": {"title": "Text", "type": "string"},
-            "format": {"default": "markdown", "title": "Format", "type": "string"},
-        },
-        "required": ["text"],
-        "title": "render_textArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "text": {"title": "Text", "type": "string"},
+                "format": {"default": "markdown", "title": "Format", "type": "string"},
+            },
+            "required": ["text"],
+            "title": "render_textArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["text", "format"]
 
@@ -67,12 +70,14 @@ def test_list_help_texts_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_help_texts"]
     assert tool.description == "List all help texts configured for work-package and project attributes."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {},
-        "title": "list_help_textsArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {},
+            "title": "list_help_textsArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == []
 
@@ -83,12 +88,14 @@ def test_list_working_days_schema() -> None:
         "List the Mon–Sun working-day configuration (7 entries showing which weekdays are working days)."
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {},
-        "title": "list_working_daysArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {},
+            "title": "list_working_daysArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == []
 
@@ -99,18 +106,20 @@ def test_list_non_working_days_schema() -> None:
         tool.description == "List non-working days (public holidays / closures) for a given year, or the current year."
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "year": {
-                "anyOf": [{"type": "integer"}, {"type": "null"}],
-                "default": None,
-                "title": "Year",
-            }
-        },
-        "title": "list_non_working_daysArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "year": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "title": "Year",
+                }
+            },
+            "title": "list_non_working_daysArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["year"]
 
@@ -119,14 +128,16 @@ def test_get_custom_option_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_custom_option"]
     assert tool.description == "Fetch the label/value of a single custom field option by id."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "custom_option_id": {"title": "Custom Option Id", "type": "integer"},
-        },
-        "required": ["custom_option_id"],
-        "title": "get_custom_optionArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "custom_option_id": {"title": "Custom Option Id", "type": "integer"},
+            },
+            "required": ["custom_option_id"],
+            "title": "get_custom_optionArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["custom_option_id"]

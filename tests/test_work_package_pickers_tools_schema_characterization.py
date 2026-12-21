@@ -10,6 +10,7 @@ would mean the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -51,31 +52,33 @@ def test_list_available_assignees_schema() -> None:
         == "List the users and groups OpenProject accepts as assignee.\n\nPass work_package_id for an existing work package, or project for one not\ncreated yet -- exactly one of the two. The same principals are valid as\nresponsible (accountable).\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "project": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
+                    "title": "Project",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: email, id, name, type.",
+                    "title": "Select",
+                },
             },
-            "project": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
-                "title": "Project",
-            },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: email, id, name, type.",
-                "title": "Select",
-            },
-        },
-        "title": "list_available_assigneesArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "title": "list_available_assigneesArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["work_package_id", "project", "select"]
 
@@ -87,37 +90,39 @@ def test_list_work_package_available_relation_candidates_schema() -> None:
         == "List work packages that can be the other end of a new relation.\n\nquery: text matching subject, project, type, status or display identifier.\nBare digits match the internal id on older/classic-identifier instances,\nbut the project sequence number on 17.8+ with semantic identifiers;\nuse a subject substring for a version-independent search.\nrelation_type: only candidates valid for this relation (relates,\nduplicates, duplicated, blocks, blocked, precedes, follows, includes,\npartof, requires, required, parent, child) -- OpenProject leaves out e.g. a work package\nthat would create a cycle. Candidates in projects outside\nOPENPROJECT_READ_PROJECTS are left out.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "query": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "Query"},
+                "relation_type": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "title": "Relation Type",
+                },
+                "limit": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Maximum number of candidates, capped at OPENPROJECT_MAX_PAGE_SIZE. Not paged.",
+                    "title": "Limit",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: display_id, id, project, status, subject, type.",
+                    "title": "Select",
+                },
             },
-            "query": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "Query"},
-            "relation_type": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "default": None,
-                "title": "Relation Type",
-            },
-            "limit": {
-                "anyOf": [{"type": "integer"}, {"type": "null"}],
-                "default": None,
-                "description": "Maximum number of candidates, capped at OPENPROJECT_MAX_PAGE_SIZE. Not paged.",
-                "title": "Limit",
-            },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: display_id, id, project, status, subject, type.",
-                "title": "Select",
-            },
-        },
-        "required": ["work_package_id"],
-        "title": "list_work_package_available_relation_candidatesArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["work_package_id"],
+            "title": "list_work_package_available_relation_candidatesArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["work_package_id", "query", "relation_type", "limit", "select"]
 

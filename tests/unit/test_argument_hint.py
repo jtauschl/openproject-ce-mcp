@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from mcp import types
+from mcp.client import Client
 from test_tool_contract_snapshot import _all_scopes_enabled_settings, _live_catalog
 
 from openproject_ce_mcp.argument_hint import suggest_argument
@@ -16,10 +17,8 @@ from openproject_ce_mcp.server import create_app
 
 
 async def _dispatch(mcp: Any, name: str, arguments: dict[str, Any]) -> types.CallToolResult:
-    params = types.CallToolRequestParams(name=name, arguments=arguments)
-    entry = mcp._lowlevel_server.get_request_handler("tools/call")
-    assert entry is not None
-    return await entry.handler(None, params)
+    async with Client(mcp, mode="legacy") as client:
+        return await client.call_tool(name, arguments)
 
 
 def _text(result: types.CallToolResult) -> str:
@@ -186,7 +185,7 @@ def test_every_plural_id_argument_is_a_list(live_tools: dict[str, Any]) -> None:
     ],
 )
 async def test_the_rejection_names_the_closest_allowed_argument(
-    tool: str, arguments: dict[str, Any], unknown: str
+    tool: str, arguments: dict[str, Any], unknown: str, offline_app_lifespan: list[str]
 ) -> None:
     mcp = create_app(_all_scopes_enabled_settings())
 
@@ -201,22 +200,14 @@ async def test_the_rejection_names_the_closest_allowed_argument(
 
 
 @pytest.mark.asyncio
-async def test_a_rejected_call_sends_no_request(monkeypatch: pytest.MonkeyPatch) -> None:
-    import httpx
-
-    sent: list[httpx.Request] = []
-
-    async def _record(self: httpx.AsyncClient, request: httpx.Request, **kwargs: Any) -> httpx.Response:
-        sent.append(request)
-        raise AssertionError("a rejected call must not reach the network")
-
-    monkeypatch.setattr(httpx.AsyncClient, "send", _record)
+async def test_a_rejected_call_reaches_neither_the_tool_nor_the_network(offline_app_lifespan: list[str]) -> None:
     mcp = create_app(_all_scopes_enabled_settings())
 
-    result = await _dispatch(mcp, "get_work_package", {"id": "TST-1"})
+    result = await _dispatch(mcp, "get_work_package", {"work_package_id": "TST-1", "unexpected": 1})
 
     assert result.is_error is True
-    assert sent == []
+    assert _text(result).startswith("[VALIDATION_FAILED] Unknown argument(s) for tool 'get_work_package': unexpected")
+    assert offline_app_lifespan == []
 
 
 def test_the_renamed_argument_is_required_and_the_old_one_is_gone(live_tools: dict[str, Any]) -> None:

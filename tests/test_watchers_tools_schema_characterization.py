@@ -10,6 +10,7 @@ would mean the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -48,25 +49,27 @@ def test_list_work_package_watchers_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_work_package_watchers"]
     assert tool.description == "List watchers of a work package."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: id, login, name.",
+                    "title": "Select",
+                },
             },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: id, login, name.",
-                "title": "Select",
-            },
-        },
-        "required": ["work_package_id"],
-        "title": "list_work_package_watchersArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["work_package_id"],
+            "title": "list_work_package_watchersArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["work_package_id", "select"]
 
@@ -78,33 +81,35 @@ def test_set_work_package_watcher_schema() -> None:
         == "Add/remove a watcher on a work package.\n\nwatching=true adds the watcher; watching=false removes it. The two\npreviews are NOT symmetric: watching=true's preview looks up and returns\nthe user's summary (result is populated; whether the user already watches\nis not checked); watching=false's preview makes no extra lookup and always\nreturns result=null.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "work_package_id": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
-                "title": "Work Package Id",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "work_package_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": 'Work package id (e.g. 952) or display id (e.g. "PROJ-51"), not the bare number 51.',
+                    "title": "Work Package Id",
+                },
+                "user_id": {"title": "User Id", "type": "integer"},
+                "watching": {"title": "Watching", "type": "boolean"},
+                "expect_display_id": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": 'Display id of the work package you mean, e.g. "PROJ-51"; see the server instructions.',
+                    "title": "Expect Display Id",
+                },
+                "confirm": {
+                    "default": False,
+                    "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
+                    "title": "Confirm",
+                    "type": "boolean",
+                },
             },
-            "user_id": {"title": "User Id", "type": "integer"},
-            "watching": {"title": "Watching", "type": "boolean"},
-            "expect_display_id": {
-                "anyOf": [{"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": 'Display id of the work package you mean, e.g. "PROJ-51"; see the server instructions.',
-                "title": "Expect Display Id",
-            },
-            "confirm": {
-                "default": False,
-                "description": "false: preview only, nothing changes. true: applies it; get the user's approval of the preview first.",
-                "title": "Confirm",
-                "type": "boolean",
-            },
-        },
-        "required": ["work_package_id", "user_id", "watching"],
-        "title": "set_work_package_watcherArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["work_package_id", "user_id", "watching"],
+            "title": "set_work_package_watcherArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == [
         "work_package_id",

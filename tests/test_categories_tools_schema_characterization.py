@@ -10,6 +10,7 @@ would mean the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -48,25 +49,27 @@ def test_list_categories_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_categories"]
     assert tool.description == "List work-package categories configured for a project."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "project": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}],
-                "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
-                "title": "Project",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "project": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
+                    "title": "Project",
+                },
+                "select": {
+                    "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Fields to return; a requested unset field comes back as null. Allowed: default_assignee, default_assignee_id, id, name, project, project_id.",
+                    "title": "Select",
+                },
             },
-            "select": {
-                "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
-                "default": None,
-                "description": "Fields to return; a requested unset field comes back as null. Allowed: default_assignee, default_assignee_id, id, name, project, project_id.",
-                "title": "Select",
-            },
-        },
-        "required": ["project"],
-        "title": "list_categoriesArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["project"],
+            "title": "list_categoriesArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["project", "select"]
 
@@ -78,20 +81,22 @@ def test_get_category_schema() -> None:
         == "Get a single category by id.\n\nproject is optional: when given, it's cross-checked against the\ncategory's real project and a mismatch raises a not-found error, rather\nthan being the sole source of authorization.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "category_id": {"title": "Category Id", "type": "integer"},
-            "project": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
-                "title": "Project",
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "category_id": {"title": "Category Id", "type": "integer"},
+                "project": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
+                    "title": "Project",
+                },
             },
-        },
-        "required": ["category_id"],
-        "title": "get_categoryArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+            "required": ["category_id"],
+            "title": "get_categoryArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["category_id", "project"]

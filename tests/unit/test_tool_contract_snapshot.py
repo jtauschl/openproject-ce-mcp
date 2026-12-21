@@ -71,6 +71,7 @@ import hashlib
 from typing import Any
 
 import pytest
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp import tools
@@ -8280,7 +8281,9 @@ def test_tool_contract_unchanged(name: str, live_catalog: dict[str, Any]) -> Non
     tool = live_catalog[name]
     expected = TOOL_CONTRACT_SNAPSHOT[name]
 
-    assert tool.input_schema == expected["input_schema"], f"{name}: inputSchema changed"
+    assert without_generated_titles(tool.input_schema) == without_generated_titles(expected["input_schema"]), (
+        f"{name}: inputSchema changed"
+    )
     assert tool.output_schema == expected["output_schema"], f"{name}: output schema changed"
     annotations = tool.annotations.model_dump(by_alias=True, exclude_none=True) if tool.annotations else None
     assert annotations == expected["annotations"], f"{name}: annotations changed"

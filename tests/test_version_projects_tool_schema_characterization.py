@@ -10,6 +10,7 @@ would mean the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -54,6 +55,6 @@ def test_list_version_projects_schema() -> None:
     assert tool.output_schema is None
     assert list(tool.parameters["properties"]) == ["version_id", "offset", "limit", "select"]
     assert tool.parameters["required"] == ["version_id"]
-    assert tool.parameters["properties"]["version_id"] == {"title": "Version Id", "type": "integer"}
+    assert without_generated_titles(tool.parameters)["properties"]["version_id"] == {"type": "integer"}
     assert tool.parameters["properties"]["select"]["description"].startswith("Fields to return;")
     assert tool.parameters["additionalProperties"] is False

@@ -10,6 +10,7 @@ would mean the move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -51,12 +52,14 @@ def test_list_statuses_schema() -> None:
         == "List all available work package statuses.\n\nRead-only: statuses cannot be created or modified via the OpenProject API\n(Community Edition); configure them in the web admin UI.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {},
-        "title": "list_statusesArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {},
+            "title": "list_statusesArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == []
 
@@ -65,12 +68,14 @@ def test_list_priorities_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_priorities"]
     assert tool.description == "List all available work package priorities."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {},
-        "title": "list_prioritiesArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {},
+            "title": "list_prioritiesArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == []
 
@@ -82,18 +87,20 @@ def test_list_types_schema() -> None:
         == "List all available work package types, optionally filtered by project.\n\nRead-only: types cannot be created or modified via the OpenProject API\n(Community Edition); configure them in the web admin UI.\n"
     )
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "project": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
-                "title": "Project",
-            }
-        },
-        "title": "list_typesArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "project": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
+                    "title": "Project",
+                }
+            },
+            "title": "list_typesArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["project"]

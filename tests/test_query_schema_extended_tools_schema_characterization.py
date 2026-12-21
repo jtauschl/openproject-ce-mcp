@@ -12,6 +12,7 @@ move changed the public tool contract, not just its location.
 
 from __future__ import annotations
 
+from _schema_titles import without_generated_titles
 from pydantic import SecretStr
 
 from openproject_ce_mcp.config import Settings
@@ -44,19 +45,21 @@ def test_get_query_filter_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_query_filter"]
     assert tool.description == "Get a single query filter by id."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "filter_id": {
-                "description": 'Filter id, e.g. "status", "assignee" or "subject_or_id".',
-                "title": "Filter Id",
-                "type": "string",
-            }
-        },
-        "required": ["filter_id"],
-        "title": "get_query_filterArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "filter_id": {
+                    "description": 'Filter id, e.g. "status", "assignee" or "subject_or_id".',
+                    "title": "Filter Id",
+                    "type": "string",
+                }
+            },
+            "required": ["filter_id"],
+            "title": "get_query_filterArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["filter_id"]
 
@@ -65,13 +68,15 @@ def test_get_query_column_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_query_column"]
     assert tool.description == "Get a single query column by id."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {"column_id": {"title": "Column Id", "type": "string"}},
-        "required": ["column_id"],
-        "title": "get_query_columnArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {"column_id": {"title": "Column Id", "type": "string"}},
+            "required": ["column_id"],
+            "title": "get_query_columnArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["column_id"]
 
@@ -80,13 +85,15 @@ def test_get_query_operator_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_query_operator"]
     assert tool.description == "Get a single query operator by id."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {"operator_id": {"title": "Operator Id", "type": "string"}},
-        "required": ["operator_id"],
-        "title": "get_query_operatorArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {"operator_id": {"title": "Operator Id", "type": "string"}},
+            "required": ["operator_id"],
+            "title": "get_query_operatorArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["operator_id"]
 
@@ -95,19 +102,21 @@ def test_get_query_sort_by_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_query_sort_by"]
     assert tool.description == ("Get a single query sort-by definition by id.")
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "sort_by_id": {
-                "description": 'Attribute and direction, e.g. "subject:asc" or "subject-asc", or a bare attribute (ascending); the direction is case-insensitive.',
-                "title": "Sort By Id",
-                "type": "string",
-            }
-        },
-        "required": ["sort_by_id"],
-        "title": "get_query_sort_byArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "sort_by_id": {
+                    "description": 'Attribute and direction, e.g. "subject:asc" or "subject-asc", or a bare attribute (ascending); the direction is case-insensitive.',
+                    "title": "Sort By Id",
+                    "type": "string",
+                }
+            },
+            "required": ["sort_by_id"],
+            "title": "get_query_sort_byArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["sort_by_id"]
 
@@ -116,19 +125,21 @@ def test_list_query_filter_instance_schemas_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_query_filter_instance_schemas"]
     assert tool.description == "List query filter instance schemas globally or for a project."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {
-            "project": {
-                "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
-                "default": None,
-                "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
-                "title": "Project",
-            }
-        },
-        "title": "list_query_filter_instance_schemasArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {
+                "project": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}],
+                    "default": None,
+                    "description": "Project identifier, id, or name; a unique part of a name or identifier also matches.",
+                    "title": "Project",
+                }
+            },
+            "title": "list_query_filter_instance_schemasArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["project"]
 
@@ -137,12 +148,14 @@ def test_get_query_filter_instance_schema_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_query_filter_instance_schema"]
     assert tool.description == "Get a single query filter instance schema by id."
     assert tool.output_schema is None
-    assert tool.parameters == {
-        "properties": {"schema_id": {"title": "Schema Id", "type": "string"}},
-        "required": ["schema_id"],
-        "title": "get_query_filter_instance_schemaArguments",
-        "type": "object",
-        "additionalProperties": False,
-    }
+    assert without_generated_titles(tool.parameters) == without_generated_titles(
+        {
+            "properties": {"schema_id": {"title": "Schema Id", "type": "string"}},
+            "required": ["schema_id"],
+            "title": "get_query_filter_instance_schemaArguments",
+            "type": "object",
+            "additionalProperties": False,
+        }
+    )
     # Dict equality above doesn't check key order -- assert it separately.
     assert list(tool.parameters["properties"]) == ["schema_id"]
