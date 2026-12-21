@@ -44,6 +44,7 @@ and 0.2.0 the first one published to PyPI.
 
 ### Fixed
 
+- `openproject-ce-mcp doctor --help` describes what the command checks and what its exit status means.
 - The server starts again with `mcp` 2.4.0 on Python 3.11 and newer: the startup self-check of strict argument validation now runs through the SDK client.
 - A built-in key such as `subject` or `parent` in `custom_fields` is refused; a custom field comment follows its field's hide setting on writes.
 - `get_project_work_package_context` and `get_project_admin_context` no longer list the definition of a hidden custom field or of its comment.

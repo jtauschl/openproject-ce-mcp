@@ -201,6 +201,16 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "doctor",
         help="Diagnose MCP setup and connectivity issues.",
+        description=(
+            "Check how your MCP clients are set up to run this server. For every OpenProject "
+            "entry in the config files of Claude Code, Claude Desktop, VS Code, Codex and Cursor, "
+            "doctor builds the environment that client would pass, validates the OPENPROJECT_* "
+            "settings the way the server does at startup, checks the command, tests the connection "
+            "to the instance and previews the tools that would register. Without any client entry "
+            "it checks the process environment instead. It takes no options. "
+            "Exit status 1 when an entry that counts has a [FAIL], otherwise 0."
+        ),
+        epilog="To change the setup, run 'openproject-ce-mcp configure'; 'openproject-ce-mcp configure --help' lists its options.",
     )
     return parser
 

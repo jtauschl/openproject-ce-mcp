@@ -1,5 +1,7 @@
 """Tests for dynamic tool registration in create_app()."""
 
+import re
+
 import pytest
 from _doctor_test_helpers import own_server_binary
 
@@ -632,20 +634,62 @@ def test_main_doctor_help_prints_help_not_runs_checks(monkeypatch, capsys) -> No
     """Regression test: doctor --help should show help, not run diagnostics."""
     import openproject_ce_mcp.server as srv
 
+    def _no_diagnostics() -> int:
+        raise AssertionError("doctor --help ran the diagnostics")
+
+    monkeypatch.setattr("openproject_ce_mcp.doctor.run_doctor", _no_diagnostics)
     monkeypatch.setattr(srv.sys, "argv", ["openproject-ce-mcp", "doctor", "--help"])
-    try:
+    with pytest.raises(SystemExit) as exc:
         srv.main()
-    except SystemExit as exc:
-        assert exc.code == 0
+    assert exc.value.code == 0
 
     out = capsys.readouterr().out
-    # Should show argparse help for doctor subcommand
     assert "usage:" in out
     assert "doctor" in out
-    # Should NOT run actual diagnostics
-    assert "Running OpenProject MCP diagnostics" not in out
-    assert "[OK]" not in out
-    assert "[FAIL]" not in out
+
+
+def _rendered_help(monkeypatch, capsys, *argv: str) -> str:
+    import openproject_ce_mcp.server as srv
+
+    def _must_not_run(*_args: object) -> int:
+        raise AssertionError("a help render started the server or the diagnostics")
+
+    monkeypatch.setattr(srv, "_run_server", _must_not_run)
+    monkeypatch.setattr("openproject_ce_mcp.doctor.run_doctor", _must_not_run)
+    monkeypatch.setenv("COLUMNS", "200")  # argparse wraps at hyphens: a narrow terminal would split a name
+    monkeypatch.setattr(srv.sys, "argv", ["openproject-ce-mcp", *argv])
+    with pytest.raises(SystemExit) as exc:
+        srv.main()
+    assert exc.value.code == 0
+    return capsys.readouterr().out
+
+
+def _subcommand_names() -> list[str]:
+    import argparse
+
+    import openproject_ce_mcp.server as srv
+
+    (subparsers,) = (a for a in srv._build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+    return sorted(subparsers.choices)
+
+
+@pytest.mark.parametrize("name", _subcommand_names())
+def test_every_subcommand_help_describes_the_command(name, monkeypatch, capsys) -> None:
+    """The first block after the usage lines is prose about the command, not a section heading."""
+    out = _rendered_help(monkeypatch, capsys, name, "--help")
+    match = re.match(r"usage:[^\n]*(?:\n [^\n]*)*\n\n(?P<first_block>[^\n]+(?:\n[^\n]+)*)\n\n", out)
+    assert match, f"unexpected help layout for {name!r}:\n{out}"
+    assert not re.fullmatch(r"\S[^\n]*:", match["first_block"].split("\n")[0]), (
+        f"the help of {name!r} has no description before its first section:\n{out}"
+    )
+
+
+def test_doctor_help_says_what_it_checks_and_what_the_exit_status_means(monkeypatch, capsys) -> None:
+    out = " ".join(_rendered_help(monkeypatch, capsys, "doctor", "--help").split())
+    assert "OPENPROJECT_* settings" in out
+    assert "tests the connection" in out
+    assert "Exit status 1 when an entry that counts has a [FAIL], otherwise 0" in out
+    assert "openproject-ce-mcp configure --help" in out
 
 
 # ── legacy env-var warnings at real server startup ───────────────────────────────
