@@ -46,7 +46,9 @@ python3 -m venv .venv
 
 Before pushing, run the full gate: `./dev ci` (lint, types, tests with the
 coverage gate, build). Besides `uv`, it needs `shellcheck`, `shfmt` 3.15.0
-and `actionlint` on your `PATH`. `./dev test` runs the unit tests alone.
+and `actionlint` on your `PATH`. `./dev test` runs the unit tests alone. Run the
+tests from a git checkout: an unpacked sdist is not supported, because some
+tests read `.github/`, `docker/`, `tools/` and `dev`, which the sdist does not ship.
 
 **Unit tests** (no network — run against `httpx` mocks):
 
