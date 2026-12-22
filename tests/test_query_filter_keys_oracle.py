@@ -20,7 +20,7 @@ from pathlib import Path
 import op_sources
 import pytest
 
-from openproject_ce_mcp.app.policies import stored_filter_operators
+from openproject_ce_mcp.app.policies import stored_filter_names, stored_filter_operators
 from openproject_ce_mcp.app.policies.hidden_fields import CUSTOM_FIELD_FORMAT_OWNERS
 from openproject_ce_mcp.app.policies.stored_filter_operator_reads import (
     KEY_DEPENDENT_OPERATORS,
@@ -427,3 +427,183 @@ needs_sources = pytest.mark.skipif(
 @needs_sources
 def test_the_snapshot_is_what_the_sources_say() -> None:
     assert qfk.build(SNAPSHOT["pins"]) == SNAPSHOT
+
+
+# --- the names and the value model of a stored filter ------------------------------------------------------------------
+
+# Written by hand from the sources (`principal_base_filter.rb` includes `MeValueFilterMixin`; the user format of a custom
+# field includes `MeValueFilter`), not read from the snapshot they check.
+ME_KEYS = {"assignee", "assigneeOrGroup", "author", "responsible", "sharedWithUser", "watcher", "customField<N>"}
+# Id-valued types whose values are not ids: the boolean filters (`BooleanFilter` mixin, `BooleanList` strategy) and the
+# storage hosts (`filter_column` is `host`).
+SCALAR_LIST_EXAMPLES = {
+    "isMilestone",
+    "sharedWithMe",
+    "backlogInbox",
+    "bcfIssueAssociated",
+    "storageUrl",
+    "linkableToStorageUrl",
+}
+ID_EXAMPLES = {
+    "assignee",
+    "author",
+    "status",
+    "version",
+    "targetVersion",
+    "project",
+    "type",
+    "priority",
+    "parent",
+    "storage",
+    "linkableToStorage",
+    "customField<N>",
+}
+SCALAR_EXAMPLES = {"subject", "dueDate", "percentageDone", "search", "createdAt", "manualSort", "description"}
+
+
+def test_the_shipped_names_module_is_the_snapshot() -> None:
+    assert qfk.NAMES_MODULE.read_text() == qfk.render_names_module(SNAPSHOT)
+    assert stored_filter_names.API_NAME_OF_SPELLING == qfk.spellings(SNAPSHOT)
+
+
+def test_every_filter_of_the_snapshot_has_exactly_one_value_model() -> None:
+    ids, scalars = stored_filter_names.ID_VALUED_KEYS, stored_filter_names.SCALAR_VALUED_KEYS
+
+    assert not ids & scalars
+    assert ids | scalars == set(FILTERS)
+
+
+def test_the_value_model_of_the_known_filters() -> None:
+    ids, scalars = stored_filter_names.ID_VALUED_KEYS, stored_filter_names.SCALAR_VALUED_KEYS
+
+    assert ID_EXAMPLES <= ids
+    assert SCALAR_LIST_EXAMPLES | SCALAR_EXAMPLES <= scalars
+
+
+def test_the_keys_that_accept_me_are_the_principal_filters_and_the_custom_field_filter() -> None:
+    assert stored_filter_names.ME_VALUED_KEYS == ME_KEYS
+
+
+@pytest.mark.parametrize(
+    ("spelling", "api"),
+    [
+        ("assigned_to", "assignee"),
+        ("assigned_to_id", "assignee"),
+        ("assignee", "assignee"),
+        ("author", "author"),
+        ("status", "status"),
+        ("status_id", "status"),
+        ("version_id", "version"),
+        ("target_version_id", "targetVersion"),
+        ("manual_sort", "manualSort"),
+        ("sprint_id", "sprint"),
+        ("percentageDone", "percentageDone"),
+    ],
+)
+def test_a_spelling_the_server_stores_maps_to_the_api_name(spelling: str, api: str) -> None:
+    assert stored_filter_names.API_NAME_OF_SPELLING[spelling] == api
+
+
+def test_a_spelling_two_filters_share_stops_the_generator() -> None:
+    mutated = json.loads(json.dumps(SNAPSHOT))
+    mutated["filters"]["newFilter"] = {**FILTERS["author"], "ar_key": "assigned_to_id"}
+
+    with pytest.raises(qfk.SpellingCollisionError):
+        qfk.spellings(mutated)
+
+
+def test_a_filter_of_a_type_nobody_classified_stops_the_generator() -> None:
+    with pytest.raises(qfk.UnclassifiedFilterError):
+        qfk.value_model("newFilter", {"type": "geo_point", "boolean": False})
+
+
+def test_a_filter_is_scalar_only_where_every_release_says_so() -> None:
+    ids = {"type": "list", "boolean": False}
+    boolean = {"type": "list", "boolean": True}
+
+    assert qfk._shared_value_model("newFilter", [ids, boolean]) == "id"
+    assert qfk._shared_value_model("newFilter", [boolean, ids]) == "id"
+    assert qfk._shared_value_model("newFilter", [boolean, boolean]) == "scalar"
+
+
+def test_a_filter_accepts_me_only_where_every_release_says_so() -> None:
+    assert qfk._shared_accepts_me("newFilter", [{"accepts_me": True}, {"accepts_me": False}]) is False
+    assert qfk._shared_accepts_me("newFilter", [{"accepts_me": False}, {"accepts_me": True}]) is False
+    assert qfk._shared_accepts_me("newFilter", [{"accepts_me": True}, {"accepts_me": True}]) is True
+    assert qfk._shared_accepts_me(qfk.CUSTOM_FIELD_PATTERN, [{"accepts_me": False}]) is True
+
+
+def test_every_type_the_snapshot_holds_is_classified_by_the_generator() -> None:
+    types = {entry["type"] for api, entry in FILTERS.items() if api != qfk.CUSTOM_FIELD_PATTERN}
+
+    assert types <= qfk.ID_VALUED_TYPES | qfk.SCALAR_VALUED_TYPES
+
+
+def test_the_text_filters_of_an_id_valued_type_each_name_their_source() -> None:
+    assert set(qfk.SCALAR_LIST_KEYS) <= set(FILTERS)
+    assert all(reason for reason in qfk.SCALAR_LIST_KEYS.values())
+    assert {
+        api
+        for api, entry in FILTERS.items()
+        if entry["value_model"] == "scalar" and entry["type"] in qfk.ID_VALUED_TYPES
+    } == (SCALAR_LIST_EXAMPLES)
+
+
+def test_the_extractor_reads_the_boolean_and_me_traits_through_mixins_and_strategies(checkout: Path) -> None:
+    base = "app/models/queries/work_packages/filter"
+    _write(
+        checkout,
+        "app/models/queries/work_packages.rb",
+        "module Queries::WorkPackages\n"
+        "  ::Queries::Register.register(Query) do\n"
+        "    filter Filter::FlagFilter\n"
+        "    filter Filter::StrategyFilter\n"
+        "    filter Filter::PrincipalFilter\n"
+        "    filter Filter::PlainFilter\n"
+        "  end\n"
+        "end\n",
+    )
+    _write(
+        checkout,
+        f"{base}/flag_filter.rb",
+        "class Queries::WorkPackages::Filter::FlagFilter\n  include Queries::Filters::Shared::BooleanFilter\nend\n",
+    )
+    _write(
+        checkout,
+        f"{base}/strategy_filter.rb",
+        "class Queries::WorkPackages::Filter::StrategyFilter\n  def type_strategy\n"
+        "    ::Queries::Filters::Strategies::BooleanList.new self\n  end\nend\n",
+    )
+    _write(
+        checkout,
+        f"{base}/principal_filter.rb",
+        "class Queries::WorkPackages::Filter::PrincipalFilter\n"
+        "  include Queries::WorkPackages::Filter::MeValueFilterMixin\nend\n",
+    )
+    _write(checkout, f"{base}/plain_filter.rb", "class Queries::WorkPackages::Filter::PlainFilter\nend\n")
+    _write(
+        checkout,
+        f"{base}/me_value_filter_mixin.rb",
+        "module Queries::WorkPackages::Filter::MeValueFilterMixin\n  include Queries::Filters::Shared::MeValueFilter\nend\n",
+    )
+    _write(
+        checkout,
+        "app/models/queries/filters/shared/me_value_filter.rb",
+        "module Queries::Filters::Shared::MeValueFilter\nend\n",
+    )
+    _write(
+        checkout,
+        "app/models/queries/filters/shared/boolean_filter.rb",
+        "module Queries::Filters::Shared::BooleanFilter\nend\n",
+    )
+
+    filters = qfk.read_filters(checkout)["filters"]
+
+    assert {
+        api: (entry["boolean"], entry["accepts_me"]) for api, entry in filters.items() if api != "customField<N>"
+    } == {
+        "flag": (True, False),
+        "strategy": (True, False),
+        "principal": (False, True),
+        "plain": (False, False),
+    }

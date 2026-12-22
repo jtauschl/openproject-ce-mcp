@@ -714,7 +714,7 @@ def _release(root: Path, version: str, strategy_symbols: str) -> None:
     _write(
         release,
         f"{FILTERS}/state_filter.rb",
-        "class Queries::WorkPackages::Filter::StateFilter < Queries::Filters::Base\n  def type\n    :state\n  end\nend\n",
+        "class Queries::WorkPackages::Filter::StateFilter < Queries::Filters::Base\n  def type\n    :list\n  end\nend\n",
     )
     _write(
         release,
@@ -736,11 +736,11 @@ def _release(root: Path, version: str, strategy_symbols: str) -> None:
         f"{STRATEGIES}/base_strategy.rb",
         "module Queries::Filters::Strategies\n  class BaseStrategy\n  end\nend\n",
     )
-    _strategy(release, "state", "State", f"    self.supported_operators = {strategy_symbols}\n")
+    _strategy(release, "list", "List", f"    self.supported_operators = {strategy_symbols}\n")
     _write(
         release,
         "app/models/queries/filters.rb",
-        "module Queries::Filters\n  STRATEGIES = {\n    state: Queries::Filters::Strategies::State\n  }.freeze\nend\n",
+        "module Queries::Filters\n  STRATEGIES = {\n    list: Queries::Filters::Strategies::List\n  }.freeze\nend\n",
     )
 
 

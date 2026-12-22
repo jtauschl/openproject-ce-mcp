@@ -42,6 +42,9 @@ import op_sources  # noqa: E402
 SNAPSHOT = Path(__file__).resolve().parent / "query_filter_keys.json"
 # The shipped copy of the operators per key: `tools/` is not part of the package, the policy needs them at run time.
 OPERATOR_MODULE = Path(__file__).resolve().parents[2] / "src/openproject_ce_mcp/app/policies/stored_filter_operators.py"
+# The shipped copy of the spellings and the value model per key: the echo of a grid names a filter by any spelling the
+# server stores and must tell an id from a plain value without the snapshot at run time.
+NAMES_MODULE = Path(__file__).resolve().parents[2] / "src/openproject_ce_mcp/app/policies/stored_filter_names.py"
 
 CUSTOM_FIELD_PATTERN = "customField<N>"
 # The registered filter that exists once per custom field: its name is built from the id at run time.
@@ -66,6 +69,21 @@ _RUNTIME_PAIR = re.compile(r"(?:\"([\w/]+)\"|(\w+)):\s*\"(\w+)\"")
 _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 # The classes whose own `type` and operators come from a base class that decides at run time.
 _STOP_ANCESTORS = {"Queries::Filters::Base", "Queries::WorkPackages::Filter::WorkPackageFilter"}
+_BOOLEAN_ANCESTOR = "Queries::Filters::Shared::BooleanFilter"
+_BOOLEAN_STRATEGY = re.compile(r"\bStrategies::BooleanList\b")
+_ME_ANCESTORS = frozenset(
+    {"Queries::Filters::Shared::MeValueFilter", "Queries::WorkPackages::Filter::MeValueFilterMixin"}
+)
+
+# The value model of a filter, from the type its class reports. Every type is listed: a type that is in neither set
+# stops the generator, so a new kind of filter is classified by a person.
+ID_VALUED_TYPES = frozenset({"list", "list_optional", "relation", "shared_with_user_list_optional"})
+SCALAR_VALUED_TYPES = frozenset({"text", "date", "integer", "search", "datetime_past", "empty_value"})
+# Filters of an id-valued type whose values are plain text, with the source that says so.
+SCALAR_LIST_KEYS = {
+    "storageUrl": "`StorageUrlFilter#filter_column` is `host`: the values are storage hosts, matched as given",
+    "linkableToStorageUrl": "`LinkableToStorageUrlFilter#filter_column` is `host`: the values are storage hosts",
+}
 _ROOTS = ("app", "modules/*/app", "modules/*/lib")
 
 
@@ -232,6 +250,8 @@ def class_facts(checkout: Checkout, path: Path) -> dict:
     key: str | None = None
     kind: str | None = None
     unresolved: list[str] = []
+    ancestors: set[str] = set()
+    boolean_strategy = False
     queue = [path]
     while queue:
         current = queue.pop(0)
@@ -239,6 +259,8 @@ def class_facts(checkout: Checkout, path: Path) -> dict:
             continue
         seen.add(current)
         text = current.read_text()
+        ancestors.add(_declared_class(checkout, current))
+        boolean_strategy = boolean_strategy or bool(_BOOLEAN_STRATEGY.search(text))
         if key is None:
             key = _read_literal(text, _SELF_KEY_BLOCK, _SELF_KEY_INLINE)
         if kind is None:
@@ -250,7 +272,13 @@ def class_facts(checkout: Checkout, path: Path) -> dict:
                 queue.append(checkout.resolve(ancestor, namespaces=_scopes(checkout, current)))
             except UnresolvedConstantError:
                 unresolved.append(ancestor.removeprefix("::"))
-    return {"key": key, "type": kind, "unresolved_ancestors": sorted(set(unresolved))}
+    return {
+        "key": key,
+        "type": kind,
+        "boolean": _BOOLEAN_ANCESTOR in ancestors or boolean_strategy,
+        "accepts_me": bool(ancestors & _ME_ANCESTORS),
+        "unresolved_ancestors": sorted(set(unresolved)),
+    }
 
 
 def _scopes(checkout: Checkout, path: Path) -> tuple[str, ...]:
@@ -304,6 +332,8 @@ def read_filters(root: Path) -> dict:
                 "source": source_of(checkout, path),
                 "excluded": excluded,
                 "type": facts["type"],
+                "boolean": facts["boolean"],
+                "accepts_me": facts["accepts_me"],
                 "operators": operators,
                 "unresolved_ancestors": facts["unresolved_ancestors"],
             }
@@ -367,6 +397,53 @@ def _format_variants(per_version: dict[str, dict]) -> dict[str, dict]:
     return dict(sorted(result.items(), key=lambda item: op_sources.version_key(item[1]["versions"][0])))
 
 
+class UnclassifiedFilterError(RuntimeError):
+    pass
+
+
+class SpellingCollisionError(RuntimeError):
+    pass
+
+
+def value_model(api: str, facts: dict) -> str:
+    """`id` where the values of a stored filter name records, `scalar` where they are plain text, numbers, dates or
+    booleans. A boolean class (the mixin or the strategy) and the listed text filters are scalar although their type
+    reads `list`; the filter of a custom field is `id` (its format is not in its name)."""
+    if api == CUSTOM_FIELD_PATTERN:
+        return "id"
+    if facts["boolean"] or api in SCALAR_LIST_KEYS:
+        return "scalar"
+    if facts["type"] in ID_VALUED_TYPES:
+        return "id"
+    if facts["type"] in SCALAR_VALUED_TYPES:
+        return "scalar"
+    raise UnclassifiedFilterError(f"filter {api!r} has the type {facts['type']!r}: classify it as id or scalar")
+
+
+def _shared_value_model(api: str, facts_of_releases: Iterable[dict]) -> str:
+    """`scalar` only where every release that has the filter says so: an id a release stores is never read as text."""
+    models = {value_model(api, facts) for facts in facts_of_releases}
+    return "scalar" if models == {"scalar"} else "id"
+
+
+def _shared_accepts_me(api: str, facts_of_releases: Iterable[dict]) -> bool:
+    """`me` is read as the caller only where every release that has the filter accepts it."""
+    return api == CUSTOM_FIELD_PATTERN or all(facts["accepts_me"] for facts in facts_of_releases)
+
+
+def spellings(snapshot: dict) -> dict[str, str]:
+    """Every name a stored query can carry for a filter, by the API name: the API name, the key of the filter class
+    and that key without the `_id` suffix (`assigned_to` for `assignee`, `version_id` for `version`)."""
+    found: dict[str, str] = {}
+    for api, entry in snapshot["filters"].items():
+        if entry["ar_key"] is None:
+            continue
+        for spelling in {api, entry["ar_key"], entry["ar_key"].removesuffix("_id")}:
+            if found.setdefault(spelling, api) != api:
+                raise SpellingCollisionError(f"{spelling!r} names both {found[spelling]!r} and {api!r}")
+    return dict(sorted(found.items()))
+
+
 def build(pins: dict[str, str], sources: Path = op_sources.SOURCES) -> dict:
     per_version = {version: read_filters(sources / version) for version in pins}
     names: dict[str, dict] = {}
@@ -383,6 +460,8 @@ def build(pins: dict[str, str], sources: Path = op_sources.SOURCES) -> dict:
             "ar_key": latest["ar_key"],
             "source": latest["source"],
             "type": latest["type"],
+            "value_model": _shared_value_model(api, entry["facts"].values()),
+            "accepts_me": _shared_accepts_me(api, entry["facts"].values()),
             "operators": sorted({symbol for facts in entry["facts"].values() for symbol in facts["operators"]}),
             "excluded": sorted((v for v, f in entry["facts"].items() if f["excluded"]), key=op_sources.version_key),
             "versions": sorted(entry["versions"], key=op_sources.version_key),
@@ -440,6 +519,33 @@ def render_operator_module(snapshot: dict) -> str:
     )
 
 
+def render_names_module(snapshot: dict) -> str:
+    """The module the echo of a grid imports: every spelling of a filter name and the value model of each key. The data
+    sits between `fmt` markers, one entry per line, so the formatter never rewrites it."""
+    names = "".join(f'    "{spelling}": "{api}",\n' for spelling, api in spellings(snapshot).items())
+    models = "".join(
+        f'    "{api}": "{entry["value_model"]}{" me" if entry["accepts_me"] else ""}",\n'
+        for api, entry in snapshot["filters"].items()
+    )
+    return (
+        '"""The names a stored work package filter carries and the kind of its values, read from the server sources of\n'
+        "every pinned release. Generated by `tools/api-check/query_filter_keys.py --write` from\n"
+        '`query_filter_keys.json`; do not edit."""\n\n'
+        "# fmt: off\n"
+        f"_API_NAME_OF_SPELLING = {{\n{names}}}\n\n"
+        f"_VALUE_MODEL_BY_KEY = {{\n{models}}}\n"
+        "# fmt: on\n\n"
+        "# Every spelling a stored query can carry for a filter -> the API name of the filter.\n"
+        "API_NAME_OF_SPELLING: dict[str, str] = _API_NAME_OF_SPELLING\n"
+        "# The values of these keys name records (the custom field filter is the key `customField<N>`).\n"
+        'ID_VALUED_KEYS: frozenset[str] = frozenset(k for k, m in _VALUE_MODEL_BY_KEY.items() if m.startswith("id"))\n'
+        "# The values of these keys are plain text, numbers, dates or booleans.\n"
+        'SCALAR_VALUED_KEYS: frozenset[str] = frozenset(k for k, m in _VALUE_MODEL_BY_KEY.items() if m == "scalar")\n'
+        "# These keys accept `me`, the user the query runs for.\n"
+        'ME_VALUED_KEYS: frozenset[str] = frozenset(k for k, m in _VALUE_MODEL_BY_KEY.items() if m.endswith(" me"))\n'
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -448,7 +554,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     pins = error_keys.read_tags(list(op_sources.pinned_versions()))
     built = build(pins)
-    outputs = {SNAPSHOT: json.dumps(built, indent=1) + "\n", OPERATOR_MODULE: render_operator_module(built)}
+    outputs = {
+        SNAPSHOT: json.dumps(built, indent=1) + "\n",
+        OPERATOR_MODULE: render_operator_module(built),
+        NAMES_MODULE: render_names_module(built),
+    }
     if args.write:
         for path, text in outputs.items():
             path.write_text(text)
