@@ -20,3 +20,8 @@ def _no_inherited_git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     # worktree's GIT_DIR writes core.bare=true into the shared config.
     for name in [key for key in os.environ if key.startswith("GIT_")]:
         monkeypatch.delenv(name)
+    # The developer's own git configuration must not reach the test repositories
+    # either: commit.gpgsign=true there makes every `git commit` wait for a
+    # passphrase prompt and fail.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
