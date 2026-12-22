@@ -6,6 +6,13 @@ and 0.2.0 the first one published to PyPI.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- The server starts again on a fresh install: `mcp` is limited to `<2.4`. With mcp 2.4.0 the startup self-check crashed with `'NoneType' object has no attribute 'protocol_version'` and the server refused to start.
+- The HTTP Docker image installs its dependencies from `uv.lock`, so it runs the versions the tests ran against.
+
 ## [0.4.5] - 2026-11-08
 
 ### Added
