@@ -17,6 +17,8 @@ quickstart; use this page to find the detail page you need.
   lives.
 - **[Configuration](configuration.md)** — what the `configure` wizard asks in
   quick vs. advanced mode, and the full environment variable reference.
+- **[HTTP transport](http-transport.md)** — run one shared server over
+  HTTPS where each user authenticates with their own OpenProject API token.
 - **[Troubleshooting](troubleshooting.md)** — the `doctor` diagnostic command,
   exit codes, and fixes for common setup problems.
 

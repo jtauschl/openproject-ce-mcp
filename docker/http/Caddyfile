@@ -1,0 +1,7 @@
+{$MCP_DOMAIN} {
+	encode gzip
+	reverse_proxy openproject-mcp:8000 {
+		# Streamable HTTP keeps SSE responses open.
+		flush_interval -1
+	}
+}

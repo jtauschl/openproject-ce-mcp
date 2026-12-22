@@ -1440,6 +1440,25 @@ async def with_instance_page_limit(
 _PROBE_OFFSET = 1_000_000
 
 
+async def fetch_token_owner(settings: Settings, *, transport: httpx.AsyncBaseTransport | None = None) -> dict[str, Any]:
+    """The `users/me` payload of the user that owns `settings.api_token`.
+
+    Used by the HTTP transport to authenticate a caller's token before any tool runs. Raises
+    AuthenticationError for a token OpenProject rejects, and also for one it answers as the anonymous
+    user (an instance that allows anonymous access can answer `users/me` without a valid login):
+    only a real, logged-in user counts as authenticated. Other failures propagate unchanged."""
+    http = _build_http_client(settings, transport)
+    try:
+        payload = await HttpxTransport(http).get_json("users/me")
+    finally:
+        await http.aclose()
+    user_id = payload.get("id")
+    login = payload.get("login")
+    if payload.get("_type") != "User" or not isinstance(user_id, int) or not isinstance(login, str) or not login:
+        raise AuthenticationError("The API token does not belong to a logged-in OpenProject user.")
+    return payload
+
+
 def _with_retries(transport: httpx.AsyncBaseTransport, settings: Settings) -> httpx.AsyncBaseTransport:
     if settings.max_retries == 0 or isinstance(transport, RetryTransport):
         return transport

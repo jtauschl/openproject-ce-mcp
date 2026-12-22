@@ -413,10 +413,17 @@ class Settings:
         return f"{self.base_url}/api/v3"
 
     @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
+    def from_env(cls, environ: Mapping[str, str] | None = None, *, require_api_token: bool = True) -> Settings:
+        """Settings from the OPENPROJECT_* environment.
+
+        ``require_api_token=False`` is for the HTTP transport, where every caller brings their own
+        OpenProject API token and no shared token is configured: ``api_token`` is then empty and only
+        ever used as the template that each caller's token replaces."""
         env = os.environ if environ is None else environ
         base_url = _parse_base_url(env.get("OPENPROJECT_BASE_URL"))
-        api_token = _require_non_empty(env.get("OPENPROJECT_API_TOKEN"), "OPENPROJECT_API_TOKEN")
+        api_token = (
+            _require_non_empty(env.get("OPENPROJECT_API_TOKEN"), "OPENPROJECT_API_TOKEN") if require_api_token else ""
+        )
         read_projects = _parse_csv(env.get("OPENPROJECT_READ_PROJECTS"))
         write_projects = _parse_csv(env.get("OPENPROJECT_WRITE_PROJECTS"))
         group_flags = {g.read_attr: _bool_env(env, g.read_env_var, default=g.read_default) for g in TOOL_GROUPS}

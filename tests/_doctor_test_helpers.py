@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from openproject_ce_mcp import setup_cli
+from openproject_ce_mcp.doctor import checks
 from openproject_ce_mcp.doctor.codex import CodexCli, ProcessResult
 from openproject_ce_mcp.doctor.environment import EnvMap, HostContext, SystemPaths
 from openproject_ce_mcp.doctor.hosts import Subject
@@ -29,9 +30,9 @@ TOKEN = "fake-token-1"
 VALID_ENV = {"OPENPROJECT_BASE_URL": BASE_URL, "OPENPROJECT_API_TOKEN": TOKEN}
 
 _CLEARED_PREFIXES = ("OPENPROJECT_", "CLAUDE_CODE_", "CODEX_", "COPILOT_", "VSCODE_")
-_CLEARED_NAMES = {
-    name for base in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY") for name in (base, base.lower())
-}
+# Every variable that makes two connection checks differ (checks.probe_key), so a
+# developer's shell (e.g. SSL_CERT_FILE) cannot split checks the test expects merged.
+_CLEARED_NAMES = set(checks._PROXY_AND_CA_KEYS)
 
 
 class FakeProbe:
