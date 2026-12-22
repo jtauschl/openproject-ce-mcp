@@ -24,6 +24,8 @@
    "ar_key": "ancestor",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -54,6 +56,8 @@
    "ar_key": "assigned_to_role",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -86,6 +90,8 @@
    "ar_key": "assigned_to_id",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": true,
    "operators": [
     "!",
     "!*",
@@ -118,6 +124,8 @@
    "ar_key": "assignee_or_group",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": true,
    "operators": [
     "!",
     "!*",
@@ -150,6 +158,8 @@
    "ar_key": "attachment_content",
    "source": "core",
    "type": "text",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!~",
     "~"
@@ -180,6 +190,8 @@
    "ar_key": "attachment_file_name",
    "source": "core",
    "type": "text",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!~",
     "~"
@@ -210,6 +222,8 @@
    "ar_key": "author_id",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": true,
    "operators": [
     "!",
     "="
@@ -240,6 +254,8 @@
    "ar_key": "backlog_bucket_id",
    "source": "backlogs",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -259,6 +275,8 @@
    "ar_key": "backlog_inbox",
    "source": "backlogs",
    "type": "list",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -275,6 +293,8 @@
    "ar_key": "backlogs_work_package_type",
    "source": "backlogs",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -299,6 +319,8 @@
    "ar_key": "bcf_issue_associated",
    "source": "bim",
    "type": "list",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -329,6 +351,8 @@
    "ar_key": "blocked",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -359,6 +383,8 @@
    "ar_key": "blocks",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -389,6 +415,8 @@
    "ar_key": "budget_id",
    "source": "budgets",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -421,6 +449,8 @@
    "ar_key": "category_id",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -453,6 +483,8 @@
    "ar_key": "comment",
    "source": "core",
    "type": "text",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!~",
     "~"
@@ -483,6 +515,8 @@
    "ar_key": "created_at",
    "source": "core",
    "type": "datetime_past",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "<>d",
     "<t-",
@@ -518,6 +552,8 @@
    "ar_key": null,
    "source": "core",
    "type": null,
+   "value_model": "id",
+   "accepts_me": true,
    "operators": [
     "!",
     "!*",
@@ -641,6 +677,8 @@
    "ar_key": "dates_interval",
    "source": "core",
    "type": "date",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "<>d"
    ],
@@ -670,6 +708,8 @@
    "ar_key": "description",
    "source": "core",
    "type": "text",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!~",
     "~"
@@ -700,6 +740,8 @@
    "ar_key": "due_date",
    "source": "core",
    "type": "date",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!*",
     "<>d",
@@ -739,6 +781,8 @@
    "ar_key": "duplicated",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -769,6 +813,8 @@
    "ar_key": "duplicates",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -799,6 +845,8 @@
    "ar_key": "duration",
    "source": "core",
    "type": "integer",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -833,6 +881,8 @@
    "ar_key": "estimated_hours",
    "source": "core",
    "type": "integer",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -867,6 +917,8 @@
    "ar_key": "file_link_origin_id",
    "source": "storages",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -915,6 +967,8 @@
    "ar_key": "follows",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -945,6 +999,8 @@
    "ar_key": "id",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -975,6 +1031,8 @@
    "ar_key": "includes",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1005,6 +1063,8 @@
    "ar_key": "is_milestone",
    "source": "core",
    "type": "list",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1035,6 +1095,8 @@
    "ar_key": "linkable_to_storage_id",
    "source": "storages",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1083,6 +1145,8 @@
    "ar_key": "linkable_to_storage_url",
    "source": "storages",
    "type": "list",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1131,6 +1195,8 @@
    "ar_key": "manual_sort",
    "source": "core",
    "type": "empty_value",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "ow"
    ],
@@ -1160,6 +1226,8 @@
    "ar_key": "member_of_group",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -1192,6 +1260,8 @@
    "ar_key": "observed_in_version_id",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -1211,6 +1281,8 @@
    "ar_key": "only_subproject_id",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1241,6 +1313,8 @@
    "ar_key": "parent",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1271,6 +1345,8 @@
    "ar_key": "partof",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1301,6 +1377,8 @@
    "ar_key": "done_ratio",
    "source": "core",
    "type": "integer",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -1335,6 +1413,8 @@
    "ar_key": "precedes",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1365,6 +1445,8 @@
    "ar_key": "priority_id",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1395,6 +1477,8 @@
    "ar_key": "project_id",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1425,6 +1509,8 @@
    "ar_key": "project_phase_definition_id",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -1456,6 +1542,8 @@
    "ar_key": "relatable",
    "source": "core",
    "type": "relation",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "blocked",
     "blocks",
@@ -1516,6 +1604,8 @@
    "ar_key": "relates",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1546,6 +1636,8 @@
    "ar_key": "required",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1576,6 +1668,8 @@
    "ar_key": "requires",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1606,6 +1700,8 @@
    "ar_key": "responsible_id",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": true,
    "operators": [
     "!",
     "!*",
@@ -1638,6 +1734,8 @@
    "ar_key": "search",
    "source": "core",
    "type": "search",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "**"
    ],
@@ -1667,6 +1765,8 @@
    "ar_key": "shared_with_me",
    "source": "core",
    "type": "list",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1697,6 +1797,8 @@
    "ar_key": "shared_with_user",
    "source": "core",
    "type": "shared_with_user_list_optional",
+   "value_model": "id",
+   "accepts_me": true,
    "operators": [
     "&=",
     "*",
@@ -1728,6 +1830,8 @@
    "ar_key": "sprint_id",
    "source": "backlogs",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -1750,6 +1854,8 @@
    "ar_key": "start_date",
    "source": "core",
    "type": "date",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!*",
     "<>d",
@@ -1789,6 +1895,8 @@
    "ar_key": "status_id",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "*",
@@ -1822,6 +1930,8 @@
    "ar_key": "storage_id",
    "source": "storages",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1870,6 +1980,8 @@
    "ar_key": "storage_url",
    "source": "storages",
    "type": "list",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -1918,6 +2030,8 @@
    "ar_key": "subject",
    "source": "core",
    "type": "text",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "!~",
     "~"
@@ -1948,6 +2062,8 @@
    "ar_key": "subject_or_id",
    "source": "core",
    "type": "search",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "**"
    ],
@@ -1977,6 +2093,8 @@
    "ar_key": "subproject_id",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -2009,6 +2127,8 @@
    "ar_key": "target_version_id",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -2030,6 +2150,8 @@
    "ar_key": "type_id",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "="
@@ -2060,6 +2182,8 @@
    "ar_key": "typeahead",
    "source": "core",
    "type": "search",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "**"
    ],
@@ -2089,6 +2213,8 @@
    "ar_key": "updated_at",
    "source": "core",
    "type": "datetime_past",
+   "value_model": "scalar",
+   "accepts_me": false,
    "operators": [
     "<>d",
     "<t-",
@@ -2124,6 +2250,8 @@
    "ar_key": "version_id",
    "source": "core",
    "type": "list_optional",
+   "value_model": "id",
+   "accepts_me": false,
    "operators": [
     "!",
     "!*",
@@ -2213,6 +2341,8 @@
    "ar_key": "watcher_id",
    "source": "core",
    "type": "list",
+   "value_model": "id",
+   "accepts_me": true,
    "operators": [
     "!",
     "="

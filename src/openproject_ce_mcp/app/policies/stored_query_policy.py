@@ -306,6 +306,10 @@ _CUSTOM_FIELD_FILTER = re.compile(r"customField(\d+)\Z")
 _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
+def is_custom_field_filter(key: str) -> bool:
+    return _CUSTOM_FIELD_FILTER.match(key) is not None
+
+
 def column_name(api_name: str) -> str:
     """The snake_case name `COLUMN_RESULT_FIELDS` uses for a column the server names in camelCase; a custom field
     (`customField5`) is the `cf_5` of the typed parameters."""
@@ -398,7 +402,7 @@ def filter_value_refusal(
     subject = f"filter '{key}'"
     if values is None:
         return _unknown(subject) if hidden_fields.any_hide_active(settings) else None
-    custom_field = _CUSTOM_FIELD_FILTER.match(key) is not None
+    custom_field = is_custom_field_filter(key)
     owners: list[tuple[str, str]] = []
     unknown = False
     for value in values:

@@ -163,6 +163,24 @@ hidden, every stored query that filters by a status is refused, and the write ec
 user, a group or `me` is also refused while `group` `members` is hidden: the server expands such a value by the group
 membership, both ways.
 
+The write echo of a grid (`create_grid`, `update_grid`) repeats the widgets as stored, and a widget that holds a query
+repeats its filters: `queryProps.filters` (a JSON string) and the `filters` array of a board widget and of the grid. While
+a hide setting is active each filter follows the rules above, so its `values` are left out when its own field is hidden,
+when the group membership is hidden and the value is `me` under a custom field filter (the server expands it by the
+membership) or when a value cannot be read; key and operator stay. A stored name counts by any spelling the server writes
+(`assigned_to` and `assignee`, `version_id` for `version`). A plain value names no collection: that of an id-valued key
+(`status = 5`) is a value this server cannot read and is left out, except `me` under a filter that accepts it (assignee,
+assignee or group, author, responsible, shared with user, watcher, a custom field), which stands for the caller; the
+values of a text, number, date or boolean filter stay. A custom field filter cannot tell its format by its name, so it
+counts as id-valued.
+
+While a hide setting is active, a `filters` member that is not read in full (invalid or deeply nested JSON, a repeated
+member, text that cannot be written as UTF-8, a shape other than a list of one-key objects, a number that is not finite)
+is left out whole. So is an `options` or `queryProps` member that is not an object, a `widgets` member that is not a
+list, and a widget that is not an object; a null member stays. Not judged: `queryId`, the sort, group and column names
+inside `queryProps`, and the reduction of stored values by the server. The commit still sends the stored widgets, and a
+`grid` hide setting already leaves out `widgets` and `options`.
+
 A hidden custom field column is closed the same way: with `custom_fields` named in the entity's
 hide setting, or the field matched by `OPENPROJECT_HIDE_CUSTOM_FIELDS`, a `cf_<N>` entry in
 `sort_by`, `group_by` or `custom_field_filters` is refused on work packages and projects. Naming

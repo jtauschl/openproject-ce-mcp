@@ -23,9 +23,7 @@ from ..policies.scope import id_from_href
 from ..policies.stored_query_policy import filter_value_refusal, filter_values_withheld
 from ..stored_query import filter_key_of, filter_values_of
 from ._custom_field_masking import without_hidden_custom_fields
-
-# The entities whose form echo carries the filters of a stored query (`filters[]`).
-STORED_QUERY_ECHO_ENTITIES = frozenset({"board"})
+from ._widget_query_masking import without_hidden_widget_queries
 
 
 def without_hidden_filter_values(payload: dict[str, Any], *, settings: Settings) -> dict[str, Any]:
@@ -53,6 +51,14 @@ def without_hidden_filter_values(payload: dict[str, Any], *, settings: Settings)
     return {**payload, "filters": [shown(item) for item in filters]}
 
 
+# The entities whose form echo carries the filters of a stored query, by the reader of their shape: a board echoes
+# the `filters[]` of its query, a grid the queries of its widgets.
+STORED_QUERY_ECHO_READERS: dict[str, Callable[..., dict[str, Any]]] = {
+    "board": without_hidden_filter_values,
+    "grid": without_hidden_widget_queries,
+}
+
+
 def shown_payload(
     payload: dict[str, Any], *, entity: str, settings: Settings, record_built: bool = False
 ) -> dict[str, Any]:
@@ -76,8 +82,8 @@ def shown_payload(
             shown[key] = {rel: link for rel, link in value.items() if keep(rel, prefix="_links.")}
         elif keep(key):
             shown[key] = value
-    if entity in STORED_QUERY_ECHO_ENTITIES:
-        shown = without_hidden_filter_values(shown, settings=settings)
+    if entity in STORED_QUERY_ECHO_READERS:
+        shown = STORED_QUERY_ECHO_READERS[entity](shown, settings=settings)
     return without_hidden_custom_fields(shown, entity=entity, settings=settings)
 
 
