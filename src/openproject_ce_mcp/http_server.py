@@ -308,7 +308,8 @@ class BearerAuthMiddleware:
             await _send_unauthorized(send, "invalid_token", "OpenProject rejected the API token.")
             return
         except OpenProjectError as exc:
-            LOGGER.warning("Could not validate an API token with OpenProject: %s", exc)
+            # Only the OpenProjectError text is logged, never the caller's credentials.
+            LOGGER.warning("OpenProject could not be reached to authenticate a request: %s", exc)
             await _send_json(
                 send,
                 502,

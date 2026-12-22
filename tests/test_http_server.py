@@ -315,6 +315,19 @@ async def test_middleware_reports_upstream_failure_as_502() -> None:
     assert (await _call(app, headers={"Authorization": "Bearer t"})).status_code == 502
 
 
+async def test_upstream_failure_is_logged_without_the_callers_token(caplog: pytest.LogCaptureFixture) -> None:
+    secret = "op-token-must-not-be-logged"
+
+    async def lookup(settings: Settings) -> dict[str, Any]:
+        raise TransportError("down")
+
+    app = BearerAuthMiddleware(_inner_app, TokenClientPool(_settings(), lookup_owner=lookup))
+    with caplog.at_level("WARNING"):
+        assert (await _call(app, headers={"Authorization": f"Bearer {secret}"})).status_code == 502
+    assert "down" in caplog.text
+    assert secret not in caplog.text
+
+
 # ── end to end: each caller's token reaches OpenProject ────────────────────────
 
 
