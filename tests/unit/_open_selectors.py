@@ -196,8 +196,9 @@ for _member, _limit, _ticket, _reason in (
     (
         "saved_query_reduction",
         "typed-ids-and-reductions",
-        "OPM-967",
-        "a saved query whose server-side reduction drops values the user may not see is not judged",
+        None,
+        "a value the server removed from a saved query, and a filter it dropped, are not in the definition and are not "
+        "judged; a removal can change the rows a query selects",
     ),
     (
         "cost_sums",

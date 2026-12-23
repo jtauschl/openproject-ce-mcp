@@ -130,7 +130,25 @@ global query without a project filter, only this expansion check falls away. A p
 does not know, and a definition that cannot be read, are refused while any hide setting is active. A saved query
 that is refused here cannot be run in part: almost every saved query filters by `status`, so with the work package `status`
 or the status `is_closed` hidden `execute_query` refuses nearly every query, and with the project `parent_id` hidden
-every project-bound one that includes subprojects. The typed `project` filter of `list_work_packages` and
+every project-bound one that includes subprojects. The server renders the values of an object filter through the filter
+class and keeps only those that are valid for the caller, so a value that is shown tells the outcome of reads on the
+fields of the records it was decided by. Such a value is judged by those fields as well as by the id of its entity, per
+collection of the value: a user, group or placeholder user by the user `status` and `locked`, the group `members`, the
+membership `principal_id`, `project_id` and the project `active` and `public`; a work package by the membership
+(`principal_id`, `project_id`, `role_ids`), the project `active`, `public`, `parent_id`, `parent_name` and `ancestors`
+and the work package `project`; a version by the same and the version `sharing` and `defining_project` and the work
+package `version` and `target_versions`; a project, program or portfolio by the membership, the project `active`,
+`public` and the hierarchy; a type by the project `active`, the hierarchy and the project work package context
+`available_types`; a priority by `is_active`; a category by `project_id` and `project`; a sprint by the sprint
+`defining_workspace` and `defining_workspace_id`, the membership, the project fields above and the work package `project`
+and `sprint`; a backlog bucket by the bucket `defining_workspace` and `defining_workspace_id`, the membership and the
+project `active` and `public`. A filter that holds a value of a collection is refused while any of them is hidden, and a
+board detail withholds its values (it shows the title of a value whose id alone is hidden, and it withholds the values
+of a filter it cannot read while any setting is active). The set is the union over every filter class that holds
+values of the collection, so a filter can be refused for a field that only another filter of the same collection reads,
+for example a filter that holds a type while the project `active` is hidden. A refusal that names one of these fields
+tells that the server kept the value; the values the server removed are not judged (see [Known limits](#known-limits)).
+The typed `project` filter of `list_work_packages` and
 `search_work_packages` names the project alone, without its subprojects, while one of those project fields is hidden.
 `create_board` and `update_board` apply the same rule to the selection the server would store, which their form echoes, in the
 preview as well as on confirm: a board that filters, sorts or groups by a hidden field is not saved. Because the echo
@@ -639,7 +657,7 @@ tool is about belongs to that record's entity.
   `budget`; any other collection, `placeholder_users` included, reads `record`), and a value that is no link reads
   `record (name withheld)`. The reference the server sent is never shown, in scope or not. A write preview of the
   board, and the payload of a rejected or invalid write, still echo the stored references of the filters whose field is visible, in or out of the read scope (a known
-  limit of every write preview, tracked on its own); the values of a filter are left out when its field is hidden, when a value holds the id of a hidden entity, when a custom field filter's group expansion is hidden, or when a value cannot be read.
+  limit of every write preview, tracked on its own); the values of a filter are left out when its field is hidden, when a value holds the id of a hidden entity, when the server kept a value by reading a hidden field, when a custom field filter's group expansion is hidden, or when a value cannot be read.
 - **Every member of every result class that carries a record has a verdict**, read at the server's representer on the
   releases it names: its own column or link, a copy of its own id, a value of a second entity (the rules above), a
   recorded limit, an open one (see [Known limits](#known-limits)) or a context field (see
@@ -665,8 +683,9 @@ that the sentences are true.
   <!-- limit: custom-field-joins | hierarchy, weighted_item_list, calculated_value, custom_field_enablement -->
 - An id a caller types by hand in a list or search call (for example `assignee` `5`) is the caller's own
   value: with `user` `id` hidden it still returns rows that show the assignee's name, so the id-to-name link stays open.
-  A saved query whose server-side reduction drops values the user may not see (project
-  membership, version sharing) is not judged.
+  A value the server removed from a saved query because of a read the user may not see (project
+  membership, version sharing), and a filter it dropped, are not in the definition and are not judged; a removal can
+  change the rows `execute_query` selects.
   <!-- limit: typed-ids-and-reductions | typed_id, saved_query_reduction -->
 - The sprints of a project come from its sprint source, which the sharing setting of the project and its ancestors
   chooses, and no field shows that setting. A list or a filter schema that exists only for a caller with a permission

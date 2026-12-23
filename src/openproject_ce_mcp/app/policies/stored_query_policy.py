@@ -226,6 +226,78 @@ COLLECTION_ID_OWNERS: dict[str, Owners] = {
     "work_packages": (("work_package", "id"),),
 }
 
+_MEMBERSHIP_READS: Owners = (("membership", "principal_id"), ("membership", "project_id"))
+# A permission check on a project joins the roles of the membership.
+_PERMISSION_READS: Owners = (*_MEMBERSHIP_READS, ("membership", "role_ids"))
+_PROJECT_STATE_READS: Owners = (("project", "active"), ("project", "public"))
+_PRINCIPAL_READS: Owners = (
+    ("user", "status"),
+    ("user", "locked"),
+    *_MEMBERSHIP_READS,
+    *_PROJECT_STATE_READS,
+    ("group", "members"),
+)
+
+# The collection a linked value points into -> the (entity, field) pairs whose values the server reads to decide whether
+# the value survives: it renders `_links.values` through the filter class's `value_objects` and drops the values of a
+# filter that are not valid for the caller (`valid_subset!`) before the definition reaches this server. A value that
+# is shown therefore tells the caller the outcome of those reads. The union over every filter class that holds values of
+# the collection, down to the terminal scope, so a filter is refused when a field is hidden that only another class
+# of the same collection reads. A value the server removed is not in the definition and is not judged here.
+COLLECTION_REDUCTION_OWNERS: dict[str, Owners] = {
+    "users": _PRINCIPAL_READS,
+    "groups": _PRINCIPAL_READS,
+    "placeholder_users": _PRINCIPAL_READS,
+    "work_packages": (
+        *_PERMISSION_READS,
+        *_PROJECT_STATE_READS,
+        *PROJECT_HIERARCHY_OWNERS,
+        ("work_package", "project"),
+    ),
+    "versions": (
+        ("version", "sharing"),
+        ("version", "defining_project"),
+        *_PERMISSION_READS,
+        *_PROJECT_STATE_READS,
+        *PROJECT_HIERARCHY_OWNERS,
+        ("work_package", "project"),
+        ("work_package", "version"),
+        ("work_package", "target_versions"),
+    ),
+    "projects": (*_MEMBERSHIP_READS, *_PROJECT_STATE_READS, *PROJECT_HIERARCHY_OWNERS),
+    "programs": (*_MEMBERSHIP_READS, *_PROJECT_STATE_READS, *PROJECT_HIERARCHY_OWNERS),
+    "portfolios": (*_MEMBERSHIP_READS, *_PROJECT_STATE_READS, *PROJECT_HIERARCHY_OWNERS),
+    "types": (("project", "active"), *PROJECT_HIERARCHY_OWNERS, ("project_work_package_context", "available_types")),
+    "priorities": (("priority", "is_active"),),
+    "categories": (("category", "project_id"), ("category", "project")),
+    "sprints": (
+        ("sprint", "defining_workspace"),
+        ("sprint", "defining_workspace_id"),
+        *_PERMISSION_READS,
+        *_PROJECT_STATE_READS,
+        *PROJECT_HIERARCHY_OWNERS,
+        ("work_package", "project"),
+        ("work_package", "sprint"),
+    ),
+    "backlog_buckets": (
+        ("backlog_bucket", "defining_workspace"),
+        ("backlog_bucket", "defining_workspace_id"),
+        *_PERMISSION_READS,
+        *_PROJECT_STATE_READS,
+    ),
+}
+
+# Collections whose values the server keeps or drops by no read of a hideable field, with the reason.
+COLLECTIONS_WITHOUT_REDUCTION_OWNER: dict[str, str] = {
+    "statuses": "the status filter offers every status",
+    "roles": "the role filter reads the role permissions, which no hide setting covers",
+    "custom_options": "the options of a list custom field are kept by id with no read of another record",
+    "project_phase_definitions": "the phase filter is decided by the caller's permission only",
+    "custom_field_items": "the items of a hierarchy field are kept by id and the hierarchy strategies do not reduce",
+    "budgets": "no budget entity on this line: the budget filter reads the budgets of the project, a record no hide setting covers",
+    "backlogs_types": "the backlogs type filter renders constants of the backlogs module, kept by no read of a record",
+}
+
 # Collections a stored value may point into whose records no hide setting gives an id, with the reason.
 COLLECTIONS_WITHOUT_ID_OWNER: dict[str, str] = {
     "custom_field_items": "the items of a hierarchy field are no entity of this server",
@@ -428,6 +500,35 @@ def filter_value_refusal(
     return refusal
 
 
+def filter_reduction_refusal(
+    key: str, values: tuple[StoredValue, ...] | None, *, settings: Settings
+) -> InvalidInputError | None:
+    """Why the values of a stored filter cannot be used while a field is hidden because the server decided which of
+    them to keep by reading that field, or None. Only values that name a record are judged: a nameless value, a
+    scalar, a value nothing is known about (the id rule refuses that) and a collection without a read pass."""
+    if values is None:
+        return None
+    owners: list[tuple[str, str]] = []
+    for value in values:
+        if isinstance(value, str | UnidentifiedValue):
+            continue
+        collection = collection_of(value.href)
+        if collection is None or (collection, link_slug({"href": value.href})) in _NAMELESS_VALUES:
+            continue
+        owners.extend(COLLECTION_REDUCTION_OWNERS.get(collection, ()))
+    return _owners_refusal(tuple(owners), f"filter '{key}'", settings=settings)
+
+
+def rendered_filter_refusal(
+    key: str, values: tuple[StoredValue, ...] | None, *, settings: Settings
+) -> InvalidInputError | None:
+    """The refusal of a filter the server rendered: the id owners of its values, then the reads that decided which values
+    survive. A stored widget filter is not rendered by the server, so the grid echo judges the ids alone."""
+    return filter_value_refusal(key, values, settings=settings) or filter_reduction_refusal(
+        key, values, settings=settings
+    )
+
+
 def _operator_refusal(key: str, operator: str, *, settings: Settings) -> InvalidInputError | None:
     """Why this operator of this filter cannot be used while a field is hidden, or None. The key's own owners decide
     first; then the pair must be one the sources list, and a pair of a symbol the key does not decide alone must have a row."""
@@ -449,7 +550,7 @@ def _operator_refusal(key: str, operator: str, *, settings: Settings) -> Invalid
 
 
 def _ensure_filter(key: str, operator: str, values: tuple[StoredValue, ...] | None, *, settings: Settings) -> None:
-    refusal = _operator_refusal(key, operator, settings=settings) or filter_value_refusal(
+    refusal = _operator_refusal(key, operator, settings=settings) or rendered_filter_refusal(
         key, values, settings=settings
     )
     if refusal is not None:

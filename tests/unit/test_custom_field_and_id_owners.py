@@ -182,10 +182,7 @@ def test_a_stored_custom_field_filter_of_another_value_kind_is_not_closed_by_the
 
 
 def test_a_group_value_of_a_filter_that_does_no_expansion_is_not_closed_by_the_group_expansion() -> None:
-    ensure_stored_query_allowed(
-        _definition(filters=(StoredFilter("assignee", "=", (_link("groups"),)),)),
-        settings=_hiding(("group", "members")),
-    )
+    assert filter_value_refusal("assignee", (_link("groups"),), settings=_hiding(("group", "members"))) is None
 
 
 # --- the ids a stored filter holds ---------------------------------------------------------------------------------------
@@ -308,7 +305,10 @@ def test_the_nameless_values_belong_to_their_own_collection(href: str, owner: tu
 def test_a_placeholder_user_value_is_closed_by_its_id_but_not_by_the_group_expansion() -> None:
     definition = _definition(filters=(StoredFilter("customField5", "=", (_link("placeholder_users"),)),))
 
-    ensure_stored_query_allowed(definition, settings=_hiding(("group", "members")))
+    assert (
+        filter_value_refusal("customField5", definition.filters[0].values, settings=_hiding(("group", "members")))
+        is None
+    )
     with pytest.raises(InvalidInputError, match="principal field 'id' is hidden"):
         ensure_stored_query_allowed(definition, settings=_hiding(("principal", "id")))
 

@@ -23,11 +23,18 @@ filter, and of each custom field format, are read by `filter_operators.py` (its 
 not know is listed in `unresolved_operators`, which a test pins empty). The server omits a filter from its schema when its module is off or its `available?` is false, so the
 snapshot is a superset of what one instance lists. The proof against a running instance is a comparison, not an
 equality (every name an instance lists is in the snapshot or matches the pattern).
+
+Per key and per custom field format the snapshot also records how the server renders the stored values
+(`representation`: `linked`, `scalar` or `valueless`) and, for a linked filter, the collections the rendered links
+point into (`value_collections`). `value_models.py` reads the model of a value from the filter class and
+`value_collections.py` the collection of that model from the path helper; each rule fails generation on a source it
+does not read, so a new filter class or path stops the tool instead of passing unclassified.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import sys
@@ -38,6 +45,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import error_keys  # noqa: E402
 import filter_operators  # noqa: E402
 import op_sources  # noqa: E402
+import value_collections  # noqa: E402
+import value_models  # noqa: E402
 
 SNAPSHOT = Path(__file__).resolve().parent / "query_filter_keys.json"
 # The shipped copy of the operators per key: `tools/` is not part of the package, the policy needs them at run time.
@@ -46,7 +55,7 @@ OPERATOR_MODULE = Path(__file__).resolve().parents[2] / "src/openproject_ce_mcp/
 # server stores and must tell an id from a plain value without the snapshot at run time.
 NAMES_MODULE = Path(__file__).resolve().parents[2] / "src/openproject_ce_mcp/app/policies/stored_filter_names.py"
 
-CUSTOM_FIELD_PATTERN = "customField<N>"
+CUSTOM_FIELD_PATTERN = value_models.CUSTOM_FIELD_KEY
 # The registered filter that exists once per custom field: its name is built from the id at run time.
 DYNAMIC_FILTER_CLASSES = {"Queries::WorkPackages::Filter::CustomFieldFilter": CUSTOM_FIELD_PATTERN}
 
@@ -89,6 +98,10 @@ _ROOTS = ("app", "modules/*/app", "modules/*/lib")
 
 class UnresolvedConstantError(RuntimeError):
     """A registered filter class that names no single file, or no file at all."""
+
+
+class NoFileError(UnresolvedConstantError):
+    """A constant that no file defines: a constant of Ruby or Rails, or a name that is misspelled."""
 
 
 class UnreadableRegistrationError(RuntimeError):
@@ -141,7 +154,14 @@ class Checkout:
                 )
             if matches:
                 return matches[0]
-        raise UnresolvedConstantError(f"{constant}: no file")
+        raise NoFileError(f"{constant}: no file")
+
+    def lookup(self, constant: str, *, namespaces: tuple[str, ...] = ()) -> Path | None:
+        """`resolve`, or `None` where no file defines the constant; a name two files claim still raises."""
+        try:
+            return self.resolve(constant, namespaces=namespaces)
+        except NoFileError:
+            return None
 
     def declared_class(self, path: Path) -> str:
         return _declared_class(self, path)
@@ -328,6 +348,7 @@ def read_filters(root: Path) -> dict:
                 operator_sets.extend([read] if read else [])
             filters[api] = {
                 "class": declared,
+                "file": path.relative_to(root).as_posix(),
                 "ar_key": ar_key,
                 "source": source_of(checkout, path),
                 "excluded": excluded,
@@ -355,6 +376,23 @@ def read_filters(root: Path) -> dict:
         "unresolved": sorted(unresolved),
         "runtime_conversions": checkout.runtime_conversions,
     }
+
+
+def read_release(version: str, root: Path) -> dict:
+    """`read_filters`, and for every filter and custom field format its representation and, where its values are
+    linked, the models and collections they render in."""
+    data = read_filters(root)
+
+    @functools.cache
+    def collections() -> value_collections.ValueCollections:
+        return value_collections.ValueCollections(root)
+
+    found = value_models.value_facts(Checkout(root), collections, version, data)
+    for api, facts in found["filters"].items():
+        data["filters"][api].update(facts)
+    for name, facts in found["formats"].items():
+        data["formats"][name].update(facts)
+    return data
 
 
 def _declared_class(checkout: Checkout, path: Path) -> str:
@@ -392,6 +430,7 @@ def _format_variants(per_version: dict[str, dict]) -> dict[str, dict]:
         result[name] = {
             "versions": sorted({v for entry in entries for v in entry["versions"]}, key=op_sources.version_key),
             "operators": sorted({symbol for entry in entries for symbol in entry["operators"]}),
+            **_merged_value_facts(value_models.format_subject(name), entries),
             "variants": entries,
         }
     return dict(sorted(result.items(), key=lambda item: op_sources.version_key(item[1]["versions"][0])))
@@ -399,6 +438,10 @@ def _format_variants(per_version: dict[str, dict]) -> dict[str, dict]:
 
 class UnclassifiedFilterError(RuntimeError):
     pass
+
+
+class RepresentationConflictError(RuntimeError):
+    """A filter that renders as two kinds of value in different releases, none of them linked."""
 
 
 class SpellingCollisionError(RuntimeError):
@@ -431,6 +474,38 @@ def _shared_accepts_me(api: str, facts_of_releases: Iterable[dict]) -> bool:
     return api == CUSTOM_FIELD_PATTERN or all(facts["accepts_me"] for facts in facts_of_releases)
 
 
+def merged_representation(subject: str, found: set[str]) -> str:
+    """The one representation of a subject over the releases that have it. A release that links the values decides:
+    the reductions it reads apply to the key whichever release a query comes from."""
+    if "linked" in found:
+        return "linked"
+    if len(found) == 1:
+        return next(iter(found))
+    raise RepresentationConflictError(f"{subject} is {sorted(found)} in different releases: decide which one holds")
+
+
+def _merged_value_facts(subject: str, facts_of_releases: Iterable[dict]) -> dict:
+    facts = list(facts_of_releases)
+    representation = merged_representation(subject, {f["representation"] for f in facts})
+    merged: dict = {"representation": representation}
+    if representation == "linked":
+        merged["value_models"] = sorted({m for f in facts for m in f.get("value_models", [])})
+        merged["value_collections"] = sorted({c for f in facts for c in f.get("value_collections", [])})
+    return merged
+
+
+def value_subjects(snapshot: dict) -> dict[str, dict]:
+    """The filter keys and the custom field formats (`customField<N>:<format>`) that carry a representation, by name.
+    The dynamic key itself has none: what its values are depends on the format of the field."""
+    found = {api: entry for api, entry in snapshot["filters"].items() if "representation" in entry}
+    found |= {value_models.format_subject(name): entry for name, entry in snapshot["custom_field_formats"].items()}
+    return dict(sorted(found.items()))
+
+
+def linked_subjects(snapshot: dict) -> set[str]:
+    return {subject for subject, entry in value_subjects(snapshot).items() if entry["representation"] == "linked"}
+
+
 def spellings(snapshot: dict) -> dict[str, str]:
     """Every name a stored query can carry for a filter, by the API name: the API name, the key of the filter class
     and that key without the `_id` suffix (`assigned_to` for `assignee`, `version_id` for `version`)."""
@@ -445,7 +520,7 @@ def spellings(snapshot: dict) -> dict[str, str]:
 
 
 def build(pins: dict[str, str], sources: Path = op_sources.SOURCES) -> dict:
-    per_version = {version: read_filters(sources / version) for version in pins}
+    per_version = {version: read_release(version, sources / version) for version in pins}
     names: dict[str, dict] = {}
     for version, data in per_version.items():
         for api, facts in data["filters"].items():
@@ -461,6 +536,7 @@ def build(pins: dict[str, str], sources: Path = op_sources.SOURCES) -> dict:
             "source": latest["source"],
             "type": latest["type"],
             "value_model": _shared_value_model(api, entry["facts"].values()),
+            **({} if api == CUSTOM_FIELD_PATTERN else _merged_value_facts(api, entry["facts"].values())),
             "accepts_me": _shared_accepts_me(api, entry["facts"].values()),
             "operators": sorted({symbol for facts in entry["facts"].values() for symbol in facts["operators"]}),
             "excluded": sorted((v for v, f in entry["facts"].items() if f["excluded"]), key=op_sources.version_key),
@@ -527,13 +603,22 @@ def render_names_module(snapshot: dict) -> str:
         f'    "{api}": "{entry["value_model"]}{" me" if entry["accepts_me"] else ""}",\n'
         for api, entry in snapshot["filters"].items()
     )
+    subjects = value_subjects(snapshot)
+    representations = "".join(f'    "{key}": "{entry["representation"]}",\n' for key, entry in subjects.items())
+    collections = "".join(
+        f'    "{key}": "{" ".join(entry["value_collections"])}",\n'
+        for key, entry in subjects.items()
+        if "value_collections" in entry
+    )
     return (
         '"""The names a stored work package filter carries and the kind of its values, read from the server sources of\n'
         "every pinned release. Generated by `tools/api-check/query_filter_keys.py --write` from\n"
         '`query_filter_keys.json`; do not edit."""\n\n'
         "# fmt: off\n"
         f"_API_NAME_OF_SPELLING = {{\n{names}}}\n\n"
-        f"_VALUE_MODEL_BY_KEY = {{\n{models}}}\n"
+        f"_VALUE_MODEL_BY_KEY = {{\n{models}}}\n\n"
+        f"_REPRESENTATION_BY_KEY = {{\n{representations}}}\n\n"
+        f"_VALUE_COLLECTIONS_BY_KEY = {{\n{collections}}}\n"
         "# fmt: on\n\n"
         "# Every spelling a stored query can carry for a filter -> the API name of the filter.\n"
         "API_NAME_OF_SPELLING: dict[str, str] = _API_NAME_OF_SPELLING\n"
@@ -543,6 +628,13 @@ def render_names_module(snapshot: dict) -> str:
         'SCALAR_VALUED_KEYS: frozenset[str] = frozenset(k for k, m in _VALUE_MODEL_BY_KEY.items() if m == "scalar")\n'
         "# These keys accept `me`, the user the query runs for.\n"
         'ME_VALUED_KEYS: frozenset[str] = frozenset(k for k, m in _VALUE_MODEL_BY_KEY.items() if m.endswith(" me"))\n'
+        "# How the server renders the values of a key (`linked`, `scalar` or `valueless`) and, for a linked key, the\n"
+        "# collections its values can point into over every pinned release. A custom field format is the key\n"
+        "# `customField<N>:<format>`. Nothing at run time reads them: the tests judge the policy tables against them.\n"
+        "REPRESENTATION: dict[str, str] = _REPRESENTATION_BY_KEY\n"
+        "VALUE_COLLECTIONS: dict[str, frozenset[str]] = {\n"
+        "    key: frozenset(collections.split()) for key, collections in _VALUE_COLLECTIONS_BY_KEY.items()\n"
+        "}\n"
     )
 
 
@@ -554,6 +646,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     pins = error_keys.read_tags(list(op_sources.pinned_versions()))
     built = build(pins)
+    value_models.ensure_every_entry_used(value_models.VALUE_MODELS, linked_subjects(built))
     outputs = {
         SNAPSHOT: json.dumps(built, indent=1) + "\n",
         OPERATOR_MODULE: render_operator_module(built),
