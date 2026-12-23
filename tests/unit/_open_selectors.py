@@ -120,17 +120,6 @@ for _member in (
         "custom field hide patterns to it",
     )
 
-for _member in ("WorkPackageSummary.derived_*", "WorkPackageDetail.derived_*"):
-    OPEN[("class", _member, ANY_OWNER)] = Open(
-        UNPROBED,
-        UNVERIFIED,
-        "OPM-965",
-        "op-sources: update_ancestors_service.rb, derived_dates.rb (read at the source, not shown live)",
-        "derived-members",
-        "a derived member sums or takes the earliest or latest of the field over the descendants, so hiding the field "
-        "of the work package does not hide it",
-    )
-
 for _member, _limit, _ticket, _reason in (
     (
         "hierarchy",

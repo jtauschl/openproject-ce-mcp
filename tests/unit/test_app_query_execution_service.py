@@ -355,6 +355,53 @@ class _SpentTimeWorkPackageApi:
         return _record(dataclasses.replace(_summary(payload["id"]), spent_time="PT3H"), payload)
 
 
+class _DerivedWorkPackageApi:
+    def to_record(self, payload: dict, *, text_limit: int | None) -> WorkPackageRecord:
+        summary = dataclasses.replace(
+            _summary(payload["id"]),
+            derived_estimated_time="PT41H",
+            derived_remaining_time="PT43H",
+            derived_start_date="2031-03-05",
+            derived_due_date="2031-07-09",
+            derived_percentage_done=37,
+        )
+        return _record(summary, payload)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "gone"),
+    [
+        ("estimated_time", {"derived_estimated_time", "derived_percentage_done"}),
+        ("remaining_time", {"derived_remaining_time", "derived_percentage_done"}),
+        ("start_date", {"derived_start_date", "derived_due_date"}),
+        ("due_date", {"derived_start_date", "derived_due_date"}),
+        ("percentage_done", {"derived_percentage_done"}),
+        ("subject", set()),
+    ],
+)
+async def test_execute_leaves_out_the_derived_members_that_read_a_hidden_field(field: str, gone: set[str]) -> None:
+    from openproject_ce_mcp.presentation import _to_payload
+
+    derived = {
+        "derived_estimated_time": "PT41H",
+        "derived_remaining_time": "PT43H",
+        "derived_start_date": "2031-03-05",
+        "derived_due_date": "2031-07-09",
+        "derived_percentage_done": 37,
+    }
+    settings = dataclasses.replace(make_settings(), hidden_fields={"work_package": (field,)})
+    service = _service(
+        api=_FakeQueryExecutionApi([[_raw_wp(1)]]), settings=settings, work_package_api=_DerivedWorkPackageApi()
+    )
+
+    row = _to_payload(await service.execute(7), elide_none=False)["results"][0]
+
+    assert {member: row[member] for member in derived if member in row} == {
+        member: value for member, value in derived.items() if member not in gone
+    }
+
+
 @pytest.mark.asyncio
 async def test_execute_leaves_out_the_spent_time_that_sums_hidden_time_entry_hours() -> None:
     from openproject_ce_mcp.presentation import _to_payload

@@ -19,6 +19,7 @@ from ...work_package_columns import (
     PROJECT_HIERARCHY_OWNERS,
 )
 from . import hidden_fields
+from .identity_fields import PERCENTAGE_DONE_OWNERS
 
 Owners = tuple[tuple[str, str], ...]
 
@@ -60,25 +61,25 @@ def ensure_query_allowed(
         hidden_fields.ensure_custom_field_column_usable(column, use, entity="work_package", settings=settings)
 
 
-# The summable fields OpenProject aggregates, by the result field that shows the same value. The
+# The summable fields OpenProject aggregates, by the result fields the sum is computed from. The
 # costs, story points and similar sums have no result field, so no setting can hide them.
-SUM_RESULT_FIELDS = {
-    "estimatedTime": "estimated_time",
-    "remainingTime": "remaining_time",
-    "percentageDone": "percentage_done",
+SUM_OWNERS: dict[str, tuple[tuple[str, str], ...]] = {
+    "estimatedTime": (("work_package", "estimated_time"),),
+    "remainingTime": (("work_package", "remaining_time"),),
+    "percentageDone": PERCENTAGE_DONE_OWNERS,
 }
 
 
 def sums_without_hidden_fields(sums: dict[str, Any] | None, *, settings: Settings) -> dict[str, Any] | None:
-    """The aggregates (`totalSums` or a group's sums) without the ones of a hidden field: a sum of
-    a field shows the field's values in aggregate."""
+    """The aggregates (`totalSums` or a group's sums) without the ones computed from a hidden field: a sum
+    shows the values of the fields it is computed from in aggregate."""
     if sums is None:
         return None
 
     def shown(key: str) -> bool:
-        field = SUM_RESULT_FIELDS.get(key)
-        if field is not None:
-            return not hidden_fields.field_hidden("work_package", field, settings=settings)
+        owners = SUM_OWNERS.get(key)
+        if owners is not None:
+            return hidden_fields.first_hidden_owner(owners, settings=settings) is None
         if key.startswith("customField"):
             return not (
                 hidden_fields.field_hidden("work_package", "custom_fields", settings=settings)

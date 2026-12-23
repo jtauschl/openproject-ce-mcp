@@ -14,8 +14,11 @@ a member that echoes the record the tool is about belongs to that record's entit
 is listed too when the server fills it from a field of a second entity and the record has no value of its own: the
 state of an occurrence is the state of its meeting, the location, duration and notify flag of a recurring meeting are
 the template meeting's, `spent_time` of a work package is the sum of the hours of its time entries and its
-descendants', `spent_units` of a costs-by-type row the sum of the cost entries' units. An aggregate is owned by the
-field it sums; the inputs that only decide which records are summed are not owners. A link label that repeats another
+descendants', `spent_units` of a costs-by-type row the sum of the cost entries' units. The same holds for a member
+the server computes from other records of the same entity: the `derived_*` members of a work package total, average
+or take the earliest and latest of, fields of its descendants (the derived hours and the derived percentage include
+the record's own value). An aggregate is owned by the fields it reads; the inputs that only
+decide which records are summed are not owners. A link label that repeats another
 member of the same record (`query` and `name` of a view) shares every owner of that member, and `COUPLED_FIELDS` ties
 the two names together so hiding either hides both.
 
@@ -165,6 +168,25 @@ _VIEW_QUERY_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
     "project": (("board", "project"),),
 }
 
+# The server derives the progress of a parent from the work and remaining work of its descendants or, in the simple
+# average mode, from their progress: the mode is an instance setting, so every field of both modes is an owner. The
+# sum of the progress column of a list is computed the same way and shares this tuple.
+PERCENTAGE_DONE_OWNERS = (
+    ("work_package", "estimated_time"),
+    ("work_package", "remaining_time"),
+    ("work_package", "percentage_done"),
+)
+# The earliest of the start and due dates of the descendants, and the latest of both: each reads both fields.
+_DERIVED_DATES = (("work_package", "start_date"), ("work_package", "due_date"))
+_WORK_PACKAGE_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
+    "spent_time": (("time_entry", "hours"),),
+    "derived_estimated_time": (("work_package", "estimated_time"),),
+    "derived_remaining_time": (("work_package", "remaining_time"),),
+    "derived_start_date": _DERIVED_DATES,
+    "derived_due_date": _DERIVED_DATES,
+    "derived_percentage_done": PERCENTAGE_DONE_OWNERS,
+}
+
 # The same for the classes a read tool returns. Kept apart: a write result class is found by its shape and every row
 # of `IDENTITY_FIELDS` is tested against that set.
 READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
@@ -224,8 +246,8 @@ READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
         "cost_type_id": (("cost_entry", "cost_type"),),
     },
     "WorkPackageCostsByTypeResult": {"work_package_id": _WORK_PACKAGE_REFERENCE},
-    "WorkPackageDetail": {"spent_time": (("time_entry", "hours"),)},
-    "WorkPackageSummary": {"spent_time": (("time_entry", "hours"),)},
+    "WorkPackageDetail": _WORK_PACKAGE_VALUES,
+    "WorkPackageSummary": _WORK_PACKAGE_VALUES,
 }
 
 # The rows of a list member that are plain dicts (`children`, `ancestors`): `ROW_KEYS[(class, member)][key]` lists the

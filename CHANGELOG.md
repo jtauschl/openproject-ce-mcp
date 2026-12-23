@@ -83,6 +83,7 @@ and 0.2.0 the first one published to PyPI.
 - The five storage filters, `relatable` and `ancestor` of a saved query follow every hidden field they select by ([which](docs/field-hiding.md)).
 - `spent_time`, `spent_units`, the occurrence `state` and the template values of a recurring meeting are left out while the field they copy is hidden; `execute_query` rows too.
 - A saved query value that the server kept by reading a hidden field is refused by `execute_query` and board writes and withheld by board reads.
+- The `derived_*` members of a work package and the progress sum of a list are left out while a field they are computed from is hidden.
 
 ### Security
 

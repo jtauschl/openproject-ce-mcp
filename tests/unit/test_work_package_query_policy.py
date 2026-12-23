@@ -161,6 +161,41 @@ def test_the_sums_of_a_hidden_field_are_left_out_and_the_others_stay() -> None:
     assert sums_without_hidden_fields(None, settings=settings) is None
 
 
+@pytest.mark.parametrize("field", ["estimated_time", "remaining_time", "percentage_done"])
+def test_the_progress_sum_is_left_out_under_each_field_it_is_computed_from(field: str) -> None:
+    from openproject_ce_mcp.app.policies.work_package_query_policy import sums_without_hidden_fields
+
+    shown = sums_without_hidden_fields(SUMS, settings=_hiding(field))
+
+    assert shown is not None
+    assert "percentageDone" not in shown
+    assert shown["storyPoints"] == 8
+
+
+def test_an_hour_sum_follows_its_own_field_alone_and_an_unrelated_field_hides_no_sum() -> None:
+    from openproject_ce_mcp.app.policies.work_package_query_policy import sums_without_hidden_fields
+
+    assert sums_without_hidden_fields(SUMS, settings=_hiding("estimated_time"))["remainingTime"] == "PT1H"  # type: ignore[index]
+    assert sums_without_hidden_fields(SUMS, settings=_hiding("remaining_time"))["estimatedTime"] == "P1D"  # type: ignore[index]
+    assert sums_without_hidden_fields(SUMS, settings=_hiding("percentage_done"))["estimatedTime"] == "P1D"  # type: ignore[index]
+    assert sums_without_hidden_fields(SUMS, settings=_hiding("start_date")) == SUMS
+
+
+def test_the_progress_sum_and_the_derived_progress_of_a_work_package_share_one_owner_tuple() -> None:
+    from openproject_ce_mcp.app.policies import identity_fields, work_package_query_policy
+
+    owners = identity_fields.PERCENTAGE_DONE_OWNERS
+
+    assert work_package_query_policy.SUM_OWNERS["percentageDone"] is owners
+    assert identity_fields.READ_IDENTITY_FIELDS["WorkPackageSummary"]["derived_percentage_done"] is owners
+    assert identity_fields.READ_IDENTITY_FIELDS["WorkPackageDetail"]["derived_percentage_done"] is owners
+    assert set(owners) == {
+        ("work_package", "estimated_time"),
+        ("work_package", "remaining_time"),
+        ("work_package", "percentage_done"),
+    }
+
+
 @pytest.mark.parametrize(
     "settings",
     [

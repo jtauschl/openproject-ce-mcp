@@ -411,6 +411,43 @@ async def test_a_member_leaves_with_each_of_its_owners(cls: str, member: str, en
     assert [value for value in values if _present(hidden_text, value)] == []
 
 
+_DERIVED_WORK_PACKAGE_MEMBERS = (
+    "spent_time",
+    "derived_estimated_time",
+    "derived_remaining_time",
+    "derived_start_date",
+    "derived_due_date",
+    "derived_percentage_done",
+)
+_WORK_PACKAGE_READ_PATHS: list[tuple[str, dict[str, Any], bool]] = [
+    ("get_work_packages", {"ids": [DISPLAY_ID, "DEMO-93"]}, False),
+    ("get_work_packages", {"ids": [DISPLAY_ID, "DEMO-93"]}, True),
+    ("get_work_package", {"work_package_id": ARGUMENT_ID}, True),
+    ("list_work_packages", {"project": "demo"}, True),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("tool", "arguments_", "selected"), _WORK_PACKAGE_READ_PATHS)
+@pytest.mark.parametrize("member", _DERIVED_WORK_PACKAGE_MEMBERS)
+async def test_a_work_package_member_leaves_with_each_owner_on_every_read_path(
+    tool: str, arguments_: dict[str, Any], selected: bool, member: str
+) -> None:
+    """The owner scan runs one tool per class; a batch item and a `select` run take other paths to the serializer."""
+    call = {**arguments_, "select": [member, "subject"]} if selected else arguments_
+    select = frozenset((member, "subject")) if selected else None
+
+    def serialized(run: tuple[Any, Any] | None) -> Any:
+        assert run is not None, "the probe call is refused"
+        return _to_payload(run[0], select=select, elide_none=True)
+
+    assert _has_member(serialized(await _run_probe(tool, call, None)), member), "the visible run does not show it"
+    owners = READ_IDENTITY_FIELDS["WorkPackageSummary"][member]
+    assert owners == READ_IDENTITY_FIELDS["WorkPackageDetail"][member]
+    for entity, field in owners:
+        assert not _has_member(serialized(await _run_probe(tool, call, {entity: (field,)})), member), (entity, field)
+
+
 # (class, member) -> the owner fields, written down here and not read from the table, so a missing owner and an extra
 # one both fail. An owner too many hides a value for a field that does not carry it.
 INDEPENDENT_OWNERS: dict[tuple[str, str], set[tuple[str, str]]] = {
@@ -459,6 +496,17 @@ INDEPENDENT_OWNERS: dict[tuple[str, str], set[tuple[str, str]]] = {
     ("WorkPackageCostsByTypeElement", "spent_units"): {("cost_entry", "spent_units")},
     ("WorkPackageDetail", "spent_time"): {("time_entry", "hours")},
     ("WorkPackageSummary", "spent_time"): {("time_entry", "hours")},
+    **{
+        (work_package_class, member): {("work_package", field) for field in fields}
+        for work_package_class in ("WorkPackageDetail", "WorkPackageSummary")
+        for member, fields in {
+            "derived_estimated_time": ("estimated_time",),
+            "derived_remaining_time": ("remaining_time",),
+            "derived_start_date": ("start_date", "due_date"),
+            "derived_due_date": ("start_date", "due_date"),
+            "derived_percentage_done": ("estimated_time", "remaining_time", "percentage_done"),
+        }.items()
+    },
     ("RecurringMeetingOccurrenceSummary", "start_time"): {
         ("recurring_meeting", "start_time"),
         ("meeting", "start_time"),

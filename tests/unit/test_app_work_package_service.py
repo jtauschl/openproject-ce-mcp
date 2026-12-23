@@ -760,6 +760,20 @@ async def test_list_include_sums_populates_groups_and_total_sums_under_open_scop
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["estimated_time", "remaining_time", "percentage_done"])
+async def test_list_leaves_the_progress_sum_out_of_the_total_and_of_every_group(field: str) -> None:
+    sums = {"percentageDone": 40, "storyPoints": 8}
+    api = _FakeWorkPackageApi(raw_groups=[{"value": "New", "count": 3, "sums": dict(sums)}], raw_total_sums=dict(sums))
+    settings = dataclasses.replace(make_settings(), read_projects=("*",), hidden_fields={"work_package": (field,)})
+    service, _ = _service(api, settings=settings)
+
+    result = await service.list(group_by="status", include_sums=True)
+
+    assert result.groups == [WorkPackageGroupSums(value="New", count=3, sums={"storyPoints": 8})]
+    assert result.total_sums == {"storyPoints": 8}
+
+
+@pytest.mark.asyncio
 async def test_list_include_sums_without_group_by_still_populates_total_sums() -> None:
     """OpenProject computes totalSums over the whole filtered result set even
     without groupBy -- confirmed live against a real instance. Only `groups`
