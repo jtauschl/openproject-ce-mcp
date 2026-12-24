@@ -461,6 +461,21 @@ INDEPENDENT_OWNERS: dict[tuple[str, str], set[tuple[str, str]]] = {
     ("ProjectAccessSummary", "project_id"): {("project", "id")},
     ("ProjectAccessSummary", "project_identifier"): {("project", "identifier")},
     ("ProjectAccessSummary", "project_name"): {("project", "name")},
+    ("ProjectAccessSummary", "inferred_is_project_admin"): {
+        ("membership", "role_names"),
+        ("project_access", "membership"),
+    },
+    ("ProjectAccessSummary", "inferred_can_edit_project"): {
+        ("membership", "role_names"),
+        ("project", "can_update"),
+        ("project_access", "membership"),
+    },
+    ("ProjectAccessSummary", "inferred_can_manage_memberships"): {
+        ("membership", "role_names"),
+        ("membership", "can_update"),
+        ("membership", "can_update_immediately"),
+        ("project_access", "membership"),
+    },
     ("ProjectConfiguration", "maximum_attachment_file_size_bytes"): {
         ("instance_configuration", "maximum_attachment_file_size_bytes")
     },

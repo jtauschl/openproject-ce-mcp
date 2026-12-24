@@ -626,8 +626,12 @@ tool is about belongs to that record's entity.
   `remaining_time`, `derived_start_date` and `derived_due_date` each with both `start_date` and `due_date` (the earliest
   and the latest of the two over the descendants), and `derived_percentage_done` with `estimated_time`,
   `remaining_time` and `percentage_done` (the server computes it from the work or from the progress of the children,
-  by an instance setting). An aggregate is owned by the fields it reads; the inputs that only decide which records are
-  summed (a status that is excluded from totals) are not owners.
+  by an instance setting). The `inferred_*` flags of `get_my_project_access` are derived by this code from the caller's
+  membership and the project's update right and go with the fields they read: `inferred_is_project_admin` with the
+  membership `role_names`, `inferred_can_edit_project` with `role_names` and the project `can_update`,
+  `inferred_can_manage_memberships` with `role_names` and the membership `can_update` and `can_update_immediately`;
+  all three also go with the `membership` of the result. An aggregate is owned by the fields it reads; the inputs
+  that only decide which records are summed (a status that is excluded from totals) are not owners.
 - **A view shows values of the query it wraps**: `name`, `public`, `starred`, `project_id` and `project` of a view
   (`list_views`, `get_view`) are the query's values, so the board `name`, `public`, `starred`, `project_id` and
   `project` hide them as well as the view settings; the view's `query` label is the query's name and goes with the board
@@ -711,11 +715,6 @@ that the sentences are true.
   entries of each work package and its descendants, and no setting hides them: the sums are money, which no field of
   a result shows.
   <!-- limit: cost-sums | cost_sums -->
-- `ProjectAccessSummary.inferred_is_project_admin` is derived from the role names of the caller's membership in the
-  project, so hiding `role_names` of the membership does not hide it;
-  `ProjectAccessSummary.inferred_can_edit_project` and `ProjectAccessSummary.inferred_can_manage_memberships` include
-  that flag, so they also stay while `role_names` is hidden.
-  <!-- limit: inferred-project-admin | ProjectAccessSummary.inferred_is_project_admin, ProjectAccessSummary.inferred_can_edit_project, ProjectAccessSummary.inferred_can_manage_memberships -->
 - The label of a column, a sort, a grouping, a highlighted attribute or a filter is the name of the custom field
   definition when the attribute is a custom field: `HelpTextSummary.attribute_caption`, `QueryColumnSummary.name`,
   `QueryFilterSummary.name`, `QuerySortBySummary.name` and `QuerySortBySummary.column` of the query metadata tools, and

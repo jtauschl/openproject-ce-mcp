@@ -79,23 +79,6 @@ _probed(
     ),
 )
 
-for _flag in (
-    "ProjectAccessSummary.inferred_is_project_admin",
-    "ProjectAccessSummary.inferred_can_edit_project",
-    "ProjectAccessSummary.inferred_can_manage_memberships",
-):
-    OPEN[("class", _flag, ANY_OWNER)] = Open(
-        UNPROBED,
-        UNVERIFIED,
-        "OPM-971",
-        "client.py: the flags are computed here from the role names of the caller's membership, the other two also "
-        "from the admin flag (read at the source); that the stamp leaves them while the role names are hidden is "
-        "inferred",
-        "inferred-project-admin",
-        "the flag is derived, in whole or in part, from the role names of the caller's membership, so hiding "
-        "`role_names` of the membership does not hide it",
-    )
-
 for _member in (
     "HelpTextSummary.attribute_caption",
     "QueryColumnSummary.name",

@@ -17,10 +17,12 @@ the template meeting's, `spent_time` of a work package is the sum of the hours o
 descendants', `spent_units` of a costs-by-type row the sum of the cost entries' units. The same holds for a member
 the server computes from other records of the same entity: the `derived_*` members of a work package total, average
 or take the earliest and latest of, fields of its descendants (the derived hours and the derived percentage include
-the record's own value). An aggregate is owned by the fields it reads; the inputs that only
-decide which records are summed are not owners. A link label that repeats another
-member of the same record (`query` and `name` of a view) shares every owner of that member, and `COUPLED_FIELDS` ties
-the two names together so hiding either hides both.
+the record's own value), and for a member this code derives from the data of a second entity (the `inferred_*`
+flags of the project access follow the role names and the update rights of the caller's membership and, for the edit
+flag, the project's update right). An aggregate is owned by the fields it reads; the inputs that only decide which
+records are summed are not owners. A link label that repeats another member of the same record (`query` and
+`name` of a view) shares every owner of that member, and `COUPLED_FIELDS` ties the two names together so hiding
+either hides both.
 
 `IDENTITY_FIELDS[result class][member]` lists the (entity, model field) pairs that own the member; a member that can
 hold a work package reference in two spellings (the id or the display id the caller typed) lists both fields and is
@@ -168,6 +170,9 @@ _VIEW_QUERY_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
     "project": (("board", "project"),),
 }
 
+# The caller is a project admin when a role name of the caller's membership says so, and each flag that includes
+# that answer also follows the nested membership, which repeats the role names.
+_ADMIN_FLAG = (("membership", "role_names"), ("project_access", "membership"))
 # The server derives the progress of a parent from the work and remaining work of its descendants or, in the simple
 # average mode, from their progress: the mode is an instance setting, so every field of both modes is an owner. The
 # sum of the progress column of a list is computed the same way and shares this tuple.
@@ -201,6 +206,10 @@ READ_IDENTITY_FIELDS: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
         "project_id": (("project", "id"),),
         "project_name": (("project", "name"),),
         "project_identifier": (("project", "identifier"),),
+        "inferred_is_project_admin": _ADMIN_FLAG,
+        "inferred_can_edit_project": _ADMIN_FLAG + (("project", "can_update"),),
+        "inferred_can_manage_memberships": _ADMIN_FLAG
+        + (("membership", "can_update"), ("membership", "can_update_immediately")),
     },
     "NotificationSummary": {
         "project_id": (("work_package", "project"),),

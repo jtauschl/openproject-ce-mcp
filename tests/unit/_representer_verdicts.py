@@ -9,7 +9,8 @@ fields of the dataclass, each with exactly one verdict:
   own entity, and `READ_IDENTITY_FIELDS` lists it.
 - `delegated`: a value the server fills from a second entity, with no value of its own on the record, or a value it
   computes from other records of the same entity, stored or computed per query (the `derived_*` members of a work
-  package); its owners are listed in `READ_IDENTITY_FIELDS`.
+  package), or a value this code derives from the data of a second entity (the `inferred_*` flags of the project
+  access, read from the caller's membership and the project's update right); its owners are listed in `READ_IDENTITY_FIELDS`.
 - `context`: a deliberately open list or echo of one of the two context results (`docs/field-hiding.md`, Context
   entities).
 - `limit`: a recorded limit with a docs bullet (the slug of its design entry in `_open_selectors.py`).
@@ -486,8 +487,16 @@ LEDGER: dict[str, Verdicts] = {
         "lib/api/v3/memberships/membership_representer.rb",
         ("16.0", "17.0", "17.4", "17.9"),
         own=("membership", "inference_basis"),
-        delegated=("project_id", "project_name", "project_identifier", "current_user_id", "current_user_name"),
-        open=("inferred_is_project_admin", "inferred_can_edit_project", "inferred_can_manage_memberships"),
+        delegated=(
+            "project_id",
+            "project_name",
+            "project_identifier",
+            "current_user_id",
+            "current_user_name",
+            "inferred_is_project_admin",
+            "inferred_can_edit_project",
+            "inferred_can_manage_memberships",
+        ),
     ),
     "ProjectAdminContext": Verdicts(
         "lib/api/v3/projects/schemas/project_schema_representer.rb",

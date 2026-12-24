@@ -132,6 +132,12 @@ def test_the_docs_name_every_derived_member_and_every_field_it_goes_with() -> No
     start = text.index("- **A member that copies, sums or derives a field of a second entity or of other records**")
     bullet = text[start : text.index("\n- **", start + 1)]
 
-    missing = [name for member, fields in DERIVED.items() for name in (member, *fields) if f"`{name}`" not in bullet]
+    flags = {
+        "inferred_is_project_admin": ("role_names", "membership"),
+        "inferred_can_edit_project": ("role_names", "can_update", "membership"),
+        "inferred_can_manage_memberships": ("role_names", "can_update", "can_update_immediately", "membership"),
+    }
+    named = {**DERIVED, **flags}
+    missing = [name for member, fields in named.items() for name in (member, *fields) if f"`{name}`" not in bullet]
 
     assert missing == []
