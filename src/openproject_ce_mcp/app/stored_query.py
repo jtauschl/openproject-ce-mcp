@@ -64,6 +64,19 @@ def filter_values_of(item: Any) -> tuple[StoredValue, ...] | None:
     return (*(str(value) for value in scalars), *(value for value in linked_values if value is not None))
 
 
+def with_stored_values(target: Any, values: tuple[StoredValue, ...] | None) -> Any:
+    """Attaches the stored values of the response a result was built from, as an attribute that is no dataclass field:
+    no schema, serializer or comparison sees it. None means the values had a shape the reader does not know."""
+    target._stored_values = values
+    return target
+
+
+def stored_values_of(target: Any) -> tuple[StoredValue, ...] | None:
+    """The values `with_stored_values` attached, None when none were attached or they were not readable: both are
+    nothing known about what the server rendered."""
+    return getattr(target, "_stored_values", None)
+
+
 @dataclass(frozen=True)
 class StoredFilter:
     """A filter of the stored query: the API name of the filter (`assignee`, `dueDate`, `customField5`), the slug of

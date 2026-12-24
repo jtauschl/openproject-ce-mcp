@@ -25,6 +25,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -57,6 +64,16 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "GlobalRole",
+    "ProjectRole",
+    "Role",
+    "WorkPackageRole"
+   ],
+   "value_collections": [
+    "roles"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -91,6 +108,15 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Principal"
+   ],
+   "value_collections": [
+    "groups",
+    "placeholder_users",
+    "users"
+   ],
    "accepts_me": true,
    "operators": [
     "!",
@@ -125,6 +151,15 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Principal"
+   ],
+   "value_collections": [
+    "groups",
+    "placeholder_users",
+    "users"
+   ],
    "accepts_me": true,
    "operators": [
     "!",
@@ -159,6 +194,7 @@
    "source": "core",
    "type": "text",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!~",
@@ -191,6 +227,7 @@
    "source": "core",
    "type": "text",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!~",
@@ -223,6 +260,15 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Principal"
+   ],
+   "value_collections": [
+    "groups",
+    "placeholder_users",
+    "users"
+   ],
    "accepts_me": true,
    "operators": [
     "!",
@@ -255,6 +301,13 @@
    "source": "backlogs",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "BacklogBucket"
+   ],
+   "value_collections": [
+    "backlog_buckets"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -276,6 +329,7 @@
    "source": "backlogs",
    "type": "list",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -294,6 +348,13 @@
    "source": "backlogs",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "BacklogsType"
+   ],
+   "value_collections": [
+    "backlogs_types"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -320,6 +381,7 @@
    "source": "bim",
    "type": "list",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -352,6 +414,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -384,6 +453,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -416,6 +492,13 @@
    "source": "budgets",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Budget"
+   ],
+   "value_collections": [
+    "budgets"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -450,6 +533,13 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Category"
+   ],
+   "value_collections": [
+    "categories"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -484,6 +574,7 @@
    "source": "core",
    "type": "text",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!~",
@@ -516,6 +607,7 @@
    "source": "core",
    "type": "datetime_past",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "<>d",
@@ -678,6 +770,7 @@
    "source": "core",
    "type": "date",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "<>d"
@@ -709,6 +802,7 @@
    "source": "core",
    "type": "text",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!~",
@@ -741,6 +835,7 @@
    "source": "core",
    "type": "date",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!*",
@@ -782,6 +877,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -814,6 +916,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -846,6 +955,7 @@
    "source": "core",
    "type": "integer",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -882,6 +992,7 @@
    "source": "core",
    "type": "integer",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -918,6 +1029,7 @@
    "source": "storages",
    "type": "list",
    "value_model": "id",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -968,6 +1080,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1000,6 +1119,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1032,6 +1158,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1064,6 +1197,7 @@
    "source": "core",
    "type": "list",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -1096,6 +1230,7 @@
    "source": "storages",
    "type": "list",
    "value_model": "id",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -1146,6 +1281,7 @@
    "source": "storages",
    "type": "list",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -1196,6 +1332,7 @@
    "source": "core",
    "type": "empty_value",
    "value_model": "scalar",
+   "representation": "valueless",
    "accepts_me": false,
    "operators": [
     "ow"
@@ -1227,6 +1364,13 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Group"
+   ],
+   "value_collections": [
+    "groups"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1261,6 +1405,13 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Version"
+   ],
+   "value_collections": [
+    "versions"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1282,6 +1433,15 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Project"
+   ],
+   "value_collections": [
+    "portfolios",
+    "programs",
+    "projects"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1314,6 +1474,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1346,6 +1513,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1378,6 +1552,7 @@
    "source": "core",
    "type": "integer",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -1414,6 +1589,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1446,6 +1628,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "IssuePriority"
+   ],
+   "value_collections": [
+    "priorities"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1478,6 +1667,15 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Project"
+   ],
+   "value_collections": [
+    "portfolios",
+    "programs",
+    "projects"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1510,6 +1708,13 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Project::PhaseDefinition"
+   ],
+   "value_collections": [
+    "project_phase_definitions"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1543,6 +1748,13 @@
    "source": "core",
    "type": "relation",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "blocked",
@@ -1605,6 +1817,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1637,6 +1856,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1669,6 +1895,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "WorkPackage"
+   ],
+   "value_collections": [
+    "work_packages"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1701,6 +1934,15 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Principal"
+   ],
+   "value_collections": [
+    "groups",
+    "placeholder_users",
+    "users"
+   ],
    "accepts_me": true,
    "operators": [
     "!",
@@ -1735,6 +1977,7 @@
    "source": "core",
    "type": "search",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "**"
@@ -1766,6 +2009,7 @@
    "source": "core",
    "type": "list",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -1798,6 +2042,15 @@
    "source": "core",
    "type": "shared_with_user_list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Principal"
+   ],
+   "value_collections": [
+    "groups",
+    "placeholder_users",
+    "users"
+   ],
    "accepts_me": true,
    "operators": [
     "&=",
@@ -1831,6 +2084,14 @@
    "source": "backlogs",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Agile::Sprint",
+    "Sprint"
+   ],
+   "value_collections": [
+    "sprints"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1855,6 +2116,7 @@
    "source": "core",
    "type": "date",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!*",
@@ -1896,6 +2158,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Status"
+   ],
+   "value_collections": [
+    "statuses"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -1931,6 +2200,7 @@
    "source": "storages",
    "type": "list",
    "value_model": "id",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -1981,6 +2251,7 @@
    "source": "storages",
    "type": "list",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!",
@@ -2031,6 +2302,7 @@
    "source": "core",
    "type": "text",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "!~",
@@ -2063,6 +2335,7 @@
    "source": "core",
    "type": "search",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "**"
@@ -2094,6 +2367,15 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Project"
+   ],
+   "value_collections": [
+    "portfolios",
+    "programs",
+    "projects"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -2128,6 +2410,13 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Version"
+   ],
+   "value_collections": [
+    "versions"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -2151,6 +2440,13 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Type"
+   ],
+   "value_collections": [
+    "types"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -2183,6 +2479,7 @@
    "source": "core",
    "type": "search",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "**"
@@ -2214,6 +2511,7 @@
    "source": "core",
    "type": "datetime_past",
    "value_model": "scalar",
+   "representation": "scalar",
    "accepts_me": false,
    "operators": [
     "<>d",
@@ -2251,6 +2549,13 @@
    "source": "core",
    "type": "list_optional",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Version"
+   ],
+   "value_collections": [
+    "versions"
+   ],
    "accepts_me": false,
    "operators": [
     "!",
@@ -2342,6 +2647,15 @@
    "source": "core",
    "type": "list",
    "value_model": "id",
+   "representation": "linked",
+   "value_models": [
+    "Principal"
+   ],
+   "value_collections": [
+    "groups",
+    "placeholder_users",
+    "users"
+   ],
    "accepts_me": true,
    "operators": [
     "!",
@@ -2398,6 +2712,7 @@
     "=",
     "~"
    ],
+   "representation": "scalar",
    "variants": [
     {
      "versions": [
@@ -2424,6 +2739,7 @@
       "=",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::String",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "string"
@@ -2440,6 +2756,7 @@
       "=",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfString",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "string"
@@ -2472,6 +2789,7 @@
     "*",
     "~"
    ],
+   "representation": "scalar",
    "variants": [
     {
      "versions": [
@@ -2496,6 +2814,7 @@
       "!~",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::Text",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "text"
@@ -2510,6 +2829,7 @@
       "*",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfText",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "text"
@@ -2544,6 +2864,7 @@
     "=",
     "~"
    ],
+   "representation": "scalar",
    "variants": [
     {
      "versions": [
@@ -2570,6 +2891,7 @@
       "=",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::String",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "string"
@@ -2586,6 +2908,7 @@
       "=",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfString",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "string"
@@ -2620,6 +2943,7 @@
     "=",
     ">="
    ],
+   "representation": "scalar",
    "variants": [
     {
      "versions": [
@@ -2649,6 +2973,7 @@
       "=",
       ">="
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfInteger",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "integer"
@@ -2683,6 +3008,7 @@
     "=",
     ">="
    ],
+   "representation": "scalar",
    "variants": [
     {
      "versions": [
@@ -2712,6 +3038,7 @@
       "=",
       ">="
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfFloat",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "float"
@@ -2745,6 +3072,13 @@
     "*",
     "="
    ],
+   "representation": "linked",
+   "value_models": [
+    "CustomOption"
+   ],
+   "value_collections": [
+    "custom_options"
+   ],
    "variants": [
     {
      "versions": [
@@ -2773,9 +3107,16 @@
       "*",
       "="
      ],
+     "representation": "linked",
      "strategy": "Queries::Filters::Strategies::CfListOptional",
      "subfilter": "Queries::Filters::Shared::CustomFields::ListOptional",
-     "type": "list_optional"
+     "type": "list_optional",
+     "value_collections": [
+      "custom_options"
+     ],
+     "value_models": [
+      "CustomOption"
+     ]
     }
    ]
   },
@@ -2813,6 +3154,7 @@
     "t-",
     "w"
    ],
+   "representation": "scalar",
    "variants": [
     {
      "versions": [
@@ -2846,6 +3188,7 @@
       "t-",
       "w"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::Date",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "date"
@@ -2868,6 +3211,7 @@
       "t-",
       "w"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfDate",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "date"
@@ -2900,6 +3244,7 @@
     "*",
     "="
    ],
+   "representation": "scalar",
    "variants": [
     {
      "versions": [
@@ -2924,6 +3269,7 @@
       "!",
       "="
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::BooleanList",
      "subfilter": "Queries::Filters::Shared::CustomFields::Bool",
      "type": null
@@ -2938,6 +3284,7 @@
       "*",
       "="
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfBooleanList",
      "subfilter": "Queries::Filters::Shared::CustomFields::Bool",
      "type": null
@@ -2971,6 +3318,15 @@
     "*",
     "="
    ],
+   "representation": "linked",
+   "value_models": [
+    "Principal"
+   ],
+   "value_collections": [
+    "groups",
+    "placeholder_users",
+    "users"
+   ],
    "variants": [
     {
      "versions": [
@@ -2999,9 +3355,18 @@
       "*",
       "="
      ],
+     "representation": "linked",
      "strategy": "Queries::Filters::Strategies::CfListOptional",
      "subfilter": "Queries::Filters::Shared::CustomFields::User",
-     "type": "list_optional"
+     "type": "list_optional",
+     "value_collections": [
+      "groups",
+      "placeholder_users",
+      "users"
+     ],
+     "value_models": [
+      "Principal"
+     ]
     }
    ]
   },
@@ -3032,6 +3397,13 @@
     "*",
     "="
    ],
+   "representation": "linked",
+   "value_models": [
+    "Version"
+   ],
+   "value_collections": [
+    "versions"
+   ],
    "variants": [
     {
      "versions": [
@@ -3060,9 +3432,16 @@
       "*",
       "="
      ],
+     "representation": "linked",
      "strategy": "Queries::Filters::Strategies::CfListOptional",
      "subfilter": "Queries::Filters::Shared::CustomFields::ListOptional",
-     "type": "list_optional"
+     "type": "list_optional",
+     "value_collections": [
+      "versions"
+     ],
+     "value_models": [
+      "Version"
+     ]
     }
    ]
   },
@@ -3094,6 +3473,7 @@
     "=",
     "~"
    ],
+   "representation": "scalar",
    "variants": [
     {
      "versions": [
@@ -3120,6 +3500,7 @@
       "=",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::String",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "string"
@@ -3136,6 +3517,7 @@
       "=",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfString",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "string"
@@ -3169,6 +3551,13 @@
     "=",
     "eq_with_descendants"
    ],
+   "representation": "linked",
+   "value_models": [
+    "CustomField::Hierarchy::HierarchyItemAdapter"
+   ],
+   "value_collections": [
+    "custom_field_items"
+   ],
    "variants": [
     {
      "versions": [
@@ -3194,9 +3583,16 @@
       "=",
       "eq_with_descendants"
      ],
+     "representation": "linked",
      "strategy": "Queries::Filters::Strategies::Hierarchy",
      "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
-     "type": "hierarchy"
+     "type": "hierarchy",
+     "value_collections": [
+      "custom_field_items"
+     ],
+     "value_models": [
+      "CustomField::Hierarchy::HierarchyItemAdapter"
+     ]
     },
     {
      "versions": [
@@ -3209,9 +3605,16 @@
       "=",
       "eq_with_descendants"
      ],
+     "representation": "linked",
      "strategy": "Queries::Filters::Strategies::CfHierarchy",
      "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
-     "type": "hierarchy"
+     "type": "hierarchy",
+     "value_collections": [
+      "custom_field_items"
+     ],
+     "value_models": [
+      "CustomField::Hierarchy::HierarchyItemAdapter"
+     ]
     }
    ]
   },
@@ -3245,6 +3648,7 @@
     ">=",
     "~"
    ],
+   "representation": "scalar",
    "variants": [
     {
      "versions": [
@@ -3257,6 +3661,7 @@
       "=",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::String",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "string"
@@ -3282,6 +3687,7 @@
       "=",
       ">="
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfFloat",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "float"
@@ -3302,6 +3708,7 @@
       "=t",
       ">="
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::CfCalculatedValue",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "float"
@@ -3320,6 +3727,13 @@
     "eq_with_descendants",
     "~"
    ],
+   "representation": "linked",
+   "value_models": [
+    "CustomField::Hierarchy::HierarchyItemAdapter"
+   ],
+   "value_collections": [
+    "custom_field_items"
+   ],
    "variants": [
     {
      "versions": [
@@ -3331,6 +3745,7 @@
       "=",
       "~"
      ],
+     "representation": "scalar",
      "strategy": "Queries::Filters::Strategies::String",
      "subfilter": "Queries::Filters::Shared::CustomFields::Base",
      "type": "string"
@@ -3344,9 +3759,16 @@
       "=",
       "eq_with_descendants"
      ],
+     "representation": "linked",
      "strategy": "Queries::Filters::Strategies::Hierarchy",
      "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
-     "type": "hierarchy"
+     "type": "hierarchy",
+     "value_collections": [
+      "custom_field_items"
+     ],
+     "value_models": [
+      "CustomField::Hierarchy::HierarchyItemAdapter"
+     ]
     }
    ]
   },
@@ -3371,6 +3793,13 @@
     "=",
     "eq_with_descendants"
    ],
+   "representation": "linked",
+   "value_models": [
+    "CustomField::Hierarchy::HierarchyItemAdapter"
+   ],
+   "value_collections": [
+    "custom_field_items"
+   ],
    "variants": [
     {
      "versions": [
@@ -3390,9 +3819,16 @@
       "=",
       "eq_with_descendants"
      ],
+     "representation": "linked",
      "strategy": "Queries::Filters::Strategies::Hierarchy",
      "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
-     "type": "hierarchy"
+     "type": "hierarchy",
+     "value_collections": [
+      "custom_field_items"
+     ],
+     "value_models": [
+      "CustomField::Hierarchy::HierarchyItemAdapter"
+     ]
     },
     {
      "versions": [
@@ -3405,9 +3841,16 @@
       "=",
       "eq_with_descendants"
      ],
+     "representation": "linked",
      "strategy": "Queries::Filters::Strategies::CfHierarchy",
      "subfilter": "Queries::Filters::Shared::CustomFields::Hierarchy",
-     "type": "hierarchy"
+     "type": "hierarchy",
+     "value_collections": [
+      "custom_field_items"
+     ],
+     "value_models": [
+      "CustomField::Hierarchy::HierarchyItemAdapter"
+     ]
     }
    ]
   }

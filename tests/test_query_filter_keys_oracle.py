@@ -41,6 +41,8 @@ qfk = importlib.util.module_from_spec(_spec)
 sys.modules["query_filter_keys"] = qfk
 _spec.loader.exec_module(qfk)
 
+import value_models as vm  # noqa: E402  (importable once `query_filter_keys` has put `tools/api-check` on the path)
+
 SNAPSHOT = json.loads(qfk.SNAPSHOT.read_text())
 FILTERS = SNAPSHOT["filters"]
 PAIR_ROWS = set(STATE_OPERATOR_OWNERS) | set(OPERATORS_OF_THE_KEY) | set(OPERATORS_WITHOUT_OWNERS)
@@ -607,3 +609,442 @@ def test_the_extractor_reads_the_boolean_and_me_traits_through_mixins_and_strate
         "principal": (False, True),
         "plain": (False, False),
     }
+
+
+# --- the representation and the value model of a filter ----------------------------------------------------------------
+
+FILTER_DIR = "app/models/queries/work_packages/filter"
+BASE_FILE = "app/models/queries/filters/base.rb"
+PRIORITY_FILE = f"{FILTER_DIR}/priority_filter.rb"
+BASE_RUBY = "class Queries::Filters::Base\n  def ar_object_filter?\n    false\n  end\n\n  def value_objects\n    []\n  end\nend\n"
+PRIORITY_RUBY = """\
+class Queries::WorkPackages::Filter::PriorityFilter < Queries::WorkPackages::Filter::WorkPackageFilter
+  def ar_object_filter?
+    true
+  end
+
+  def value_objects
+    available_priorities = priorities.index_by(&:id)
+
+    values.filter_map { |priority_id| available_priorities[priority_id.to_i] }
+  end
+
+  private
+
+  def priorities
+    @priorities ||= IssuePriority.active
+  end
+end
+"""
+PRIORITY = vm.ValueModel(
+    hops=(vm.Hop(PRIORITY_FILE, "value_objects"), vm.Hop(PRIORITY_FILE, "priorities")),
+    terminals=("IssuePriority",),
+    models=("IssuePriority",),
+)
+TABLE = {"priority": (PRIORITY,)}
+
+
+@pytest.fixture
+def tree(checkout: Path) -> Path:
+    """The `checkout` with a base class, a work package filter base and three filters: an object filter, a scalar one and
+    one that inherits the empty `value_objects` of the base."""
+    _write(checkout, BASE_FILE, BASE_RUBY)
+    _write(
+        checkout,
+        f"{FILTER_DIR}/work_package_filter.rb",
+        "class Queries::WorkPackages::Filter::WorkPackageFilter < ::Queries::Filters::Base\nend\n",
+    )
+    _write(checkout, PRIORITY_FILE, PRIORITY_RUBY)
+    _write(
+        checkout,
+        f"{FILTER_DIR}/subject_filter.rb",
+        "class Queries::WorkPackages::Filter::SubjectFilter < Queries::WorkPackages::Filter::WorkPackageFilter\nend\n",
+    )
+    _write(
+        checkout,
+        f"{FILTER_DIR}/manual_sort_filter.rb",
+        "class Queries::WorkPackages::Filter::ManualSortFilter < Queries::WorkPackages::Filter::WorkPackageFilter\n"
+        "  def ar_object_filter?\n    true\n  end\nend\n",
+    )
+    return checkout
+
+
+def _edit(root: Path, relative: str, old: str, new: str) -> None:
+    """Replace one unique anchor of a file: a plain `replace` would be a silent no-op for a typo."""
+    path = root / relative
+    text = path.read_text()
+    assert text.count(old) == 1, f"{relative}: anchor {old!r} occurs {text.count(old)} times"
+    path.write_text(text.replace(old, new))
+
+
+def _representation(root: Path, relative: str) -> str:
+    return vm.representation_of(qfk.Checkout(root), root / relative)
+
+
+def _models(root: Path, table: dict | None = None, *, subject: str = "priority", release: str = "17.0") -> tuple:
+    return vm.resolve_models(
+        qfk.Checkout(root), release, subject, root / PRIORITY_FILE, TABLE if table is None else table
+    )
+
+
+def test_a_filter_is_linked_scalar_or_valueless_by_what_its_class_inherits(tree: Path) -> None:
+    assert _representation(tree, PRIORITY_FILE) == "linked"
+    assert _representation(tree, f"{FILTER_DIR}/subject_filter.rb") == "scalar"
+    assert _representation(tree, f"{FILTER_DIR}/manual_sort_filter.rb") == "valueless"
+
+
+def test_an_empty_value_filter_stays_valueless_only_while_the_inherited_value_objects_is_empty(tree: Path) -> None:
+    _edit(tree, BASE_FILE, "    []\n", "    Status.all\n")
+
+    with pytest.raises(vm.ValueObjectsChangedError, match="base.rb"):
+        _representation(tree, f"{FILTER_DIR}/manual_sort_filter.rb")
+
+
+def test_a_scalar_filter_is_scalar_whatever_the_inherited_value_objects_says(tree: Path) -> None:
+    _edit(tree, BASE_FILE, "    []\n", "    Status.all\n")
+
+    assert _representation(tree, f"{FILTER_DIR}/subject_filter.rb") == "scalar"
+
+
+@pytest.mark.parametrize("body", ["!custom_field.nil?", "true if project", "(true)"])
+def test_an_object_flag_that_is_not_a_literal_stops_the_generator(tree: Path, body: str) -> None:
+    _edit(tree, PRIORITY_FILE, "    true\n", f"    {body}\n")
+
+    with pytest.raises(vm.UnreadableRepresentationError, match="ar_object_filter"):
+        _representation(tree, PRIORITY_FILE)
+
+
+def test_a_class_with_no_object_flag_anywhere_stops_the_generator(tree: Path) -> None:
+    (tree / BASE_FILE).write_text("class Queries::Filters::Base\nend\n")
+
+    with pytest.raises(vm.UnreadableRepresentationError, match="ar_object_filter"):
+        _representation(tree, f"{FILTER_DIR}/subject_filter.rb")
+
+
+def test_a_chain_that_holds_gives_the_models_of_the_entry(tree: Path) -> None:
+    assert _models(tree) == ("IssuePriority",)
+
+
+def test_a_linked_class_without_an_entry_stops_the_generator(tree: Path) -> None:
+    with pytest.raises(vm.MissingValueModelError, match="priority"):
+        _models(tree, {})
+
+
+def test_a_release_no_variant_covers_stops_the_generator(tree: Path) -> None:
+    table = {"priority": (vm.ValueModel(**{**vars(PRIORITY), "since": "17.5"}),)}
+
+    with pytest.raises(vm.MissingValueModelError, match="17.0"):
+        _models(tree, table)
+
+
+def test_two_variants_that_cover_one_release_stop_the_generator(tree: Path) -> None:
+    with pytest.raises(vm.AmbiguousValueModelError, match="17.0"):
+        _models(tree, {"priority": (PRIORITY, PRIORITY)})
+
+
+def test_a_variant_applies_only_inside_its_releases(tree: Path) -> None:
+    until = vm.ValueModel(**{**vars(PRIORITY), "until": "16.6"})
+    since = vm.ValueModel(**{**vars(PRIORITY), "models": ("Status",), "since": "17.0"})
+    table = {"priority": (until, since)}
+
+    assert _models(tree, table, release="16.6") == ("IssuePriority",)
+    assert _models(tree, table, release="17.0") == ("Status",)
+
+
+def test_an_entry_for_a_filter_that_is_not_linked_in_a_release_stops_the_generator() -> None:
+    with pytest.raises(vm.UnusedValueModelError, match="subject"):
+        vm.ensure_not_modelled({"subject": (PRIORITY,)}, "subject", "17.0")
+
+
+def test_an_entry_for_a_filter_that_is_not_linked_before_its_first_release_is_allowed() -> None:
+    table = {"scored": (vm.ValueModel(**{**vars(PRIORITY), "since": "16.5"}),)}
+
+    vm.ensure_not_modelled(table, "scored", "16.4")
+
+
+def test_an_entry_no_release_used_stops_the_generator() -> None:
+    with pytest.raises(vm.UnusedValueModelError, match="orphan"):
+        vm.ensure_every_entry_used({"priority": (PRIORITY,), "orphan": (PRIORITY,)}, {"priority"})
+
+
+def test_a_file_of_a_chain_that_is_gone_stops_the_generator(tree: Path) -> None:
+    table = {"priority": (vm.ValueModel(**{**vars(PRIORITY), "hops": (vm.Hop("app/gone.rb", "value_objects"),)}),)}
+
+    with pytest.raises(vm.MissingSourceFileError, match="app/gone.rb"):
+        _models(tree, table)
+
+
+def test_a_hop_whose_method_the_file_does_not_define_stops_the_generator(tree: Path) -> None:
+    _edit(tree, PRIORITY_FILE, "def priorities", "def prios")
+
+    with pytest.raises(vm.HopMethodMissingError, match="priorities"):
+        _models(tree)
+
+
+def test_a_hop_the_previous_body_does_not_name_stops_the_generator(tree: Path) -> None:
+    _edit(tree, PRIORITY_FILE, "priorities.index_by", "[].index_by")
+
+    with pytest.raises(vm.HopNotReachedError, match="priorities"):
+        _models(tree)
+
+
+def test_a_hop_name_that_is_only_the_tail_of_a_longer_name_is_not_named(tree: Path) -> None:
+    _edit(tree, PRIORITY_FILE, " priorities.index_by", " all_priorities.index_by")
+
+    with pytest.raises(vm.HopNotReachedError, match="priorities"):
+        _models(tree)
+
+
+def test_priority_mapped_to_status_is_rejected_by_the_terminal_check(tree: Path) -> None:
+    forged = vm.ValueModel(**{**vars(PRIORITY), "terminals": ("Status",), "models": ("Status",)})
+
+    with pytest.raises(vm.TerminalNotFoundError, match="Status"):
+        _models(tree, {"priority": (forged,)})
+
+
+def test_a_terminal_that_occurs_elsewhere_in_the_file_does_not_satisfy_the_last_hop(tree: Path) -> None:
+    _edit(tree, PRIORITY_FILE, "IssuePriority.active", "Priority.active")
+    _edit(tree, PRIORITY_FILE, "  private\n", "  def unrelated\n    IssuePriority.none\n  end\n\n  private\n")
+
+    with pytest.raises(vm.TerminalNotFoundError, match="IssuePriority"):
+        _models(tree)
+
+
+def test_a_terminal_must_be_the_whole_constant_not_the_tail_of_a_namespaced_one(tree: Path) -> None:
+    _edit(tree, PRIORITY_FILE, "IssuePriority.active", "Legacy::IssuePriority.active")
+
+    with pytest.raises(vm.TerminalNotFoundError, match="IssuePriority"):
+        _models(tree)
+
+
+def test_a_terminal_may_follow_a_leading_double_colon(tree: Path) -> None:
+    _edit(tree, PRIORITY_FILE, "IssuePriority.active", "::IssuePriority.active")
+
+    assert _models(tree) == ("IssuePriority",)
+
+
+def test_the_first_hop_must_be_where_the_class_gets_its_value_objects(tree: Path) -> None:
+    _write(
+        tree,
+        f"{FILTER_DIR}/shadowing_filter.rb",
+        "class Queries::WorkPackages::Filter::ShadowingFilter < Queries::WorkPackages::Filter::PriorityFilter\n"
+        "  def value_objects\n    []\n  end\nend\n",
+    )
+
+    with pytest.raises(vm.NotEffectiveDefinitionError, match="shadowing_filter.rb"):
+        vm.resolve_models(qfk.Checkout(tree), "17.0", "priority", tree / f"{FILTER_DIR}/shadowing_filter.rb", TABLE)
+
+
+def test_a_method_defined_twice_in_one_file_stops_the_generator(tree: Path) -> None:
+    _edit(tree, PRIORITY_FILE, "  private\n", "  def priorities\n    []\n  end\n\n  private\n")
+
+    with pytest.raises(vm.AmbiguousMethodError, match="priorities"):
+        _models(tree)
+
+
+CASE_RUBY = """\
+module Queries::Filters::Shared::CustomFields
+  class ListOptional
+    def value_objects
+      case field_format
+      when "version"
+        ::Version.where(id: values)
+      when "list"
+        custom_field.custom_options.where(id: values)
+      else
+        super
+      end
+    end
+  end
+end
+"""
+CASE_FILE = "app/models/queries/filters/shared/custom_fields/list_optional.rb"
+
+
+def _branch_model(branch: str, terminal: str) -> dict:
+    return {
+        f"customField<N>:{branch}": (
+            vm.ValueModel(
+                hops=(vm.Hop(CASE_FILE, "value_objects"),), terminals=(terminal,), models=("X",), branch=branch
+            ),
+        )
+    }
+
+
+@pytest.fixture
+def case_tree(tree: Path) -> Path:
+    _write(tree, CASE_FILE, CASE_RUBY)
+    return tree
+
+
+def _case_models(root: Path, branch: str, terminal: str) -> tuple:
+    return vm.resolve_models(
+        qfk.Checkout(root),
+        "17.0",
+        f"customField<N>:{branch}",
+        root / CASE_FILE,
+        _branch_model(branch, terminal),
+    )
+
+
+@pytest.mark.parametrize(("branch", "terminal"), [("version", "Version"), ("list", "custom_options")])
+def test_a_format_branch_is_checked_against_its_own_branch(case_tree: Path, branch: str, terminal: str) -> None:
+    assert _case_models(case_tree, branch, terminal) == ("X",)
+
+
+@pytest.mark.parametrize(("branch", "terminal"), [("version", "custom_options"), ("list", "Version")])
+def test_a_terminal_that_only_the_other_branch_holds_stops_the_generator(
+    case_tree: Path, branch: str, terminal: str
+) -> None:
+    with pytest.raises(vm.TerminalNotFoundError, match=terminal):
+        _case_models(case_tree, branch, terminal)
+
+
+def test_a_branch_the_body_does_not_have_stops_the_generator(case_tree: Path) -> None:
+    with pytest.raises(vm.TerminalNotFoundError, match="user"):
+        _case_models(case_tree, "user", "Version")
+
+
+def test_a_value_model_that_names_no_model_or_no_terminal_is_a_table_error() -> None:
+    with pytest.raises(ValueError, match="models"):
+        vm.ValueModel(hops=PRIORITY.hops, terminals=("IssuePriority",), models=())
+    with pytest.raises(ValueError, match="terminals"):
+        vm.ValueModel(hops=PRIORITY.hops, terminals=(), models=("IssuePriority",))
+    with pytest.raises(ValueError, match="value_objects"):
+        vm.ValueModel(hops=(vm.Hop(PRIORITY_FILE, "priorities"),), terminals=("X",), models=("X",))
+
+
+class _Collections:
+    def __init__(self, found: dict[str, set[str]]) -> None:
+        self.found = found
+
+    def collections_of(self, model: str) -> frozenset[str]:
+        if model not in self.found:
+            raise RuntimeError(f"{model}: no path helper")
+        return frozenset(self.found[model])
+
+
+def _facts(
+    root: Path, collections: _Collections, *, data: dict | None = None, release: str = "17.0", table: dict | None = None
+) -> dict:
+    data = data or {"filters": {"priority": {"file": PRIORITY_FILE}}, "formats": {}}
+    return vm.value_facts(qfk.Checkout(root), lambda: collections, release, data, TABLE if table is None else table)
+
+
+def test_the_facts_of_a_linked_filter_are_its_representation_models_and_collections(tree: Path) -> None:
+    facts = _facts(tree, _Collections({"IssuePriority": {"priorities"}}))
+
+    assert facts["filters"] == {
+        "priority": {"representation": "linked", "value_models": ["IssuePriority"], "value_collections": ["priorities"]}
+    }
+
+
+def test_a_model_without_a_path_helper_in_a_release_where_the_filter_exists_stops_the_generator(tree: Path) -> None:
+    with pytest.raises(RuntimeError, match="IssuePriority: no path helper"):
+        _facts(tree, _Collections({}))
+
+
+def test_a_model_without_a_path_helper_is_not_asked_in_a_release_where_the_filter_class_is_absent(tree: Path) -> None:
+    data = {"filters": {}, "formats": {}}
+
+    assert _facts(tree, _Collections({}), data=data)["filters"] == {}
+
+
+def test_a_scalar_filter_has_a_representation_and_no_collections(tree: Path) -> None:
+    data = {"filters": {"subject": {"file": f"{FILTER_DIR}/subject_filter.rb"}}, "formats": {}}
+
+    assert _facts(tree, _Collections({}), data=data)["filters"] == {"subject": {"representation": "scalar"}}
+
+
+def test_an_entry_for_a_filter_that_turns_out_scalar_stops_the_generator(tree: Path) -> None:
+    data = {"filters": {"subject": {"file": f"{FILTER_DIR}/subject_filter.rb"}}, "formats": {}}
+
+    with pytest.raises(vm.UnusedValueModelError, match="subject"):
+        _facts(tree, _Collections({}), data=data, table={"subject": (PRIORITY,)})
+
+
+def test_a_linked_class_the_table_does_not_know_stops_the_generator_with_the_missing_entry(tree: Path) -> None:
+    with pytest.raises(vm.MissingValueModelError, match="priority"):
+        _facts(tree, _Collections({"IssuePriority": {"priorities"}}), table={})
+
+
+def test_the_custom_field_formats_are_keyed_by_their_subfilter_class(case_tree: Path) -> None:
+    _write(
+        case_tree,
+        "app/models/queries/filters/shared/custom_fields/base.rb",
+        "class Queries::Filters::Shared::CustomFields::Base < Queries::Filters::Base\nend\n",
+    )
+    data = {
+        "filters": {},
+        "formats": {"string": {"subfilter": "Queries::Filters::Shared::CustomFields::Base"}},
+    }
+
+    assert _facts(case_tree, _Collections({}), data=data)["formats"] == {"string": {"representation": "scalar"}}
+
+
+def test_the_representation_of_a_key_that_differs_by_release_is_linked_where_one_release_links_it() -> None:
+    assert qfk.merged_representation("scored_list", {"scalar", "linked"}) == "linked"
+    assert qfk.merged_representation("manualSort", {"valueless"}) == "valueless"
+
+
+def test_a_key_that_is_scalar_in_one_release_and_valueless_in_another_stops_the_generator() -> None:
+    with pytest.raises(qfk.RepresentationConflictError, match="odd"):
+        qfk.merged_representation("odd", {"scalar", "valueless"})
+
+
+# --- the snapshot's representation and value collections --------------------------------------------------------------
+
+
+def _subjects(snapshot: dict) -> dict[str, dict]:
+    return qfk.value_subjects(snapshot)
+
+
+def test_every_filter_key_and_format_of_the_snapshot_has_a_representation() -> None:
+    subjects = _subjects(SNAPSHOT)
+
+    assert {"representation"} <= {field for entry in subjects.values() for field in entry}
+    assert all(entry["representation"] in {"linked", "scalar", "valueless"} for entry in subjects.values())
+    assert qfk.CUSTOM_FIELD_PATTERN not in subjects
+    assert set(subjects) == (set(FILTERS) - {qfk.CUSTOM_FIELD_PATTERN}) | {
+        f"{qfk.CUSTOM_FIELD_PATTERN}:{name}" for name in SNAPSHOT["custom_field_formats"]
+    }
+
+
+def test_the_collections_and_models_are_recorded_for_the_linked_subjects_only() -> None:
+    for subject, entry in _subjects(SNAPSHOT).items():
+        linked = entry["representation"] == "linked"
+        assert ("value_collections" in entry) is linked, subject
+        assert ("value_models" in entry) is linked, subject
+        assert not linked or (entry["value_collections"] and entry["value_models"]), subject
+
+
+def test_the_manual_sort_filter_is_valueless_and_the_storage_filters_are_scalar_although_their_value_model_is_id() -> (
+    None
+):
+    subjects = _subjects(SNAPSHOT)
+
+    assert subjects["manualSort"]["representation"] == "valueless"
+    assert {key: subjects[key]["representation"] for key in ("storage", "linkableToStorage", "fileLinkOrigin")} == {
+        "storage": "scalar",
+        "linkableToStorage": "scalar",
+        "fileLinkOrigin": "scalar",
+    }
+
+
+def test_the_shipped_names_module_carries_the_representation_and_the_collections_of_the_snapshot() -> None:
+    subjects = _subjects(SNAPSHOT)
+
+    assert stored_filter_names.REPRESENTATION == {key: entry["representation"] for key, entry in subjects.items()}
+    assert stored_filter_names.VALUE_COLLECTIONS == {
+        key: frozenset(entry["value_collections"]) for key, entry in subjects.items() if "value_collections" in entry
+    }
+
+
+def test_every_entry_of_the_value_models_is_a_linked_subject_of_the_snapshot() -> None:
+    assert set(vm.VALUE_MODELS) == qfk.linked_subjects(SNAPSHOT)
+    vm.ensure_every_entry_used(vm.VALUE_MODELS, qfk.linked_subjects(SNAPSHOT))
+
+
+def test_the_collections_of_a_key_are_the_union_over_every_release_that_has_it() -> None:
+    assert FILTERS["project"]["value_collections"] == ["portfolios", "programs", "projects"]
+    assert FILTERS["sprint"]["value_collections"] == ["sprints"]

@@ -7,8 +7,10 @@ fields of the dataclass, each with exactly one verdict:
   value computed from the record's own columns or its own `has_many`, a constant, a flag of the caller's permission.
 - `own_id`: a copy of the record's own id (`download_url`, `avatar_url`); its owner is the id field of the record's
   own entity, and `READ_IDENTITY_FIELDS` lists it.
-- `delegated`: a value the server fills from a second entity, with no value of its own on the record; its owners are
-  listed in `READ_IDENTITY_FIELDS`.
+- `delegated`: a value the server fills from a second entity, with no value of its own on the record, or a value it
+  computes from other records of the same entity, stored or computed per query (the `derived_*` members of a work
+  package), or a value this code derives from the data of a second entity (the `inferred_*` flags of the project
+  access, read from the caller's membership and the project's update right); its owners are listed in `READ_IDENTITY_FIELDS`.
 - `context`: a deliberately open list or echo of one of the two context results (`docs/field-hiding.md`, Context
   entities).
 - `limit`: a recorded limit with a docs bullet (the slug of its design entry in `_open_selectors.py`).
@@ -508,8 +510,16 @@ LEDGER: dict[str, Verdicts] = {
         "lib/api/v3/memberships/membership_representer.rb",
         ("16.0", "17.0", "17.4", "17.9"),
         own=("membership", "inference_basis"),
-        delegated=("project_id", "project_name", "project_identifier", "current_user_id", "current_user_name"),
-        open=("inferred_is_project_admin", "inferred_can_edit_project", "inferred_can_manage_memberships"),
+        delegated=(
+            "project_id",
+            "project_name",
+            "project_identifier",
+            "current_user_id",
+            "current_user_name",
+            "inferred_is_project_admin",
+            "inferred_can_edit_project",
+            "inferred_can_manage_memberships",
+        ),
     ),
     "ProjectAdminContext": Verdicts(
         "lib/api/v3/projects/schemas/project_schema_representer.rb",
@@ -1065,15 +1075,16 @@ LEDGER: dict[str, Verdicts] = {
             "custom_comments",
             "custom_comments_truncated",
         ),
-        delegated=("spent_time", "allowed_statuses"),
-        limit=("has_project_attributes",),
-        open=(
+        delegated=(
+            "spent_time",
+            "allowed_statuses",
             "derived_estimated_time",
             "derived_remaining_time",
             "derived_start_date",
             "derived_due_date",
             "derived_percentage_done",
         ),
+        limit=("has_project_attributes",),
         inferred=("sprint",),
     ),
     "WorkPackageSummary": Verdicts(
@@ -1117,15 +1128,15 @@ LEDGER: dict[str, Verdicts] = {
             "custom_comments",
             "custom_comments_truncated",
         ),
-        delegated=("spent_time",),
-        limit=("has_project_attributes",),
-        open=(
+        delegated=(
+            "spent_time",
             "derived_estimated_time",
             "derived_remaining_time",
             "derived_start_date",
             "derived_due_date",
             "derived_percentage_done",
         ),
+        limit=("has_project_attributes",),
         inferred=("sprint",),
     ),
     "WorkingDay": Verdicts(

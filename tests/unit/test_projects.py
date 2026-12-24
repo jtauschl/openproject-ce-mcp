@@ -16,6 +16,7 @@ from openproject_ce_mcp.client import (
     PermissionDeniedError,
 )
 from openproject_ce_mcp.config import Settings
+from openproject_ce_mcp.presentation import _to_payload
 
 
 @pytest.mark.asyncio
@@ -389,6 +390,101 @@ async def test_list_roles_and_project_memberships_and_my_access() -> None:
     assert access.inferred_can_manage_memberships is True
 
     await client.aclose()
+
+
+def _project_access_server(
+    *, roles: list[str], project_links: tuple[str, ...], membership_links: tuple[str, ...]
+) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v3/users/me":
+            return httpx.Response(200, json={"id": 5, "name": "Jürgen Tauschl", "login": "juergen"}, request=request)
+        if request.url.path == "/api/v3/projects/demo":
+            links: dict = {"self": {"href": "/api/v3/projects/1", "title": "Demo"}}
+            links["memberships"] = {"href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A1%7D%5D"}
+            for name in project_links:
+                links[name] = {"href": "/api/v3/projects/1", "method": "patch"}
+            return httpx.Response(
+                200,
+                json={"_type": "Project", "id": 1, "name": "Demo", "identifier": "demo", "_links": links},
+                request=request,
+            )
+        assert request.url.path == "/api/v3/memberships"
+        member_links: dict = {
+            "project": {"href": "/api/v3/projects/1", "title": "Demo"},
+            "principal": {"href": "/api/v3/users/5", "title": "Jürgen Tauschl"},
+            "roles": [{"href": f"/api/v3/roles/{index}", "title": title} for index, title in enumerate(roles, 6)],
+        }
+        for name in membership_links:
+            member_links[name] = {"href": "/api/v3/memberships/12", "method": "patch"}
+        return httpx.Response(
+            200, json={"_embedded": {"elements": [{"id": 12, "_links": member_links}]}}, request=request
+        )
+
+    return httpx.MockTransport(handler)
+
+
+_ACCESS_FLAGS = ("inferred_is_project_admin", "inferred_can_edit_project", "inferred_can_manage_memberships")
+# The flags that leave the result while the field is hidden: every flag is computed from the role names and from the
+# nested membership, the edit flag also from the project's update link, the manage flag also from the membership's.
+_ACCESS_FLAGS_BY_OWNER = {
+    ("membership", "role_names"): set(_ACCESS_FLAGS),
+    ("project_access", "membership"): set(_ACCESS_FLAGS),
+    ("project", "can_update"): {"inferred_can_edit_project"},
+    ("membership", "can_update"): {"inferred_can_manage_memberships"},
+    ("membership", "can_update_immediately"): {"inferred_can_manage_memberships"},
+}
+
+
+async def _project_access_payload(
+    hidden: dict[str, tuple[str, ...]],
+    *,
+    roles: list[str],
+    project_links: tuple[str, ...] = ("update",),
+    membership_links: tuple[str, ...] = ("update", "updateImmediately"),
+) -> dict[str, object]:
+    settings = dataclasses.replace(make_settings(), hidden_fields=hidden)
+    transport = _project_access_server(roles=roles, project_links=project_links, membership_links=membership_links)
+    client = OpenProjectClient(settings, transport=transport)
+    try:
+        access = await client.get_my_project_access("demo")
+    finally:
+        await client.aclose()
+    payload = _to_payload(access, select=None, elide_none=True)
+    assert isinstance(payload, dict)
+    return payload
+
+
+def _flags(payload: dict[str, object]) -> list[object]:
+    return [payload[flag] for flag in _ACCESS_FLAGS]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("entity", "field"), sorted(_ACCESS_FLAGS_BY_OWNER))
+async def test_project_access_flags_leave_with_the_fields_they_are_computed_from(entity: str, field: str) -> None:
+    assert _flags(await _project_access_payload({}, roles=["Project admin"])) == [True, True, True]
+    hidden = await _project_access_payload({entity: (field,)}, roles=["Project admin"])
+    assert {flag for flag in _ACCESS_FLAGS if flag not in hidden} == _ACCESS_FLAGS_BY_OWNER[(entity, field)]
+
+
+@pytest.mark.asyncio
+async def test_project_access_flags_stay_with_their_true_value_while_an_unrelated_field_is_hidden() -> None:
+    unrelated = {"project": ("name",)}
+    member = await _project_access_payload(unrelated, roles=["Member"], project_links=(), membership_links=())
+    assert _flags(member) == [False, False, False]
+    # Each flag is true through its own input alone: the role name (no link anywhere), the project's update link, and
+    # either update link of the membership.
+    admin = await _project_access_payload(unrelated, roles=["Project admin"], project_links=(), membership_links=())
+    assert _flags(admin) == [True, True, True]
+    for link in ("update", "updateImmediately"):
+        project_only = await _project_access_payload(
+            unrelated, roles=["Member"], project_links=(link,), membership_links=()
+        )
+        assert _flags(project_only) == [False, True, False]
+    for link in ("update", "updateImmediately"):
+        membership_only = await _project_access_payload(
+            unrelated, roles=["Member"], project_links=(), membership_links=(link,)
+        )
+        assert _flags(membership_only) == [False, False, True]
 
 
 @pytest.mark.asyncio

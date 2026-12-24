@@ -718,6 +718,11 @@ def _release(root: Path, version: str, strategy_symbols: str) -> None:
     )
     _write(
         release,
+        "app/models/queries/filters/base.rb",
+        "class Queries::Filters::Base\n  def ar_object_filter?\n    false\n  end\n\n  def value_objects\n    []\n  end\nend\n",
+    )
+    _write(
+        release,
         "app/models/relation.rb",
         'class Relation\n  TYPE_A = "a"\n  TYPES = {\n    TYPE_A => {\n      a: 1\n    }\n  }.freeze\nend\n',
     )

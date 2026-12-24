@@ -16,8 +16,23 @@ from openproject_ce_mcp import models
 from openproject_ce_mcp.app.services._payload_masking import stamp_result
 from openproject_ce_mcp.presentation import _to_payload
 
+# A derived member of a work package takes its value from the field of its descendants: member -> the fields.
+DERIVED = {
+    "derived_estimated_time": ("estimated_time",),
+    "derived_remaining_time": ("remaining_time",),
+    "derived_start_date": ("start_date", "due_date"),
+    "derived_due_date": ("start_date", "due_date"),
+    "derived_percentage_done": ("estimated_time", "remaining_time", "percentage_done"),
+}
+
 # (class, member, the entity and field whose hiding must remove the member)
 COPIES = [
+    *[
+        (work_package_class, member, "work_package", field)
+        for work_package_class in ("WorkPackageSummary", "WorkPackageDetail")
+        for member, fields in DERIVED.items()
+        for field in fields
+    ],
     ("RecurringMeetingOccurrenceSummary", "state", "meeting", "state"),
     ("WorkPackageSummary", "spent_time", "time_entry", "hours"),
     ("WorkPackageDetail", "spent_time", "time_entry", "hours"),
@@ -83,6 +98,11 @@ def test_the_member_stays_when_nothing_or_something_else_is_hidden(
 # (write result class, the record class it carries in `result`, the member, the entity and field)
 WRITE_RESULTS = [
     ("WorkPackageWriteResult", "WorkPackageDetail", "spent_time", "time_entry", "hours"),
+    *[
+        ("WorkPackageWriteResult", "WorkPackageDetail", member, "work_package", field)
+        for member, fields in DERIVED.items()
+        for field in fields
+    ],
     ("RecurringMeetingWriteResult", "RecurringMeetingSummary", "location", "meeting", "location"),
     ("RecurringMeetingWriteResult", "RecurringMeetingSummary", "duration", "meeting", "duration"),
     ("RecurringMeetingWriteResult", "RecurringMeetingSummary", "notify", "meeting", "notify"),
@@ -102,3 +122,22 @@ def test_a_confirmed_write_result_leaves_the_copied_member_out_too(
 
     assert visible["result"][member] == "x"
     assert member not in hidden["result"]
+
+
+def test_the_docs_name_every_derived_member_and_every_field_it_goes_with() -> None:
+    """Stated boundary: the bullet names the member and its fields, not that the sentence pairs them correctly."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[2] / "docs" / "field-hiding.md").read_text(encoding="utf-8")
+    start = text.index("- **A member that copies, sums or derives a field of a second entity or of other records**")
+    bullet = text[start : text.index("\n- **", start + 1)]
+
+    flags = {
+        "inferred_is_project_admin": ("role_names", "membership"),
+        "inferred_can_edit_project": ("role_names", "can_update", "membership"),
+        "inferred_can_manage_memberships": ("role_names", "can_update", "can_update_immediately", "membership"),
+    }
+    named = {**DERIVED, **flags}
+    missing = [name for member, fields in named.items() for name in (member, *fields) if f"`{name}`" not in bullet]
+
+    assert missing == []

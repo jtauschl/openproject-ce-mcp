@@ -79,23 +79,6 @@ _probed(
     ),
 )
 
-for _flag in (
-    "ProjectAccessSummary.inferred_is_project_admin",
-    "ProjectAccessSummary.inferred_can_edit_project",
-    "ProjectAccessSummary.inferred_can_manage_memberships",
-):
-    OPEN[("class", _flag, ANY_OWNER)] = Open(
-        UNPROBED,
-        UNVERIFIED,
-        "OPM-971",
-        "client.py: the flags are computed here from the role names of the caller's membership, the other two also "
-        "from the admin flag (read at the source); that the stamp leaves them while the role names are hidden is "
-        "inferred",
-        "inferred-project-admin",
-        "the flag is derived, in whole or in part, from the role names of the caller's membership, so hiding "
-        "`role_names` of the membership does not hide it",
-    )
-
 OPEN[("class", "RevisionSummary.author_name", ANY_OWNER)] = Open(
     UNPROBED,
     UNVERIFIED,
@@ -129,17 +112,6 @@ for _member in (
         "the label of a column, a sort, a grouping, a highlighted attribute or a filter is the name of the custom "
         "field definition when the attribute is a custom field, and the metadata and board tools do not apply the "
         "custom field hide patterns to it",
-    )
-
-for _member in ("WorkPackageSummary.derived_*", "WorkPackageDetail.derived_*"):
-    OPEN[("class", _member, ANY_OWNER)] = Open(
-        UNPROBED,
-        UNVERIFIED,
-        "OPM-965",
-        "op-sources: update_ancestors_service.rb, derived_dates.rb (read at the source, not shown live)",
-        "derived-members",
-        "a derived member sums or takes the earliest or latest of the field over the descendants, so hiding the field "
-        "of the work package does not hide it",
     )
 
 for _member, _limit, _ticket, _reason in (
@@ -207,8 +179,9 @@ for _member, _limit, _ticket, _reason in (
     (
         "saved_query_reduction",
         "typed-ids-and-reductions",
-        "OPM-967",
-        "a saved query whose server-side reduction drops values the user may not see is not judged",
+        None,
+        "a value the server removed from a saved query, and a filter it dropped, are not in the definition and are not "
+        "judged; a removal can change the rows a query selects",
     ),
     (
         "cost_sums",

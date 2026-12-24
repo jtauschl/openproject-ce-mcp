@@ -188,6 +188,9 @@ Thanks to our contributor: [@feci](https://github.com/feci) ([#35](https://githu
 - The occurrence `filter`, the project `lft` and `typeahead` sorts and the version sort and group columns follow every hidden field they select by.
 - The five storage filters, `relatable` and `ancestor` of a saved query follow every hidden field they select by ([which](docs/field-hiding.md)).
 - `spent_time`, `spent_units`, the occurrence `state` and the template values of a recurring meeting are left out while the field they copy is hidden; `execute_query` rows too.
+- A saved query value that the server kept by reading a hidden field is refused by `execute_query` and board writes and withheld by board reads.
+- The `derived_*` members of a work package and the progress sum of a list are left out while a field they are computed from is hidden.
+- The `inferred_*` flags of `get_my_project_access` are left out while the role names, update rights or membership they are computed from are hidden.
 
 ### Security
 

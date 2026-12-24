@@ -71,6 +71,7 @@ from ..policies import access, board_policy, filter_policy, hidden_fields, store
 from ..policies import scope as scope_policy
 from ..ports.board_api import BoardApi
 from ..ports.project_ref import ProjectRefResolver
+from ..stored_query import stored_values_of
 from ._error_masking import redacted_server_errors
 from ._payload_masking import record_payload, stamped_results
 from ._write_outcome import _finalize_write, _WriteOutcome
@@ -100,7 +101,15 @@ class BoardService:
     def _stamp(self, value: Any) -> Any:
         stamped = hidden_fields.apply_hidden_fields("board", value, settings=self._settings)
         for board_filter in getattr(stamped, "filters", ()):
-            if stored_query_policy.filter_values_withheld(board_filter.key or "", settings=self._settings):
+            evidence = stored_values_of(board_filter)
+            if (
+                stored_query_policy.filter_values_withheld(board_filter.key or "", settings=self._settings)
+                or (evidence is None and hidden_fields.any_hide_active(self._settings))
+                or stored_query_policy.filter_reduction_refusal(
+                    board_filter.key or "", evidence, settings=self._settings
+                )
+                is not None
+            ):
                 board_filter._hidden_keys = getattr(board_filter, "_hidden_keys", frozenset()) | {"values"}
         return stamped
 

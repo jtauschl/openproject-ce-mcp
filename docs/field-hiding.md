@@ -29,8 +29,9 @@ A hidden work package field is also closed as a query. `list_work_packages` and
 orders or labels by a hidden field (`version` and `target_versions` close together, and
 `assigned_to` and `assignee` are one field), `list_my_open_work_packages` is refused while
 `assignee` or `status` is hidden, and the aggregates of `include_sums` leave out the sums of
-`estimated_time`, `remaining_time`, `percentage_done` and of a hidden custom field. Without
-this, the values would show up one query at a time.
+`estimated_time` and `remaining_time`, the progress sum while `percentage_done`, `estimated_time` or
+`remaining_time` is hidden (the server computes it from the work or from the progress, by an instance setting) and
+the sum of a hidden custom field. Without this, the values would show up one query at a time.
 
 Every other list parameter in the table below is closed the same way: a parameter that selects the rows of a list by
 the value of a field is refused, before any request, while that field is hidden (`OpenProject <entity> field '<field>' is hidden by
@@ -132,7 +133,25 @@ global query without a project filter, only this expansion check falls away. A p
 does not know, and a definition that cannot be read, are refused while any hide setting is active. A saved query
 that is refused here cannot be run in part: almost every saved query filters by `status`, so with the work package `status`
 or the status `is_closed` hidden `execute_query` refuses nearly every query, and with the project `parent_id` hidden
-every project-bound one that includes subprojects. The typed `project` filter of `list_work_packages` and
+every project-bound one that includes subprojects. The server renders the values of an object filter through the filter
+class and keeps only those that are valid for the caller, so a value that is shown tells the outcome of reads on the
+fields of the records it was decided by. Such a value is judged by those fields as well as by the id of its entity, per
+collection of the value: a user, group or placeholder user by the user `status` and `locked`, the group `members`, the
+membership `principal_id`, `project_id` and the project `active` and `public`; a work package by the membership
+(`principal_id`, `project_id`, `role_ids`), the project `active`, `public`, `parent_id`, `parent_name` and `ancestors`
+and the work package `project`; a version by the same and the version `sharing` and `defining_project` and the work
+package `version` and `target_versions`; a project, program or portfolio by the membership, the project `active`,
+`public` and the hierarchy; a type by the project `active`, the hierarchy and the project work package context
+`available_types`; a priority by `is_active`; a category or a budget by its `project_id` and `project`; a sprint by the sprint
+`defining_workspace` and `defining_workspace_id`, the membership, the project fields above and the work package `project`
+and `sprint`; a backlog bucket by the bucket `defining_workspace` and `defining_workspace_id`, the membership and the
+project `active` and `public`. A filter that holds a value of a collection is refused while any of them is hidden, and a
+board detail withholds its values (it shows the title of a value whose id alone is hidden, and it withholds the values
+of a filter it cannot read while any setting is active). The set is the union over every filter class that holds
+values of the collection, so a filter can be refused for a field that only another filter of the same collection reads,
+for example a filter that holds a type while the project `active` is hidden. A refusal that names one of these fields
+tells that the server kept the value; the values the server removed are not judged (see [Known limits](#known-limits)).
+The typed `project` filter of `list_work_packages` and
 `search_work_packages` names the project alone, without its subprojects, while one of those project fields is hidden.
 `create_board` and `update_board` apply the same rule to the selection the server would store, which their form echoes, in the
 preview as well as on confirm: a board that filters, sorts or groups by a hidden field is not saved. Because the echo
@@ -630,13 +649,22 @@ tool is about belongs to that record's entity.
 - **An occurrence names two entities**: `recurring_meeting_id` of an occurrence list goes with the recurring meeting
   `id` or the meeting's `recurring_meeting_id`, `start_time` of an occurrence with the `start_time` of either,
   `state` of an occurrence with the meeting `state`, and `meeting_id` of an occurrence with the meeting `id`.
-- **A member that copies or sums a field of a second entity** goes with that field: `location`, `duration` and `notify`
+- **A member that copies, sums or derives a field of a second entity or of other records** goes with that field: `location`, `duration` and `notify`
   of a recurring meeting are the template meeting's values (meeting `location`, `duration`, `notify`), `spent_time` of a
   work package (also in `execute_query` rows and in a confirmed write result) is the sum of the hours of its time
   entries and its descendants' (time entry `hours`), `spent_units` of a costs-by-type row the sum of the cost entries' units (cost entry
   `spent_units`), and `allowed_statuses` of a work package the statuses its update form offers (status `id` and
-  `name`; the list leaves the result while either is hidden). An aggregate is owned by the field it sums; the inputs that only decide which records are summed
-  are not owners.
+  `name`; the list leaves the result while either is hidden). The `derived_*` members of a work package are filled from its descendants, as `spent_time` is, and go with
+  the work package fields they read: `derived_estimated_time` with `estimated_time`, `derived_remaining_time` with
+  `remaining_time`, `derived_start_date` and `derived_due_date` each with both `start_date` and `due_date` (the earliest
+  and the latest of the two over the descendants), and `derived_percentage_done` with `estimated_time`,
+  `remaining_time` and `percentage_done` (the server computes it from the work or from the progress of the children,
+  by an instance setting). The `inferred_*` flags of `get_my_project_access` are derived by this code from the caller's
+  membership and the project's update right and go with the fields they read: `inferred_is_project_admin` with the
+  membership `role_names`, `inferred_can_edit_project` with `role_names` and the project `can_update`,
+  `inferred_can_manage_memberships` with `role_names` and the membership `can_update` and `can_update_immediately`;
+  all three also go with the `membership` of the result. An aggregate is owned by the fields it reads; the inputs
+  that only decide which records are summed (a status that is excluded from totals) are not owners.
 - **A view shows values of the query it wraps**: `name`, `public`, `starred`, `project_id` and `project` of a view
   (`list_views`, `get_view`) are the query's values, so the board `name`, `public`, `starred`, `project_id` and
   `project` hide them as well as the view settings; the view's `query` label is the query's name and goes with the board
@@ -672,7 +700,7 @@ tool is about belongs to that record's entity.
   `budget`; any other collection, `placeholder_users` included, reads `record`), and a value that is no link reads
   `record (name withheld)`. The reference the server sent is never shown, in scope or not. A write preview of the
   board, and the payload of a rejected or invalid write, still echo the stored references of the filters whose field is visible, in or out of the read scope (a known
-  limit of every write preview, tracked on its own); the values of a filter are left out when its field is hidden, when a value holds the id of a hidden entity, when a custom field filter's group expansion is hidden, or when a value cannot be read.
+  limit of every write preview, tracked on its own); the values of a filter are left out when its field is hidden, when a value holds the id of a hidden entity, when the server kept a value by reading a hidden field, when a custom field filter's group expansion is hidden, or when a value cannot be read.
 - **Every member of every result class that carries a record has a verdict**, read at the server's representer on the
   releases it names: its own column or link, a copy of its own id, a value of a second entity (the rules above), a
   recorded limit, an open one (see [Known limits](#known-limits)) or a context field (see
@@ -698,8 +726,9 @@ that the sentences are true.
   <!-- limit: custom-field-joins | hierarchy, weighted_item_list, calculated_value, custom_field_enablement -->
 - An id a caller types by hand in a list or search call (for example `assignee` `5`) is the caller's own
   value: with `user` `id` hidden it still returns rows that show the assignee's name, so the id-to-name link stays open.
-  A saved query whose server-side reduction drops values the user may not see (project
-  membership, version sharing) is not judged.
+  A value the server removed from a saved query because of a read the user may not see (project
+  membership, version sharing), and a filter it dropped, are not in the definition and are not judged; a removal can
+  change the rows `execute_query` selects.
   <!-- limit: typed-ids-and-reductions | typed_id, saved_query_reduction -->
 - The sprints of a project come from its sprint source, which the sharing setting of the project and its ancestors
   chooses, and no field shows that setting. A list or a filter schema that exists only for a caller with a permission
@@ -715,20 +744,10 @@ that the sentences are true.
 - `get_user.user` resolves a login without judging it: with `user` `login` or `name` hidden, the answer still confirms
   whether a typed login names a user.
   <!-- limit: user-lookup | get_user.user -->
-- The `WorkPackageSummary.derived_*` and `WorkPackageDetail.derived_*` members of a work package
-  (`derived_estimated_time`, `derived_remaining_time`, `derived_start_date`, `derived_due_date`,
-  `derived_percentage_done`) include the values of its descendants: hiding `estimated_time`, `remaining_time`,
-  `start_date`, `due_date` or `percentage_done` does not hide them; hide each `derived_*` member by its own name.
-  <!-- limit: derived-members | WorkPackageSummary.derived_*, WorkPackageDetail.derived_* -->
 - The `overallCosts`, `laborCosts` and `materialCosts` sums of a work package list add up the costs of the time and cost
   entries of each work package and its descendants, and no setting hides them: the sums are money, which no field of
   a result shows.
   <!-- limit: cost-sums | cost_sums -->
-- `ProjectAccessSummary.inferred_is_project_admin` is derived from the role names of the caller's membership in the
-  project, so hiding `role_names` of the membership does not hide it;
-  `ProjectAccessSummary.inferred_can_edit_project` and `ProjectAccessSummary.inferred_can_manage_memberships` include
-  that flag, so they also stay while `role_names` is hidden.
-  <!-- limit: inferred-project-admin | ProjectAccessSummary.inferred_is_project_admin, ProjectAccessSummary.inferred_can_edit_project, ProjectAccessSummary.inferred_can_manage_memberships -->
 - The label of a column, a sort, a grouping, a highlighted attribute or a filter is the name of the custom field
   definition when the attribute is a custom field: `HelpTextSummary.attribute_caption`, `QueryColumnSummary.name`,
   `QueryFilterSummary.name`, `QuerySortBySummary.name` and `QuerySortBySummary.column` of the query metadata tools, and
