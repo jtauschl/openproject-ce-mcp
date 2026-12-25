@@ -91,7 +91,7 @@ async def get_user(
     ctx: Context,
     user: IdOrName,
 ) -> UserDetail:
-    """Get a user by id, login, or `me` when supported by OpenProject."""
+    """Get a user by id, login, or `me` when supported by OpenProject. A login is refused while user `login` is hidden."""
     client = _client_from_context(ctx)
     safe_user = _validate_ref(user, field_name="user", max_length=100)
     return await _run_tool(client.user.get_user(safe_user))

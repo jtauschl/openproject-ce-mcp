@@ -1978,7 +1978,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "create_user_non_working_time": {
-        "description_hash": "a3257715f03dfb9905fe2f5f280fdab69f29d277238e6d20bec9e32c3314fff7",
+        "description_hash": "198d2432145e1575b5f111c01893dd0ce9ae9277aa9623a8057a927f52a93a3c",
         "input_schema": {
             "properties": {
                 "user_ref": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User Ref"},
@@ -2014,7 +2014,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
             "properties": {
                 "user_ref": {
                     "anyOf": [{"type": "integer"}, {"type": "string"}],
-                    "description": '"me", a numeric user id, or a login.',
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
                     "title": "User Ref",
                 },
                 "valid_from": {
@@ -2947,7 +2947,11 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "description_hash": "bf3dc886ff9d36757b64bd3bf3b33969b31db31ccc6cee1c18cc97cff9c5188c",
         "input_schema": {
             "properties": {
-                "user_ref": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User Ref"},
+                "user_ref": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
+                    "title": "User Ref",
+                },
                 "non_working_time_id": {"title": "Non Working Time Id", "type": "integer"},
                 "confirm": {
                     "default": False,
@@ -2972,7 +2976,11 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "description_hash": "b6038b09ffdb860e0759fef992a15f2e8ae8910d032a2ea23a880151b395a1ec",
         "input_schema": {
             "properties": {
-                "user_ref": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User Ref"},
+                "user_ref": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
+                    "title": "User Ref",
+                },
                 "working_hours_id": {"title": "Working Hours Id", "type": "integer"},
                 "confirm": {
                     "default": False,
@@ -3924,7 +3932,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "get_user": {
-        "description_hash": "c4d85fce0066778a85160d84939ca7ee66978d33b20b40fd906b4134a384c867",
+        "description_hash": "0714739e2e9a663cbc9efcbd0ac41b6bdc0107ea3b8f5a38c0ce704231043b48",
         "input_schema": {
             "properties": {"user": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User"}},
             "required": ["user"],
@@ -3945,7 +3953,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
             "properties": {
                 "user_ref": {
                     "anyOf": [{"type": "integer"}, {"type": "string"}],
-                    "description": '"me", a numeric user id, or a login.',
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
                     "title": "User Ref",
                 },
                 "working_hours_id": {
@@ -5502,7 +5510,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full", "core"),
     },
     "list_user_non_working_times": {
-        "description_hash": "0001c5b83dd361e4aae8c763f6f7b2a4ad68c80fde6d8c28e29b8adb62585479",
+        "description_hash": "7e27d8bfc4aa46519c670e2d00e9819ded034c3b49d3ae4c617114d82842f9ef",
         "input_schema": {
             "properties": {
                 "user_ref": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User Ref"},
@@ -5533,7 +5541,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "profiles": ("full",),
     },
     "list_user_working_hours": {
-        "description_hash": "8ab1e116bbc4a8a19282ab3311efa3d8b21a7a5b9a8e229bb60501cbc160f2a4",
+        "description_hash": "8e526dcb08c8ca3f0f2a7eb7e6792bcc28bc78a0ad3067d326c68c919b179c89",
         "input_schema": {
             "properties": {
                 "user_ref": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User Ref"},
@@ -7886,7 +7894,11 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
         "description_hash": "84eeb5ab5b7e9a007de6f56ffbb13c5f23695328f263840f059dc8778285f6c0",
         "input_schema": {
             "properties": {
-                "user_ref": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User Ref"},
+                "user_ref": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
+                    "title": "User Ref",
+                },
                 "non_working_time_id": {"title": "Non Working Time Id", "type": "integer"},
                 "start_date": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "Start Date"},
                 "end_date": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "End Date"},
@@ -7915,7 +7927,7 @@ TOOL_CONTRACT_SNAPSHOT: dict[str, dict[str, Any]] = {
             "properties": {
                 "user_ref": {
                     "anyOf": [{"type": "integer"}, {"type": "string"}],
-                    "description": '"me", a numeric user id, or a login.',
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
                     "title": "User Ref",
                 },
                 "working_hours_id": {

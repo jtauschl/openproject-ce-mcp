@@ -65,19 +65,6 @@ _probed(
         "hidden",
     ),
 )
-_probed(
-    "parameter",
-    "get_user.user",
-    ("user.login", "user.name"),
-    Open(
-        PROBED,
-        UNVERIFIED,
-        "OPM-969",
-        "app/services/user_service.py: get_user resolves a login through users/{ref}",
-        "user-lookup",
-        "a login typed here resolves to a user whose hidden login or name the lookup confirms",
-    ),
-)
 
 OPEN[("class", "RevisionSummary.author_name", ANY_OWNER)] = Open(
     UNPROBED,
@@ -177,6 +164,13 @@ for _member, _limit, _ticket, _reason in (
         "an id a caller types by hand is the caller's own value: the id-to-name link stays open while the id is hidden",
     ),
     (
+        "typed_numeric_login",
+        "typed-ids-and-reductions",
+        None,
+        "a plain number is sent as an id; where no visible user has that id but a user's login is that number, the "
+        "lookup answers with that user",
+    ),
+    (
         "saved_query_reduction",
         "typed-ids-and-reductions",
         None,
@@ -220,9 +214,16 @@ for _member, _limit, _ticket, _reason in (
         "default_order",
         "default-order-and-id-sort",
         None,
-        "the default order of a list follows the id unless the docs name another member, and the occurrence list follows "
-        "the working days of the instance; with semantic work package identifiers that id is the project identifier and "
-        "the sequence number, and an explicit id sort, ascending or descending, shows no order the default order does not",
+        "the default order of a list follows the id unless the docs name another member; with semantic work package "
+        "identifiers that id is the project identifier and the sequence number, and an explicit id sort, ascending or "
+        "descending, shows no order the default order does not",
+    ),
+    (
+        "materialized_start_times",
+        "calendar-derived-start-times",
+        None,
+        "a meeting instantiated from a working-days series starts at a time its schedule computed from the working "
+        "days and non-working dates, and no field of the meeting shows that origin",
     ),
     (
         "aggregate_groupings",

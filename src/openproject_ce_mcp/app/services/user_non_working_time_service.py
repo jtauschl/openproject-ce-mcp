@@ -72,7 +72,9 @@ class UserNonWorkingTimeService:
         self, user_ref: str, *, year: int | None = None, offset: int = 1, limit: int | None = None
     ) -> UserNonWorkingTimeListResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
-        filter_policy.ensure_filter_allowed("list_user_non_working_times", settings=self._settings, year=year)
+        filter_policy.ensure_filter_allowed(
+            "list_user_non_working_times", settings=self._settings, user_ref=user_ref, year=year
+        )
         effective_limit = _effective_limit(limit, settings=self._settings)
         # NB: the server ignores offset/pageSize here and always returns the
         # full (year-filtered) collection -- fetch everything once (bounded
@@ -100,6 +102,7 @@ class UserNonWorkingTimeService:
         self, user_ref: str, *, start_date: str, end_date: str, confirm: bool = False
     ) -> UserNonWorkingTimeWriteResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
+        filter_policy.ensure_filter_allowed("create_user_non_working_time", settings=self._settings, user_ref=user_ref)
         hidden_fields.ensure_payload_key_writable(
             "user_non_working_time", "path.user", send="caller", settings=self._settings
         )
@@ -144,6 +147,7 @@ class UserNonWorkingTimeService:
         confirm: bool = False,
     ) -> UserNonWorkingTimeWriteResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
+        filter_policy.ensure_filter_allowed("update_user_non_working_time", settings=self._settings, user_ref=user_ref)
         if start_date is not None:
             hidden_fields.ensure_payload_key_writable("user_non_working_time", "startDate", settings=self._settings)
         if end_date is not None:
@@ -183,6 +187,7 @@ class UserNonWorkingTimeService:
         self, user_ref: str, non_working_time_id: int, *, confirm: bool = False
     ) -> UserNonWorkingTimeWriteResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
+        filter_policy.ensure_filter_allowed("delete_user_non_working_time", settings=self._settings, user_ref=user_ref)
         payload = {"id": non_working_time_id}
 
         async def _commit(p: dict[str, Any]) -> None:

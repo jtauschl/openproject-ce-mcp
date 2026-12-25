@@ -125,7 +125,10 @@ def test_list_users_schema() -> None:
 
 def test_get_user_schema() -> None:
     tool = _tools(create_app(_make_settings()))["get_user"]
-    assert tool.description == "Get a user by id, login, or `me` when supported by OpenProject."
+    assert (
+        tool.description
+        == "Get a user by id, login, or `me` when supported by OpenProject. A login is refused while user `login` is hidden."
+    )
     assert tool.output_schema is None
     assert without_generated_titles(tool.parameters) == without_generated_titles(
         {

@@ -1,18 +1,21 @@
-"""A hidden field cannot be used to filter a list either.
+"""A hidden field cannot be used to filter a list or to look up a record either.
 
 The field is left out of every result, but a filter that selects by its value would still show it, one
-query at a time (`list_users(search="@rival.com")` with the email hidden). Projects and work packages have
+query at a time (`list_users(search="@rival.com")` with the email hidden), and so would a lookup that the server
+resolves by the field (`get_user(user="jdoe")` with the login hidden). Projects and work packages have
 their own policies for this (`project_query_policy`, `work_package_query_policy`); this table covers every
-other list. A parameter is a filter when it is optional on a list that also exists unfiltered; a
+other list and the lookup of a user by login. A parameter is a filter when it is optional on a list that also exists unfiltered; a
 parameter the caller must give (a container, a path, a record id) is not in the table unless the server decides
 the membership of the container through another record: what the argument names is then not all it selects
 (the versions and types of a project are such a container read, see `first_hidden_owner_of`), or it is the one
-that must be given when another is not (the `project` of `list_capabilities` without `capability_id`). Pure, no I/O.
+that must be given when another is not (the `project` of `list_capabilities` without `capability_id`), or the server
+resolves the typed value by a field (the login behind `users/{ref}`). Pure, no I/O.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,6 +25,20 @@ from ..errors import InvalidInputError
 from . import hidden_fields
 
 
+def _carries_a_value(value: Any) -> bool:
+    return value is not None and value is not False and value != "" and value != []
+
+
+# The server resolves `users/{ref}` by the exact text `me`, else by `where(id: ref).or(where(login: ref))`; anything
+# that is not exactly `me` or a plain number can only be a login. A value Rails might cast to an id (`007`, `7abc`)
+# counts as a login too: the refusal does not depend on that cast.
+_CANONICAL_ID = re.compile(r"[1-9][0-9]*")
+
+
+def _is_a_login(value: Any) -> bool:
+    return _carries_a_value(value) and value != "me" and _CANONICAL_ID.fullmatch(value) is None
+
+
 @dataclass(frozen=True)
 class FilterRow:
     """The result fields that show the fact a filter parameter selects by. `always`: the call selects by them
@@ -29,12 +46,15 @@ class FilterRow:
     server's default relation type). `also`: the further (entity, field) pairs the call selects by, hidden through
     their own setting: another owner of the same value in the result, or a field of a second entity that the
     server's predicate reads (the occurrence filters read the state of the materialized meeting and the schedule
-    of its series)."""
+    of its series, and a `working_days` series the working days and the non-working dates of the instance).
+    `selects`: whether a passed value makes the call select by the fields at all; a lookup selects by the login
+    only when the typed text can be one."""
 
     entity: str
     fields: tuple[str, ...]
     always: bool = False
     also: tuple[tuple[str, str], ...] = ()
+    selects: Callable[[Any], bool] = _carries_a_value
 
     @property
     def owners(self) -> tuple[tuple[str, str], ...]:
@@ -49,6 +69,21 @@ _PROJECT_FACTS = (*PROJECT_HIERARCHY_OWNERS, ("project", "active"))
 
 FILTER_FIELDS: Mapping[tuple[str, str], FilterRow] = {
     ("list_users", "search"): FilterRow("user", ("name", "login", "email")),
+    **{
+        (tool, parameter): FilterRow("user", ("login",), selects=_is_a_login)
+        for tool, parameter in (
+            ("get_user", "user"),
+            ("get_user_working_hours", "user_ref"),
+            ("list_user_working_hours", "user_ref"),
+            ("list_user_non_working_times", "user_ref"),
+            ("create_user_working_hours", "user_ref"),
+            ("update_user_working_hours", "user_ref"),
+            ("delete_user_working_hours", "user_ref"),
+            ("create_user_non_working_time", "user_ref"),
+            ("update_user_non_working_time", "user_ref"),
+            ("delete_user_non_working_time", "user_ref"),
+        )
+    },
     ("list_principals", "search"): FilterRow("principal", ("name",)),
     ("list_groups", "search"): FilterRow("group", ("name",)),
     ("list_boards", "project"): FilterRow("board", _PROJECT_OF),
@@ -119,6 +154,10 @@ FILTER_FIELDS: Mapping[tuple[str, str], FilterRow] = {
                     "time_zone",
                 )
             ),
+            # `working_days` series drop the days the instance does not work and its non-working dates.
+            ("working_day", "working"),
+            ("working_day", "day_of_week"),
+            ("non_working_day", "date"),
         ),
     ),
     ("list_notifications", "unread_only"): FilterRow("notification", ("read",)),
@@ -153,10 +192,6 @@ FILTER_FIELDS: Mapping[tuple[str, str], FilterRow] = {
 }
 
 
-def _carries_a_value(value: Any) -> bool:
-    return value is not None and value is not False and value != "" and value != []
-
-
 def first_hidden_owner_of(tool: str, parameter: str, *, settings: Settings) -> tuple[str, str] | None:
     """The first hidden owner of the row of a parameter, whether or not a value is passed: the shared rule of a filter
     and of a container read that returns the same set (`get_project_work_package_context` and its versions and types)."""
@@ -164,10 +199,10 @@ def first_hidden_owner_of(tool: str, parameter: str, *, settings: Settings) -> t
 
 
 def ensure_filter_allowed(tool: str, *, settings: Settings, **parameters: Any) -> None:
-    """Raises when a parameter the caller supplied, or one whose default selects, filters by a hidden field.
+    """Raises when a parameter the caller supplied, or one whose default selects, filters or looks up by a hidden field.
     The first hidden field of a row that stands for several fields (`project_id` and `project`) refuses it."""
     for (row_tool, parameter), row in FILTER_FIELDS.items():
-        if row_tool != tool or not (row.always or _carries_a_value(parameters.get(parameter))):
+        if row_tool != tool or not (row.always or row.selects(parameters.get(parameter))):
             continue
         owner = first_hidden_owner_of(row_tool, parameter, settings=settings)
         if owner is not None:

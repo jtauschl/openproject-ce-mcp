@@ -196,9 +196,10 @@ _REQUEST_MODULES = (
     "app/services/project_service.py",
 )
 
-# (owner, name) of a member in a wire module that is not a response body.
+# (owner, name) of a member the census flags that is not a response body, in a wire module or outside one.
 _REQUEST_MEMBERS: dict[tuple[str, str], str] = {
     ("CustomFieldCarrier", "custom_fields"): "the custom field values a write carries, built by the client",
+    ("FilterRow", "selects"): "the predicate on a tool parameter's value; it never sees a response",
     ("_ValidatedCreate", "requested"): "the draft a create sends to the form, built by the client",
     (
         "_ValidatedCreate",

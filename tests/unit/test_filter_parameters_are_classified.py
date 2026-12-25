@@ -54,9 +54,6 @@ SCHEMA = "picks which schema is returned, not which records"
 STRUCTURAL: dict[tuple[str, str], str] = {
     ("list_categories", "project"): CONTAINER,
     ("list_project_memberships", "project"): CONTAINER,
-    ("list_user_non_working_times", "user_ref"): CONTAINER,
-    ("list_user_working_hours", "user_ref"): CONTAINER,
-    ("get_user_working_hours", "user_ref"): CONTAINER,
     ("get_project_work_package_context", "type"): SCHEMA,
     ("list_project_budgets", "project"): CONTAINER,
     ("list_container_attachments", "container_type"): CONTAINER,
@@ -207,7 +204,11 @@ NOT_A_FILTER: dict[str, tuple[str, ...]] = {
 READ_TOOLS = sorted({name for names in tools.READ_TOOLS_BY_SCOPE.values() for name in names})
 FILTER_TOOLS = sorted({tool for tool, _ in EXPECTED})
 # The tool parameter and the parameter of the service method differ for two tools.
-SERVICE_PARAMETER = {("list_views", "type"): "view_type", ("get_category", "project"): "project_ref"}
+SERVICE_PARAMETER = {
+    ("list_views", "type"): "view_type",
+    ("get_category", "project"): "project_ref",
+    ("get_user", "user"): "user_ref",
+}
 
 
 def _function_parameters(function: Any) -> list[str]:
@@ -254,13 +255,21 @@ def test_every_parameter_of_every_read_tool_is_classified_exactly_once() -> None
         for name in _function_parameters(tools_runtime._TOOL_FUNCTIONS[tool])
         if name not in SHAPING
     }
+    # A row of the table may also name a write tool (a lookup the write sends); its parameters exist, but the
+    # completeness check above reads the read tools only.
+    named = existing | {
+        (tool, name)
+        for tool, _ in EXPECTED
+        for name in _function_parameters(tools_runtime._TOOL_FUNCTIONS[tool])
+        if name not in SHAPING
+    }
     assert sorted(existing - set(classes)) == [], "a read tool parameter that no table classifies"
-    assert sorted(set(classes) - existing) == [], "a classified row of a parameter that no longer exists"
+    assert sorted(set(classes) - named) == [], "a classified row of a parameter that no longer exists"
     assert sorted(key for key, kinds in classes.items() if len(kinds) > 1) == []
 
 
 def _service_methods(tool: str) -> list[tuple[type, str, ast.AsyncFunctionDef | ast.FunctionDef]]:
-    """The service methods a read tool function calls (`client.<service>.<method>(`), with their syntax trees."""
+    """The service methods a tool function calls (`client.<service>.<method>(`), with their syntax trees."""
     function = tools_runtime._TOOL_FUNCTIONS[tool]
     tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
     client = OpenProjectClient(_base_settings())

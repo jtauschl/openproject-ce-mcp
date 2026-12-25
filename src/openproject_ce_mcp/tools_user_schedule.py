@@ -42,7 +42,7 @@ from .tools_validation import (
     _validate_required_date,
 )
 
-_USER_REF = '"me", a numeric user id, or a login.'
+_USER_REF = '"me", a numeric user id, or a login (refused while user `login` is hidden).'
 _HOURS = "Hours that day, 0 to 24; at least one day must be above 0."
 # OpenProject requires every day on create, and 17.3 to 17.8 answer a missing
 # one with a raw 500 instead of a validation error, so an omitted day is sent as 0.
@@ -71,7 +71,7 @@ async def list_user_non_working_times(
     manage_working_times global permission, else OpenProject returns 404
     (not 403) to avoid confirming the user exists.
 
-    user_ref: "me" for the current user, a numeric user id, or a login.
+    user_ref: "me" for the current user, a numeric user id, or a login (refused while user `login` is hidden).
     year: filter to this calendar year; defaults to the current year.
     The collection is unpaginated on OpenProject's side; this MCP fetches
     the full requested year and paginates client-side; limit is capped at
@@ -100,7 +100,7 @@ async def create_user_non_working_time(
     Requires OpenProject 17.3+. Same self-service-or-manage_working_times
     authorization as list_user_non_working_times.
 
-    user_ref: "me" for the current user, a numeric user id, or a login.
+    user_ref: "me" for the current user, a numeric user id, or a login (refused while user `login` is hidden).
     start_date/end_date: ISO 8601 dates (YYYY-MM-DD).
     """
     client = _client_from_context(ctx)
@@ -115,7 +115,7 @@ async def create_user_non_working_time(
 @register_tool
 async def update_user_non_working_time(
     ctx: Context,
-    user_ref: IdOrName,
+    user_ref: Annotated[IdOrName, Field(description=_USER_REF)],
     non_working_time_id: int,
     start_date: str | None = None,
     end_date: str | None = None,
@@ -144,7 +144,7 @@ async def update_user_non_working_time(
 @register_tool
 async def delete_user_non_working_time(
     ctx: Context,
-    user_ref: IdOrName,
+    user_ref: Annotated[IdOrName, Field(description=_USER_REF)],
     non_working_time_id: int,
     confirm: Confirm = False,
 ) -> UserNonWorkingTimeWriteResult:
@@ -176,7 +176,7 @@ async def list_user_working_hours(
     list_user_non_working_times: OpenProject returns 404 (not 403) for an
     unauthorized cross-user request.
 
-    user_ref: "me" for the current user, a numeric user id, or a login.
+    user_ref: "me" for the current user, a numeric user id, or a login (refused while user `login` is hidden).
     The collection is unpaginated on OpenProject's side; this MCP fetches
     the full list and paginates client-side; limit is capped at
     OPENPROJECT_MAX_PAGE_SIZE (default 50).
@@ -300,7 +300,7 @@ async def update_user_working_hours(
 @register_tool
 async def delete_user_working_hours(
     ctx: Context,
-    user_ref: IdOrName,
+    user_ref: Annotated[IdOrName, Field(description=_USER_REF)],
     working_hours_id: int,
     confirm: Confirm = False,
 ) -> UserWorkingHoursWriteResult:

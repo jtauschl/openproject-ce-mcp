@@ -32,9 +32,7 @@ import re
 from collections.abc import Callable
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any
 
-import httpx
 import pytest
 from _client_test_helpers import make_settings
 from _entity_fields import entity_fields
@@ -49,7 +47,6 @@ from _open_selectors import (
     UNPROBED,
     UNVERIFIED,
 )
-from _read_tool_harness import READABLE, item
 from test_filter_on_hidden_field_runtime import _call, _refusal_text
 
 from openproject_ce_mcp import models, project_columns, tools, work_package_columns
@@ -246,19 +243,6 @@ def test_the_known_limits_markers_equal_the_registry_pair_for_pair() -> None:
 
 # ---- the probes ---------------------------------------------------------------------------------------------------
 
-# A value that makes the selector carry the case the entry is about, where the shared `VALUE` of the filter harness
-# would not (a login is not an id), and a fake that serves it.
-PROBE_VALUE: dict[str, Any] = {"get_user.user": "jdoe"}
-
-
-def _serve_login(request: httpx.Request) -> httpx.Response | None:
-    if request.url.path == "/api/v3/users/jdoe":
-        return httpx.Response(200, json=item("User", 7, READABLE, "readable"), request=request)
-    return None
-
-
-PROBE_HANDLER: dict[str, Callable[[httpx.Request], httpx.Response | None]] = {"get_user.user": _serve_login}
-
 PARAMETER_CASES = sorted(
     (member, owner)
     for (universe, member, owner), entry in OPEN.items()
@@ -271,14 +255,9 @@ PARAMETER_CASES = sorted(
 async def test_an_open_parameter_is_still_open_while_its_owner_is_hidden(member: str, owner: str) -> None:
     tool, _, parameter = member.partition(".")
     entity, field = _owner(owner)
-    arguments: dict[str, Any] = {
-        "value": PROBE_VALUE.get(member),
-        "handler": PROBE_HANDLER.get(member),
-        "with_project": False,
-    }
 
-    baseline, baseline_requests = await _call(tool, parameter, UNRELATED, **arguments)
-    hidden, _ = await _call(tool, parameter, {entity: (field,)}, **arguments)
+    baseline, baseline_requests = await _call(tool, parameter, UNRELATED, with_project=False)
+    hidden, _ = await _call(tool, parameter, {entity: (field,)}, with_project=False)
 
     assert baseline is None, f"the baseline did not complete: {baseline!r}"
     assert baseline_requests >= 1, "the baseline reached no server: the probe would pass without a request"

@@ -7,8 +7,10 @@ by. The rows are written out a second time here, independent of the module, so a
 from __future__ import annotations
 
 import dataclasses
+from typing import Any
 
 import pytest
+from _entity_fields import entity_fields
 
 from openproject_ce_mcp import models
 from openproject_ce_mcp.app.errors import InvalidInputError
@@ -17,9 +19,25 @@ from openproject_ce_mcp.app.policies.identity_fields import READ_IDENTITY_FIELDS
 from openproject_ce_mcp.app.policies.payload_fields import COUPLED_FIELDS
 from openproject_ce_mcp.config import HIDE_FIELD_ENV_BY_ENTITY
 
+# The tools that resolve `users/{ref}` by a typed value: the server matches the id or the login, so a login that the
+# caller types selects by the login, and a canonical id or `me` does not.
+LOGIN_ROWS: tuple[tuple[str, str], ...] = (
+    ("get_user", "user"),
+    ("get_user_working_hours", "user_ref"),
+    ("list_user_working_hours", "user_ref"),
+    ("list_user_non_working_times", "user_ref"),
+    ("create_user_working_hours", "user_ref"),
+    ("update_user_working_hours", "user_ref"),
+    ("delete_user_working_hours", "user_ref"),
+    ("create_user_non_working_time", "user_ref"),
+    ("update_user_non_working_time", "user_ref"),
+    ("delete_user_non_working_time", "user_ref"),
+)
+
 # (tool, parameter) -> (entity, the fields it selects by, whether the default selects too)
 EXPECTED: dict[tuple[str, str], tuple[str, tuple[str, ...], bool]] = {
     ("list_users", "search"): ("user", ("name", "login", "email"), False),
+    **dict.fromkeys(LOGIN_ROWS, ("user", ("login",), False)),
     ("list_principals", "search"): ("principal", ("name",), False),
     ("list_groups", "search"): ("group", ("name",), False),
     ("list_boards", "project"): ("board", ("project_id", "project"), False),
@@ -74,7 +92,8 @@ EXPECTED: dict[tuple[str, str], tuple[str, tuple[str, ...], bool]] = {
 # The other owners of the same value in the result: the start time of an occurrence is also the meeting's. The rest
 # are the facts the occurrence selection depends on without any occurrence member showing them: the state and the
 # end of a materialized meeting, whether it is a template, the duration of a meeting and of its series template, and
-# the schedule fields that generate the planned times. The project rows: the facts the server's selection by a project
+# the schedule fields that generate the planned times, and the working weekdays and non-working dates that a
+# `working_days` series skips. The project rows: the facts the server's selection by a project
 # reads and that no field of the selected records shows (where the project sits, whether it is active, the work
 # packages of the project and their sprints).
 HIERARCHY = (("project", "parent_id"), ("project", "parent_name"), ("project", "ancestors"))
@@ -115,6 +134,9 @@ ALSO: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
         ("recurring_meeting", "end_date"),
         ("recurring_meeting", "iterations"),
         ("recurring_meeting", "time_zone"),
+        ("working_day", "working"),
+        ("working_day", "day_of_week"),
+        ("non_working_day", "date"),
     ),
     ("list_work_package_available_relation_candidates", "query"): (("status", "is_closed"),),
     ("list_work_package_available_relation_candidates", "relation_type"): (
@@ -145,9 +167,19 @@ VALUE = {
     "recurring_meeting_id": 7,
 }
 
+# A parameter that selects by the value it carries needs a value of that kind: a login is not an id.
+VALUE_OF: dict[tuple[str, str], Any] = dict.fromkeys(LOGIN_ROWS, "jdoe")
+
+
+def value_of(tool: str, parameter: str) -> Any:
+    return VALUE_OF[(tool, parameter)] if (tool, parameter) in VALUE_OF else VALUE[parameter]
+
+
 # The dataclass that carries the fields of each entity here; the occurrences are rows of their own.
 RECORD_OF = {
     ("user", "list_users"): "UserSummary",
+    ("user", "get_user"): "UserDetail",
+    **{("user", tool): "UserSummary" for tool, _ in LOGIN_ROWS if tool != "get_user"},
     ("principal", "list_principals"): "PrincipalSummary",
     ("group", "list_groups"): "GroupSummary",
     ("board", "list_boards"): "BoardSummary",
@@ -208,7 +240,7 @@ def test_a_field_hidden_alone_refuses_the_parameter_with_the_exact_text(tool: st
     settings = _hiding(entity, field)
 
     with pytest.raises(InvalidInputError) as refusal:
-        filter_policy.ensure_filter_allowed(tool, settings=settings, **{parameter: VALUE[parameter]})
+        filter_policy.ensure_filter_allowed(tool, settings=settings, **{parameter: value_of(tool, parameter)})
 
     assert str(refusal.value) == (
         f"OpenProject {entity.replace('_', ' ')} field '{field}' is hidden by {HIDE_FIELD_ENV_BY_ENTITY[entity]} "
@@ -225,8 +257,10 @@ def test_another_hidden_field_of_the_entity_or_nothing_hidden_refuses_nothing(to
     others = [f.name for f in dataclasses.fields(record) if f.name not in fields]
     assert others, (tool, parameter)
 
-    filter_policy.ensure_filter_allowed(tool, settings=_base_settings(), **{parameter: VALUE[parameter]})
-    filter_policy.ensure_filter_allowed(tool, settings=_hiding(entity, others[0]), **{parameter: VALUE[parameter]})
+    filter_policy.ensure_filter_allowed(tool, settings=_base_settings(), **{parameter: value_of(tool, parameter)})
+    filter_policy.ensure_filter_allowed(
+        tool, settings=_hiding(entity, others[0]), **{parameter: value_of(tool, parameter)}
+    )
 
 
 @pytest.mark.parametrize(("tool", "parameter"), sorted(EXPECTED))
@@ -259,7 +293,7 @@ def test_the_wildcard_refuses_every_row() -> None:
     for (tool, parameter), (entity, _, _) in EXPECTED.items():
         settings = dataclasses.replace(_base_settings(), hidden_fields={entity: ("*",)})
         with pytest.raises(InvalidInputError):
-            filter_policy.ensure_filter_allowed(tool, settings=settings, **{parameter: VALUE[parameter]})
+            filter_policy.ensure_filter_allowed(tool, settings=settings, **{parameter: value_of(tool, parameter)})
 
 
 def test_the_key_is_the_tool_and_the_parameter_not_the_entity_or_the_name() -> None:
@@ -290,7 +324,9 @@ def test_every_further_owner_of_a_filter_refuses_the_parameter_too(
     tool: str, parameter: str, entity: str, field: str
 ) -> None:
     with pytest.raises(InvalidInputError) as refusal:
-        filter_policy.ensure_filter_allowed(tool, settings=_hiding(entity, field), **{parameter: VALUE[parameter]})
+        filter_policy.ensure_filter_allowed(
+            tool, settings=_hiding(entity, field), **{parameter: value_of(tool, parameter)}
+        )
 
     assert f"OpenProject {entity.replace('_', ' ')} field '{field}' is hidden by" in str(refusal.value)
 
@@ -403,3 +439,62 @@ def test_the_row_of_the_filter_schemas_is_the_union_of_the_owners_of_every_schem
 
     assert set(row.owners) == union
     assert len(row.owners) == len(union) == 6
+
+
+# ---- the rows that select only by a value of a kind ---------------------------------------------------------------
+
+# A typed reference that the server resolves by the login: everything but the exact `me` and a canonical id (no sign,
+# no leading zero, no letter, no space), because the server's lookup compares the typed text with the login of every
+# user it may see.
+SELECTS_BY_LOGIN = ("jdoe", "a.b@c", "Me", "ME", "007", "7abc", "0", "-7", "+7", "7 8", "my", "٣", "7٣")
+SELECTS_NOT = ("me", "7", "12345", "", None)
+
+
+def test_a_row_selects_by_the_default_predicate_unless_this_file_names_its_predicate() -> None:
+    selects = {key: row.selects for key, row in filter_policy.FILTER_FIELDS.items()}
+
+    assert selects == {
+        key: filter_policy._is_a_login if key in LOGIN_ROWS else filter_policy._carries_a_value for key in selects
+    }
+
+
+@pytest.mark.parametrize("value", SELECTS_BY_LOGIN)
+def test_a_value_that_can_name_a_login_selects_by_the_login(value: str) -> None:
+    assert filter_policy._is_a_login(value) is True
+
+
+@pytest.mark.parametrize("value", SELECTS_NOT)
+def test_me_a_canonical_id_and_nothing_select_by_no_login(value: str | None) -> None:
+    assert filter_policy._is_a_login(value) is False
+
+
+@pytest.mark.parametrize(("tool", "parameter"), LOGIN_ROWS)
+def test_a_login_is_refused_while_the_login_is_hidden_and_me_and_an_id_are_not(tool: str, parameter: str) -> None:
+    settings = _hiding("user", "login")
+
+    for value in SELECTS_BY_LOGIN:
+        with pytest.raises(InvalidInputError, match="field 'login'"):
+            filter_policy.ensure_filter_allowed(tool, settings=settings, **{parameter: value})
+    for value in SELECTS_NOT:
+        filter_policy.ensure_filter_allowed(tool, settings=settings, **{parameter: value})
+
+
+@pytest.mark.parametrize(("tool", "parameter"), LOGIN_ROWS)
+def test_the_name_of_the_user_is_no_owner_of_a_login_lookup(tool: str, parameter: str) -> None:
+    for field in ("name", "email", "firstname", "lastname"):
+        filter_policy.ensure_filter_allowed(tool, settings=_hiding("user", field), **{parameter: "jdoe"})
+
+
+@pytest.mark.parametrize(("entity", "field"), [("working_day", "name"), ("non_working_day", "name")])
+@pytest.mark.parametrize("value", ["upcoming", "past", "cancelled", "open"])
+def test_the_label_of_a_calendar_day_is_no_owner_of_the_occurrence_list(entity: str, field: str, value: str) -> None:
+    filter_policy.ensure_filter_allowed(
+        "list_recurring_meeting_occurrences", settings=_hiding(entity, field), filter=value
+    )
+
+
+def test_every_further_owner_of_a_row_is_a_field_of_its_entity() -> None:
+    for key, row in filter_policy.FILTER_FIELDS.items():
+        for entity, field in row.also:
+            assert entity in HIDE_FIELD_ENV_BY_ENTITY, (key, entity)
+            assert field in entity_fields(entity), (key, entity, field)
