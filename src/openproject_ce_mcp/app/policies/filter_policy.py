@@ -45,9 +45,9 @@ class FilterRow:
     the caller passed the parameter, because its default selects (the current year, `upcoming`). `also`: the
     further (entity, field) pairs the call selects by, hidden through their own setting: another owner of the
     same value in the result, or a field of a second entity that the server's predicate reads (the occurrence
-    filters read the state of the materialized meeting and the schedule of its series). `selects`: whether a passed
-    value makes the call select by the fields at all; a lookup selects by the login only when the typed text can be
-    one."""
+    filters read the state of the materialized meeting and the schedule of its series, and a `working_days` series
+    the working days and the non-working dates of the instance). `selects`: whether a passed value makes the call select by the fields at all; a lookup selects by the
+    login only when the typed text can be one."""
 
     entity: str
     fields: tuple[str, ...]
@@ -152,6 +152,10 @@ FILTER_FIELDS: Mapping[tuple[str, str], FilterRow] = {
                     "time_zone",
                 )
             ),
+            # `working_days` series drop the days the instance does not work and its non-working dates.
+            ("working_day", "working"),
+            ("working_day", "day_of_week"),
+            ("non_working_day", "date"),
         ),
     ),
     ("list_notifications", "unread_only"): FilterRow("notification", ("read",)),

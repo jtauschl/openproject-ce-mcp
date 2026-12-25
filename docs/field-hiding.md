@@ -59,7 +59,7 @@ user typed as a login is closed the same way ([Typed references](#typed-referenc
 | `list_project_storages` | `project` | project storage `project_id`/`project` |
 | `list_time_entries` | `project`, `work_package_id`, `user`, `spent_on_from`, `spent_on_to` | time entry `project`, `entity_type`/`entity_id`, `user`/`user_id`, `spent_on` |
 | `list_meetings`, `list_recurring_meetings` | `project` | `project_id`/`project` |
-| `list_recurring_meeting_occurrences` | `filter` (always) | recurring meeting `start_time`, `state`, `duration` or a schedule field (`frequency`, `monthly_day`, `monthly_ordinal`, `monthly_weekday`, `interval`, `end_after`, `end_date`, `iterations`, `time_zone`), meeting `start_time`, `state`, `duration`, `end_time` or `template` |
+| `list_recurring_meeting_occurrences` | `filter` (always) | recurring meeting `start_time`, `state`, `duration` or a schedule field (`frequency`, `monthly_day`, `monthly_ordinal`, `monthly_weekday`, `interval`, `end_after`, `end_date`, `iterations`, `time_zone`), meeting `start_time`, `state`, `duration`, `end_time` or `template`, working day `working` or `day_of_week`, non-working day `date` (a `working_days` series skips the days the instance does not work and its non-working dates) |
 | `list_notifications` | `unread_only` | notification `read` |
 | `list_relations` | `relation_type` | relation `type` |
 | `list_capabilities` | `project` | capability `context` (only `capability_id` still works) |
@@ -755,12 +755,17 @@ that the sentences are true.
   The whole member is withheld only while a work package field or a custom field is hidden or the read scope is
   restricted.
   <!-- limit: copied-values-without-an-owner | identity_url, has_project_attributes, forum_and_wiki_project, activity_details -->
-- The default order of a list follows the id unless [Order of a list](#order-of-a-list) names another member, and the
-  occurrence list follows the working days of the instance. With semantic work package identifiers the default order
-  of a work package list is the project identifier and the sequence number, which the `identifier` of a project and the
-  `display_id` of a work package show; an ascending `id` sort, typed or stored in a saved query, equals that order and a descending one reverses it; both are judged
-  like the default order.
+- The default order of a list follows the id unless [Order of a list](#order-of-a-list) names another member. With
+  semantic work package identifiers the default order of a work package list is the project identifier and the
+  sequence number, which the `identifier` of a project and the `display_id` of a work package show; an ascending `id`
+  sort, typed or stored in a saved query, equals that order and a descending one reverses it; both are judged like the
+  default order.
   <!-- limit: default-order-and-id-sort | default_order -->
+- A meeting that the server instantiated from a `working_days` series starts at a time the schedule computed, so the
+  `start_time` of `list_meetings` and `get_meeting` follows the working days and the non-working dates of the instance,
+  although `list_recurring_meeting_occurrences` is refused while those fields are hidden: the start time is a copied
+  value, and no field of the meeting shows where it came from.
+  <!-- limit: calendar-derived-start-times | materialized_start_times -->
 - The grouping of the costs of a work package by cost type (`get_work_package_costs_by_type`) decides which cost entries
   are summed into a row and how many rows there are (`count`); it is no owner of the sums, so the number of cost types
   stays visible while only the cost entry `spent_units` is hidden. Hide the `cost_type` of the cost entry to remove the

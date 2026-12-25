@@ -33,6 +33,7 @@ and 0.2.0 the first one published to PyPI.
 - **Breaking:** hiding `work_package_subject` of a notification now hides its `subject` too, and the reverse.
 - **Breaking:** `get_project_configuration` leaves out an instance setting while the instance configuration field of that name is hidden; a notification's `project_id` and `project_name` follow the work package `project`.
 - **Breaking:** `get_user` and the user schedule tools refuse a login while user `login` is hidden ([which](docs/field-hiding.md#typed-references)); pass the id or `me`.
+- **Breaking:** `list_recurring_meeting_occurrences` is refused while working day `working` or `day_of_week` or non-working day `date` is hidden; unhide it.
 - `create_user` checks `admin` and `status` against the hide settings only when named, so hiding either field no longer blocks every user creation; leave the parameter out.
 
 ### Removed

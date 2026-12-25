@@ -10,6 +10,7 @@ import dataclasses
 from typing import Any
 
 import pytest
+from _entity_fields import entity_fields
 
 from openproject_ce_mcp import models
 from openproject_ce_mcp.app.errors import InvalidInputError
@@ -78,7 +79,8 @@ EXPECTED: dict[tuple[str, str], tuple[str, tuple[str, ...], bool]] = {
 # The other owners of the same value in the result: the start time of an occurrence is also the meeting's. The rest
 # are the facts the occurrence selection depends on without any occurrence member showing them: the state and the
 # end of a materialized meeting, whether it is a template, the duration of a meeting and of its series template, and
-# the schedule fields that generate the planned times. The project rows: the facts the server's selection by a project
+# the schedule fields that generate the planned times, and the working weekdays and non-working dates that a
+# `working_days` series skips. The project rows: the facts the server's selection by a project
 # reads and that no field of the selected records shows (where the project sits, whether it is active, the work
 # packages of the project and their sprints).
 HIERARCHY = (("project", "parent_id"), ("project", "parent_name"), ("project", "ancestors"))
@@ -118,6 +120,9 @@ ALSO: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
         ("recurring_meeting", "end_date"),
         ("recurring_meeting", "iterations"),
         ("recurring_meeting", "time_zone"),
+        ("working_day", "working"),
+        ("working_day", "day_of_week"),
+        ("non_working_day", "date"),
     ),
 }
 
@@ -443,3 +448,18 @@ def test_a_login_is_refused_while_the_login_is_hidden_and_me_and_an_id_are_not(t
 def test_the_name_of_the_user_is_no_owner_of_a_login_lookup(tool: str, parameter: str) -> None:
     for field in ("name", "email", "firstname", "lastname"):
         filter_policy.ensure_filter_allowed(tool, settings=_hiding("user", field), **{parameter: "jdoe"})
+
+
+@pytest.mark.parametrize(("entity", "field"), [("working_day", "name"), ("non_working_day", "name")])
+@pytest.mark.parametrize("value", ["upcoming", "past", "cancelled", "open"])
+def test_the_label_of_a_calendar_day_is_no_owner_of_the_occurrence_list(entity: str, field: str, value: str) -> None:
+    filter_policy.ensure_filter_allowed(
+        "list_recurring_meeting_occurrences", settings=_hiding(entity, field), filter=value
+    )
+
+
+def test_every_further_owner_of_a_row_is_a_field_of_its_entity() -> None:
+    for key, row in filter_policy.FILTER_FIELDS.items():
+        for entity, field in row.also:
+            assert entity in HIDE_FIELD_ENV_BY_ENTITY, (key, entity)
+            assert field in entity_fields(entity), (key, entity, field)

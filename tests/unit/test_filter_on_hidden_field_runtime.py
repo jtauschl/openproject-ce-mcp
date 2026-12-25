@@ -28,6 +28,7 @@ from openproject_ce_mcp import tools  # noqa: F401 -- importing the tools regist
 from openproject_ce_mcp.client import OpenProjectClient
 from openproject_ce_mcp.config import HIDE_FIELD_ENV_BY_ENTITY, TOOL_GROUPS
 from openproject_ce_mcp.tool_errors import ToolInputError
+from openproject_ce_mcp.tools_meetings import _VALID_OCCURRENCE_FILTERS
 from openproject_ce_mcp.tools_runtime import _TOOL_FUNCTIONS
 
 # Arguments a tool needs besides the required ones the harness fills in and the parameter under test.
@@ -241,6 +242,23 @@ async def test_a_hidden_field_refuses_the_filter_before_the_project_index_is_rea
     assert baseline_error is None, repr(baseline_error)
     assert isinstance(refusal, ToolInputError), repr(refusal)
     assert requests == 0, f"{requests} request(s) went out before the refusal"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", sorted(_VALID_OCCURRENCE_FILTERS))
+async def test_every_filter_of_the_occurrence_list_is_refused_by_every_owner(value: str) -> None:
+    """`always` makes the row ignore the passed value, so the refusal must hold for each value the tool accepts, not
+    only the default; a call guarded by one value would pass the two tests around this one."""
+    tool, parameter = "list_recurring_meeting_occurrences", "filter"
+    for entity, field in _owners(tool, parameter):
+        baseline_error, baseline_requests = await _call(tool, parameter, None, with_project=False, value=value)
+        refusal, requests = await _call(tool, parameter, {entity: (field,)}, with_project=False, value=value)
+
+        assert baseline_error is None, repr(baseline_error)
+        assert baseline_requests >= 1
+        assert isinstance(refusal, ToolInputError), repr(refusal)
+        assert str(refusal) == _refusal_text(entity, field, parameter)
+        assert requests == 0
 
 
 @pytest.mark.asyncio
