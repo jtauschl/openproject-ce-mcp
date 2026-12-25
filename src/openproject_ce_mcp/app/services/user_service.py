@@ -153,6 +153,7 @@ class UserService:
 
     async def get_user(self, user_ref: str) -> UserDetail:
         access.ensure_read_enabled("admin", settings=self._settings)
+        filter_policy.ensure_filter_allowed("get_user", settings=self._settings, user=user_ref)
         record = await self._api.get_user(user_ref)
         return self._stamp(record.to_detail())
 

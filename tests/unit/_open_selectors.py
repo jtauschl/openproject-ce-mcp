@@ -65,19 +65,6 @@ _probed(
         "hidden",
     ),
 )
-_probed(
-    "parameter",
-    "get_user.user",
-    ("user.login", "user.name"),
-    Open(
-        PROBED,
-        UNVERIFIED,
-        "OPM-969",
-        "app/services/user_service.py: get_user resolves a login through users/{ref}",
-        "user-lookup",
-        "a login typed here resolves to a user whose hidden login or name the lookup confirms",
-    ),
-)
 
 for _member in (
     "HelpTextSummary.attribute_caption",
@@ -164,6 +151,13 @@ for _member, _limit, _ticket, _reason in (
         "typed-ids-and-reductions",
         None,
         "an id a caller types by hand is the caller's own value: the id-to-name link stays open while the id is hidden",
+    ),
+    (
+        "typed_numeric_login",
+        "typed-ids-and-reductions",
+        None,
+        "a plain number is sent as an id; where no visible user has that id but a user's login is that number, the "
+        "lookup answers with that user",
     ),
     (
         "saved_query_reduction",

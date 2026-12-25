@@ -36,11 +36,13 @@ the sum of a hidden custom field. Without this, the values would show up one que
 Every other list parameter in the table below is closed the same way: a parameter that selects the rows of a list by
 the value of a field is refused, before any request, while that field is hidden (`OpenProject <entity> field '<field>' is hidden by
 OPENPROJECT_HIDE_<ENTITY>_FIELDS and cannot be used to filter ('<parameter>').`). A search over a user's `email` is
-the sharpest case: with the address hidden from every result, the rows that match `@rival.com` would still show it.
+the sharpest case: with the address hidden from every result, the rows that match `@rival.com` would still show it. A
+user typed as a login is closed the same way ([Typed references](#typed-references)).
 
 | Tool | Parameter | Refused while this is hidden |
 | --- | --- | --- |
 | `list_users` | `search` | user `name`, `login` or `email` |
+| `get_user`, `get_user_working_hours`, `list_user_working_hours`, `list_user_non_working_times`, `create_user_working_hours`, `update_user_working_hours`, `delete_user_working_hours`, `create_user_non_working_time`, `update_user_non_working_time`, `delete_user_non_working_time` | `user`, `user_ref` (a typed login only) | user `login` |
 | `list_principals` | `search` | principal `name` (the formatted user name; the mail is not matched) |
 | `list_groups` | `search` | group `name` |
 | `list_boards` | `project`, `search` | board `project_id`/`project`, `name` |
@@ -66,8 +68,8 @@ the sharpest case: with the address hidden from every result, the rows that matc
 
 A parameter whose default selects (marked "always": the current year, `upcoming`) is refused whether or not the
 caller passes it. A parameter the caller must give names a container and is not refused: the `project` of
-`list_categories` and `list_project_memberships`, the user of the schedule tools; a row that the caller recognises
-elsewhere by its id is tied to that container. The `project` of `list_capabilities` is required unless `capability_id`
+`list_categories` and `list_project_memberships`; a row that the caller recognises elsewhere by its id is tied to that
+container. The `project` of `list_capabilities` is required unless `capability_id`
 is given and is refused while the capability `context` is hidden, whichever of the two is passed. A container whose membership the server decides through other
 records applies the owners of the list that selects the same records: `get_project_work_package_context` returns null
 `available_versions` and `available_versions_truncated` while an owner of the `list_versions` row is hidden. It leaves
@@ -105,7 +107,8 @@ users and the sprint, the phase, which the row leaves out while it is inactive) 
 setting. Not
 covered: the default order of a list, which the caller does not choose, the explicit sort by the work package `id`,
 which in ascending order equals the default order and in descending order reverses it, so either direction shows nothing the unsorted list does not (see
-[Order of a list](#order-of-a-list)), and a name, login or display id that the caller types as a reference.
+[Order of a list](#order-of-a-list)), and a project identifier or name, a principal name or a display id that the caller types as a
+reference ([Typed references](#typed-references)).
 
 `execute_query` runs the filters, the sort and the group-by that the saved query stores, so the same rule is applied
 to that stored definition on every page, before any row of the page is read and before a result is returned: a
@@ -206,6 +209,22 @@ refuses writes to `custom_fields` on that entity. This server does not read the 
 field of the user format orders by the person's mail) is also refused while `user` `email` or `principal` `email` is
 hidden, whatever the format, and the typed `custom_field_filters` of work packages and projects (a user field expands
 by group membership) are refused while `group` `members` is hidden, whatever the format.
+
+## Typed references
+
+A caller can name a record by a value instead of its id. The server then compares the typed text with a field of the
+record, so found or not found confirms that a record has that value while the field is hidden. The rule, enforced for
+the kinds the table marks so: a typed reference that is not an id is refused, before any request, while the field the
+server compares it with is hidden; the refusal reads like that of a filter and names the parameter.
+
+| Reference | The server compares it with | Status |
+| --- | --- | --- |
+| a user: `user` of `get_user`, `user_ref` of the nine user schedule tools | user `login`; exactly `me` and a plain number (no sign, no leading zero) pass as they are, any other text is taken for a login | refused while user `login` is hidden |
+| a project by identifier or name | project `identifier`, and `name` | recorded limit (`lookup_in_project`, [Known limits](#known-limits)) |
+| a principal by name (time entries, meeting participants, memberships, work package assignee) | principal `name`, and `login` where the instance formats names as logins | recorded limit |
+
+A plain number is always sent as an id, so a number that names no visible user answers with the user whose login is that
+number, if one exists (the limit `typed_numeric_login`).
 
 ## Order of a list
 
@@ -392,9 +411,10 @@ or, where no single parameter sets the value, a fixed label (`the default for on
   from `end_time`, and `create_board` computes `showHierarchies` from `group_by`, so the refusal names those
   parameters.
 - **What a write does not refuse.** The record it addresses by a value in the URL or by a lookup (the id of an update or
-  delete, the user of a schedule update or delete or of a watcher removal, the source of a project copy), a value sent
+  delete, the user of a watcher removal, the source of a project copy), a value sent
   back unchanged so that the server keeps it (`lockVersion`, the title of a recurring meeting) and a parameter that
-  only steers the server (`notify` of a comment).
+  only steers the server (`notify` of a comment). A user of a schedule write that is typed as a login is refused while
+  user `login` is hidden ([Typed references](#typed-references)).
 - **Clear values.** Where a tool passes `""` or `[]` on as the clear value (the lists and filters of a board, the
   summary and description of news, the description of a document or a version, the note of a reminder), it is a write
   and is checked. Where a tool turns an empty value into "not named" (the description of an attachment, an empty
@@ -478,10 +498,11 @@ Behaviour that has not changed and is not covered. These are recorded limits, no
   occurrences that already exist, lie in the future and are not cancelled. An `init` first sets a template in the
   state `draft` to `open` and can fail afterwards, which leaves the template open. Initialising a cancelled occurrence resets its title, location,
   duration and participants from the template.
-- **Lookups.** A write that only finds a record by a value (the user of a schedule update or delete, the user of a
-  watcher removal, the source of a project copy) can confirm by its success or its failure that a record exists or
+- **Lookups.** A write that only finds a record by a value (the user of a watcher removal, the source of a project
+  copy) can confirm by its success or its failure that a record exists or
   relates to another one. The repeated field values are masked; the outcome is not. Adding a watcher is refused only
-  while `id` is hidden: the `name` and `login` of the watching user are not checked.
+  while `id` is hidden: the `name` and `login` of the watching user are not checked. A user of a schedule write that is
+  typed as a login is refused while user `login` is hidden ([Typed references](#typed-references)).
 - **Error texts.** Rejected writes of the entities that "Server error texts" does not list keep the redaction they had,
   which hides more than necessary (the template update of an `init` included).
 
@@ -696,7 +717,9 @@ that the sentences are true.
   A value the server removed from a saved query because of a read the user may not see (project
   membership, version sharing), and a filter it dropped, are not in the definition and are not judged; a removal can
   change the rows `execute_query` selects.
-  <!-- limit: typed-ids-and-reductions | typed_id, saved_query_reduction -->
+  A plain number is sent as an id: where no visible user has that id but a user's login is that number, the lookup
+  answers with that user.
+  <!-- limit: typed-ids-and-reductions | typed_id, saved_query_reduction, typed_numeric_login -->
 - The sprints of a project come from its sprint source, which the sharing setting of the project and its ancestors
   chooses, and no field shows that setting. A list or a filter schema that exists only for a caller with a permission
   or a membership in the project depends on a fact about the caller, which is no field of a hideable record. The
@@ -708,9 +731,6 @@ that the sentences are true.
 - `list_recurring_meeting_occurrences.recurring_meeting_id` selects the occurrences of a series by its id, which the
   `recurring_meeting_id` field of a meeting shows.
   <!-- limit: recurring-meeting-selector | list_recurring_meeting_occurrences.recurring_meeting_id -->
-- `get_user.user` resolves a login without judging it: with `user` `login` or `name` hidden, the answer still confirms
-  whether a typed login names a user.
-  <!-- limit: user-lookup | get_user.user -->
 - The `overallCosts`, `laborCosts` and `materialCosts` sums of a work package list add up the costs of the time and cost
   entries of each work package and its descendants, and no setting hides them: the sums are money, which no field of
   a result shows.

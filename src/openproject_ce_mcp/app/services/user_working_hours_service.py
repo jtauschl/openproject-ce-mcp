@@ -40,7 +40,7 @@ from ...config import Settings
 from ...models import UserWorkingHoursListResult, UserWorkingHoursSummary, UserWorkingHoursWriteResult
 from ..pagination import effective_limit as _effective_limit
 from ..pagination import paginate_client
-from ..policies import access, hidden_fields
+from ..policies import access, filter_policy, hidden_fields
 from ..ports.user_working_hours_api import UserWorkingHoursApi, UserWorkingHoursRecord
 from ..version_gate import call_version_gated
 from ._error_masking import redacted_server_errors
@@ -152,6 +152,7 @@ class UserWorkingHoursService:
         self, user_ref: str, *, offset: int = 1, limit: int | None = None
     ) -> UserWorkingHoursListResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
+        filter_policy.ensure_filter_allowed("list_user_working_hours", settings=self._settings, user_ref=user_ref)
         effective_limit = _effective_limit(limit, settings=self._settings)
         # NB: the server ignores offset/pageSize here and always returns the
         # full collection -- fetch everything once (bounded by max_results,
@@ -177,6 +178,7 @@ class UserWorkingHoursService:
 
     async def get(self, user_ref: str, working_hours_id: int) -> UserWorkingHoursSummary:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
+        filter_policy.ensure_filter_allowed("get_user_working_hours", settings=self._settings, user_ref=user_ref)
         record = await call_version_gated(
             lambda: self._api.get(user_ref, working_hours_id), feature="User working hours", floor="17.3"
         )
@@ -198,6 +200,7 @@ class UserWorkingHoursService:
         confirm: bool = False,
     ) -> UserWorkingHoursWriteResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
+        filter_policy.ensure_filter_allowed("create_user_working_hours", settings=self._settings, user_ref=user_ref)
         hidden_fields.ensure_payload_key_writable(
             "user_working_hours", "path.user", send="caller", settings=self._settings
         )
@@ -303,6 +306,7 @@ class UserWorkingHoursService:
         confirm: bool = False,
     ) -> UserWorkingHoursWriteResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
+        filter_policy.ensure_filter_allowed("update_user_working_hours", settings=self._settings, user_ref=user_ref)
         current = await call_version_gated(
             lambda: self._api.get(user_ref, working_hours_id), feature="User working hours", floor="17.3"
         )
@@ -372,6 +376,7 @@ class UserWorkingHoursService:
         self, user_ref: str, working_hours_id: int, *, confirm: bool = False
     ) -> UserWorkingHoursWriteResult:
         access.ensure_read_enabled("user_schedule", settings=self._settings)
+        filter_policy.ensure_filter_allowed("delete_user_working_hours", settings=self._settings, user_ref=user_ref)
         current = await call_version_gated(
             lambda: self._api.get(user_ref, working_hours_id), feature="User working hours", floor="17.3"
         )

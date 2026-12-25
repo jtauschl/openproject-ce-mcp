@@ -44,7 +44,7 @@ def _tools(mcp) -> dict:
 def test_list_user_non_working_times_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_user_non_working_times"]
     assert tool.description == (
-        'List a user\'s per-user non-working-time date ranges (e.g. vacation),\ndistinct from the instance-wide non-working days.\n\nRequires OpenProject 17.3+ (feature-flag-gated through 17.6, generally\navailable from 17.7). On an older server, or on 17.3 to 17.6 with the\nfeature flag off, the route answers 404 and the tool returns a [not_found]\nnaming the 17.3 floor.\n\nOpenProject enforces this at the API level: you may always view your own\nschedule (user_ref="me"); viewing another user\'s requires the\nmanage_working_times global permission, else OpenProject returns 404\n(not 403) to avoid confirming the user exists.\n\nuser_ref: "me" for the current user, a numeric user id, or a login.\nyear: filter to this calendar year; defaults to the current year.\nThe collection is unpaginated on OpenProject\'s side; this MCP fetches\nthe full requested year and paginates client-side; limit is capped at\nOPENPROJECT_MAX_PAGE_SIZE (default 50).\n'
+        'List a user\'s per-user non-working-time date ranges (e.g. vacation),\ndistinct from the instance-wide non-working days.\n\nRequires OpenProject 17.3+ (feature-flag-gated through 17.6, generally\navailable from 17.7). On an older server, or on 17.3 to 17.6 with the\nfeature flag off, the route answers 404 and the tool returns a [not_found]\nnaming the 17.3 floor.\n\nOpenProject enforces this at the API level: you may always view your own\nschedule (user_ref="me"); viewing another user\'s requires the\nmanage_working_times global permission, else OpenProject returns 404\n(not 403) to avoid confirming the user exists.\n\nuser_ref: "me" for the current user, a numeric user id, or a login (refused while user `login` is hidden).\nyear: filter to this calendar year; defaults to the current year.\nThe collection is unpaginated on OpenProject\'s side; this MCP fetches\nthe full requested year and paginates client-side; limit is capped at\nOPENPROJECT_MAX_PAGE_SIZE (default 50).\n'
     )
     assert tool.output_schema is None
     assert without_generated_titles(tool.parameters) == without_generated_titles(
@@ -83,7 +83,7 @@ def test_create_user_non_working_time_schema() -> None:
         "Requires OpenProject 17.3+. Same self-service-or-manage_working_times\n"
         "authorization as list_user_non_working_times.\n"
         "\n"
-        'user_ref: "me" for the current user, a numeric user id, or a login.\n'
+        'user_ref: "me" for the current user, a numeric user id, or a login (refused while user `login` is hidden).\n'
         "start_date/end_date: ISO 8601 dates (YYYY-MM-DD).\n"
     )
     assert tool.output_schema is None
@@ -119,7 +119,11 @@ def test_update_user_non_working_time_schema() -> None:
     assert without_generated_titles(tool.parameters) == without_generated_titles(
         {
             "properties": {
-                "user_ref": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User Ref"},
+                "user_ref": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
+                    "title": "User Ref",
+                },
                 "non_working_time_id": {"title": "Non Working Time Id", "type": "integer"},
                 "start_date": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "Start Date"},
                 "end_date": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "End Date"},
@@ -158,7 +162,11 @@ def test_delete_user_non_working_time_schema() -> None:
     assert without_generated_titles(tool.parameters) == without_generated_titles(
         {
             "properties": {
-                "user_ref": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User Ref"},
+                "user_ref": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
+                    "title": "User Ref",
+                },
                 "non_working_time_id": {"title": "Non Working Time Id", "type": "integer"},
                 "confirm": {
                     "default": False,
@@ -180,7 +188,7 @@ def test_delete_user_non_working_time_schema() -> None:
 def test_list_user_working_hours_schema() -> None:
     tool = _tools(create_app(_make_settings()))["list_user_working_hours"]
     assert tool.description == (
-        "List a user's recurring weekly working-hours schedules, ordered by\nvalid_from descending (most recent first).\n\nRequires OpenProject 17.3+ (feature-flag-gated through 17.6, generally\navailable from 17.7).\n\nSame self-service-or-manage_working_times authorization as\nlist_user_non_working_times: OpenProject returns 404 (not 403) for an\nunauthorized cross-user request.\n\nuser_ref: \"me\" for the current user, a numeric user id, or a login.\nThe collection is unpaginated on OpenProject's side; this MCP fetches\nthe full list and paginates client-side; limit is capped at\nOPENPROJECT_MAX_PAGE_SIZE (default 50).\n"
+        "List a user's recurring weekly working-hours schedules, ordered by\nvalid_from descending (most recent first).\n\nRequires OpenProject 17.3+ (feature-flag-gated through 17.6, generally\navailable from 17.7).\n\nSame self-service-or-manage_working_times authorization as\nlist_user_non_working_times: OpenProject returns 404 (not 403) for an\nunauthorized cross-user request.\n\nuser_ref: \"me\" for the current user, a numeric user id, or a login (refused while user `login` is hidden).\nThe collection is unpaginated on OpenProject's side; this MCP fetches\nthe full list and paginates client-side; limit is capped at\nOPENPROJECT_MAX_PAGE_SIZE (default 50).\n"
     )
     assert tool.output_schema is None
     assert without_generated_titles(tool.parameters) == without_generated_titles(
@@ -223,7 +231,7 @@ def test_get_user_working_hours_schema() -> None:
             "properties": {
                 "user_ref": {
                     "anyOf": [{"type": "integer"}, {"type": "string"}],
-                    "description": '"me", a numeric user id, or a login.',
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
                     "title": "User Ref",
                 },
                 "working_hours_id": {
@@ -257,7 +265,7 @@ def test_create_user_working_hours_schema() -> None:
             "properties": {
                 "user_ref": {
                     "anyOf": [{"type": "integer"}, {"type": "string"}],
-                    "description": '"me", a numeric user id, or a login.',
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
                     "title": "User Ref",
                 },
                 "valid_from": {
@@ -357,7 +365,7 @@ def test_update_user_working_hours_schema() -> None:
             "properties": {
                 "user_ref": {
                     "anyOf": [{"type": "integer"}, {"type": "string"}],
-                    "description": '"me", a numeric user id, or a login.',
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
                     "title": "User Ref",
                 },
                 "working_hours_id": {
@@ -461,7 +469,11 @@ def test_delete_user_working_hours_schema() -> None:
     assert without_generated_titles(tool.parameters) == without_generated_titles(
         {
             "properties": {
-                "user_ref": {"anyOf": [{"type": "integer"}, {"type": "string"}], "title": "User Ref"},
+                "user_ref": {
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": '"me", a numeric user id, or a login (refused while user `login` is hidden).',
+                    "title": "User Ref",
+                },
                 "working_hours_id": {"title": "Working Hours Id", "type": "integer"},
                 "confirm": {
                     "default": False,
