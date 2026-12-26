@@ -14,8 +14,26 @@ Boundaries, each stated because the check cannot see past it:
   guard fails closed: an `@` that follows a `://` in the same run of non-whitespace characters belongs to user
   information, so a contact written without whitespace after a URL (`https://example.com?contact=a@host`,
   `{"url":"https://u@x","mail":"a@host"}`) is reported; put a space before it.
+- A remote is `name@host:` followed by any non-space character, a placeholder included (`{org}`, `%s`, `${ORG}`);
+  a contact before a colon and a non-space (`**mail a@host:** text`, `(a@host:)`) is therefore reported as well.
+  Put a space after the colon.
 - In a Python file only comments, docstrings and string literals are read, so an attribute access such as
-  a call on a logger is never taken for a host; every other file is read line by line.
+  a call on a logger is never taken for a host; every other file is read line by line. The comments come from the
+  tokenizer, every string from the syntax tree, so all Python versions read the same text. A literal is one text,
+  split per line: the replacement fields of an f-string stand as `{}` in it, an implicit concatenation is one
+  literal, bytes are decoded as ASCII with every other byte replaced by U+FFFD (neither a word character nor
+  whitespace, so such a byte never hides a host) and the escapes of a string are decoded. An escaped dot or `@` is seen; a
+  whitespace escape (`\\n`, `\\t`) between user information and host splits the text, so `"https://user:pw\\n@host/x"`
+  is not reported.
+- Nothing is folded: a `+` concatenation, a `join`, a name or the result of a call is not evaluated, so a host
+  assembled from separate literals at run time is not seen. A host label that continues a replacement field
+  (`f"https://{env}-host/x"`) is not read, while the literal `"https://stage-host/x"` is. The source text of a `=`
+  specifier (`f"{a.b=}"`) is read as literal text; the expression of a field without `=` is read as code, not as
+  text. History is not read.
+- A reported line is exact for a triple-quoted literal whose replacement fields and line continuations stay on one
+  line. After an implicit concatenation, a line-boundary escape (`\\n`, `\\r`, `\\x0c`, `\\u2028`), a backslash
+  continuation or a field over several lines it is approximate: the line where the literal starts plus the position
+  of the split line.
 - The scan covers the trees and root files below. It reads the working tree and does not ask git; only the top-level
   inventory asks git which entries a commit could hold (tracked, or untracked and not ignored), so a local file the
   repository ignores needs no entry here. The tests run from a git checkout, not from an unpacked sdist (which ships
@@ -26,9 +44,11 @@ Boundaries, each stated because the check cannot see past it:
 
 from __future__ import annotations
 
+import ast
 import io
 import re
 import subprocess
+import sys
 import tokenize
 from collections.abc import Iterator
 from pathlib import Path
@@ -81,7 +101,11 @@ _PERCENT_AT = re.compile(r"%40", re.IGNORECASE)
 # characters: a password may hold a quote, a `?` or a placeholder (`p^ss`, `"$TOKEN"`, `"${TOKEN:?required}"`), so no
 # character but whitespace may end the authority. The price is stated in the module docstring.
 _URL_USER_INFORMATION = re.compile(r"://\S*$")
-_REMOTE_PATH = re.compile(r":[\w~/]")
+# Anything but whitespace after the colon is a path, a placeholder included (`{org}`, `%s`, `${ORG}`, `<org>`), so
+# a contact followed by a colon and a space (`name@host: text`) stays a contact.
+_REMOTE_PATH = re.compile(r":\S")
+# `}` is no word character, so a field in front of a host label neither joins nor hides it.
+_FIELD = "{}"
 
 # Top-level domains reserved by RFC 2606 for tests and documentation.
 _RESERVED_TLDS = {"example", "invalid", "test", "localhost"}
@@ -116,6 +140,7 @@ _PLANTED_IO = ".".join(("pm", "internal-corp", "io"))
 _PLANTED_COM = ".".join(("staging", "mycompany", "com"))
 _PLANTED_MAIL = ".".join(("mail", "their-company", "de"))
 _ATTRIBUTE = "".join(("in", "fo"))
+_ATTRIBUTE_CHAIN = ".".join(("config", "server", "de"))
 _LOOKALIKE_PREFIX = ".".join(("notgithub", "com"))
 _LOOKALIKE_SUBDOMAIN = ".".join(("github", "com", "evil", "net"))
 _LOOKALIKE_UNLISTED = ".".join(("github", "com", "evil", "local"))
@@ -143,17 +168,44 @@ def _offending_hosts(text: str) -> list[str]:
     return [host for host in _hosts(text) if not _is_allowed(host)]
 
 
-def _python_texts(source: str) -> Iterator[tuple[int, str]]:
+def _comment_texts(source: str) -> Iterator[tuple[int, str]]:
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
-        if tokenize.tok_name.get(token.type) in {"COMMENT", "STRING", "FSTRING_MIDDLE"}:
-            for offset, line in enumerate(token.string.splitlines()):
-                yield token.start[0] + offset, line
+        if token.type == tokenize.COMMENT:
+            yield token.start[0], token.string
+
+
+def _literal_texts(node: ast.AST) -> Iterator[tuple[int, str]]:
+    # A literal is judged whole, never as the parts an f-string or an implicit concatenation is made of: a rule such as
+    # `://` before an `@` needs the whole run of characters. The walk is by hand so that the `Constant` parts inside a
+    # `JoinedStr` are not visited alone, as `ast.walk` would.
+    if isinstance(node, ast.JoinedStr):
+        text = "".join(part.value if isinstance(part, ast.Constant) else _FIELD for part in node.values)
+        yield node.lineno, text
+        for part in node.values:
+            if isinstance(part, ast.FormattedValue):
+                yield from _literal_texts(part)
+    elif isinstance(node, ast.Constant):
+        if isinstance(node.value, str):
+            yield node.lineno, node.value
+        elif isinstance(node.value, bytes):
+            yield node.lineno, node.value.decode("ascii", "replace")
+    else:
+        for child in ast.iter_child_nodes(node):
+            yield from _literal_texts(child)
+
+
+def _python_texts(path: Path, source: str) -> Iterator[tuple[int, str]]:
+    tree = ast.parse(source, filename=str(path))
+    found = list(_comment_texts(source))
+    for line, text in _literal_texts(tree):
+        found.extend((line + offset, part) for offset, part in enumerate(text.splitlines()))
+    yield from sorted(found, key=lambda item: item[0])
 
 
 def _texts(path: Path) -> Iterator[tuple[int, str]]:
     source = path.read_text(encoding="utf-8")
     if path.suffix == ".py":
-        yield from _python_texts(source)
+        yield from _python_texts(path, source)
     else:
         yield from enumerate(source.splitlines(), start=1)
 
@@ -223,7 +275,10 @@ def _offenders(files: list[Path]) -> list[str]:
 
 
 def test_committed_text_names_only_reserved_or_public_hosts() -> None:
-    assert _offenders(_scanned_files()) == []
+    assert _offenders(_scanned_files()) == [], (
+        "a reported line is approximate after an implicit concatenation, a \\n escape, a backslash continuation or a "
+        "multi-line field in a literal"
+    )
 
 
 def test_the_scan_covers_the_trees_and_the_root_files() -> None:
@@ -425,6 +480,125 @@ def test_a_host_in_an_f_string_literal_is_found(tmp_path: Path) -> None:
     sample = tmp_path / "sample.py"
     sample.write_text(f'X = f"{{a}} lit-host.{_PLANTED}"\n', encoding="utf-8")
     assert [(line, host) for line, text in _texts(sample) for host in _hosts(text)] == [(1, f"lit-host.{_PLANTED}")]
+
+
+def _planted(text: str) -> str:
+    escaped = _PLANTED.replace(".", "\\x2e")
+    return text.replace("ESCAPED_HOST", escaped).replace("HOST", _PLANTED).replace("CHAIN", _ATTRIBUTE_CHAIN)
+
+
+def _python_offenders(tmp_path: Path, template: str) -> list[tuple[int, str]]:
+    sample = tmp_path / "sample.py"
+    sample.write_text(_planted(template), encoding="utf-8")
+    return [(line, host) for line, text in _texts(sample) for host in _offending_hosts(text)]
+
+
+_NOT_BEFORE_3_12 = pytest.mark.skipif(sys.version_info < (3, 12), reason="a same-quote nested f-string is 3.12 syntax")
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        # A private host after user information that an interpolated field splits off is reported.
+        pytest.param('X = f"https://user:{token}@HOST/x"\n', [(1, "HOST")], id="miss-interpolated-password"),
+        pytest.param('X = f"https://{user}:pw@HOST/x"\n', [(1, "HOST")], id="miss-interpolated-user"),
+        pytest.param('X = f"https://{user}:{token}@HOST/x"\n', [(1, "HOST")], id="miss-interpolated-user-and-password"),
+        pytest.param('X = f"https://user:{pw:>{width}}@HOST/x"\n', [(1, "HOST")], id="miss-nested-format-spec"),
+        pytest.param('X = f"http{s}://user:{token}@HOST/x"\n', [(1, "HOST")], id="miss-interpolated-scheme"),
+        pytest.param(
+            'X = f"""first\nhttps://user:{token}@HOST/x"""\n', [(2, "HOST")], id="miss-line-of-a-multi-line-f-string"
+        ),
+        pytest.param(
+            'Y = 1\nX = f"https://user:{token}@HOST/x"\n', [(2, "HOST")], id="miss-line-after-an-earlier-statement"
+        ),
+        pytest.param(
+            'X = f"https://user:{f"{token}"}@HOST/x"\n',
+            [(1, "HOST")],
+            id="miss-nested-f-string",
+            marks=_NOT_BEFORE_3_12,
+        ),
+        # A remote whose path starts with a placeholder is a remote, not a contact.
+        pytest.param('X = f"git@HOST:{org}/repo.git"\n', [(1, "HOST")], id="miss-remote-path-starting-with-a-field"),
+        pytest.param('X = f"git@HOST:{path}"\n', [(1, "HOST")], id="miss-remote-path-that-is-a-field"),
+        pytest.param('X = "git@HOST:{org}/x"\n', [(1, "HOST")], id="miss-remote-path-with-a-brace-placeholder"),
+        pytest.param('X = "git@HOST:%s/x"\n', [(1, "HOST")], id="miss-remote-path-with-a-percent-placeholder"),
+        pytest.param('X = "git@HOST:${ORG}/x"\n', [(1, "HOST")], id="miss-remote-path-with-a-shell-placeholder"),
+        pytest.param('X = "git@HOST:<org>/x"\n', [(1, "HOST")], id="miss-remote-path-with-an-angle-placeholder"),
+        pytest.param('X = "git@HOST:[org]/x"\n', [(1, "HOST")], id="miss-remote-path-with-a-bracket-placeholder"),
+        pytest.param('X = "git@HOST:$ORG/x"\n', [(1, "HOST")], id="miss-remote-path-with-a-bare-variable"),
+        # Implicit concatenation splits a literal on every Python version.
+        pytest.param('X = "https://user:pw" "@HOST/x"\n', [(1, "HOST")], id="miss-concatenation-on-one-line"),
+        pytest.param(
+            'X = ("https://user:pw"\n     "@HOST/x")\n', [(1, "HOST")], id="miss-concatenation-over-two-lines"
+        ),
+        pytest.param('X = f"https://user:{token}" "@HOST/x"\n', [(1, "HOST")], id="miss-f-string-then-literal"),
+        pytest.param('X = "https://user:" f"{token}@HOST/x"\n', [(1, "HOST")], id="miss-literal-then-f-string"),
+        # A string escape is decoded before the text is judged.
+        pytest.param('X = "ESCAPED_HOST"\n', [(1, "HOST")], id="miss-escaped-dots-in-a-host"),
+        pytest.param('X = "https://user:pw\\x40HOST/x"\n', [(1, "HOST")], id="miss-escaped-at-before-a-host"),
+        # Controls: a contact stays unreported and a host the rule always found stays reported.
+        pytest.param('X = f"{name}@HOST"\n', [], id="control-contact-after-a-field"),
+        pytest.param('X = f"https://{base}/x name@HOST"\n', [], id="control-contact-after-a-url-with-a-field"),
+        pytest.param('X = f"{local}@HOST please"\n', [], id="control-interpolated-contact"),
+        pytest.param("X = 1  # measured on HOST\n", [(1, "HOST")], id="control-host-in-a-comment"),
+        pytest.param('X = f"{a}.{b}"\n', [], id="control-no-literal-host"),
+        pytest.param('X = f"{a}{b}"\n', [], id="control-only-fields"),
+        pytest.param('X = b"https://user:pw@HOST/x"\n', [(1, "HOST")], id="control-bytes-literal"),
+        pytest.param('X = b"\\xff HOST"\n', [(1, "HOST")], id="control-bytes-literal-with-a-high-byte"),
+        pytest.param('X = b"\\xffHOST"\n', [(1, "HOST")], id="control-high-byte-glued-to-a-host"),
+        pytest.param('X = b"x\\xffHOST"\n', [(1, "HOST")], id="control-high-byte-between-a-letter-and-a-host"),
+        pytest.param('X = b"\\xc3\\xa9HOST"\n', [(1, "HOST")], id="control-utf-8-letter-bytes-glued-to-a-host"),
+        pytest.param('X = b"https://u:p\\x85@HOST/x"\n', [(1, "HOST")], id="control-high-byte-between-user-and-host"),
+        pytest.param("X = f\"{'HOST'}\"\n", [(1, "HOST")], id="control-literal-inside-a-field"),
+        pytest.param('X = f"{x:HOST}"\n', [(1, "HOST")], id="control-host-in-a-format-spec"),
+        pytest.param('X = f"https://user@{label}.HOST/x"\n', [(1, "HOST")], id="control-interpolated-host-label"),
+        pytest.param('X = f"{label}.HOST"\n', [(1, "HOST")], id="control-field-then-dot-then-host"),
+        pytest.param('X = f"{label}HOST"\n', [(1, "HOST")], id="control-field-glued-to-a-host"),
+        pytest.param('X = f"{x}.de"\n', [], id="control-field-then-a-bare-top-level-domain"),
+        pytest.param('X = "git@HOST: please"\n', [], id="control-contact-before-a-space"),
+        pytest.param('X = "{n}@HOST: please reply"\n', [], id="control-contact-with-a-placeholder-before-a-space"),
+        pytest.param(
+            'X = "HOST"  # note\nY = 1  # HOST\n', [(1, "HOST"), (2, "HOST")], id="control-reports-in-line-order"
+        ),
+        # Limits, each stated in the module docstring: the reader cannot see past them.
+        pytest.param('X = "https://user:pw\\n@HOST/x"\n', [], id="limit-newline-escape-splits-the-literal"),
+        pytest.param('X = "https://user:pw\\t@HOST/x"\n', [], id="limit-whitespace-escape-hides-the-host"),
+        pytest.param('X = "a\\nHOST"\n', [(2, "HOST")], id="limit-line-after-a-newline-escape-is-approximate"),
+        pytest.param(
+            'X = f"""a\n{\n b\n}\nHOST"""\n', [(3, "HOST")], id="limit-line-after-a-multi-line-field-is-approximate"
+        ),
+        pytest.param('X = f"https://{env}-HOST/x"\n', [], id="limit-host-label-continuing-a-field"),
+        pytest.param(
+            'X = f"https://u:{token}@{env}-HOST/x"\n', [], id="limit-host-label-continuing-a-field-after-user"
+        ),
+        pytest.param(
+            'X = "https://stage-HOST/x"\n', [(1, "stage-HOST")], id="control-literal-host-label-with-a-hyphen"
+        ),
+        pytest.param('X = "https://user:pw" + "@HOST/x"\n', [], id="limit-plus-is-not-folded"),
+        pytest.param('X = "".join(["https://user:pw", "@HOST/x"])\n', [], id="limit-join-is-not-folded"),
+        pytest.param('PW = "https://user:pw"\nX = PW + "@HOST/x"\n', [], id="limit-a-name-is-not-resolved"),
+        pytest.param('X = f"{CHAIN=}"\n', [(1, "CHAIN")], id="limit-equals-specifier-reads-the-source"),
+        pytest.param('X = f"{CHAIN}"\n', [], id="field-expression-is-code-not-text"),
+        pytest.param('X = "**mail a@HOST:** text"\n', [(1, "HOST")], id="limit-contact-before-a-colon-and-a-non-space"),
+        pytest.param('X = "(a@HOST:)"\n', [(1, "HOST")], id="limit-contact-before-a-colon-and-a-bracket"),
+    ],
+)
+def test_a_python_literal_is_judged_whole(tmp_path: Path, template: str, expected: list[tuple[int, str]]) -> None:
+    assert _python_offenders(tmp_path, template) == [(line, _planted(host)) for line, host in expected]
+
+
+def test_a_formatted_string_is_one_text_with_a_placeholder_per_field(tmp_path: Path) -> None:
+    sample = tmp_path / "sample.py"
+    sample.write_text('X = f"a{b}c{d}e"\n', encoding="utf-8")
+    assert list(_texts(sample)) == [(1, "a{}c{}e")]
+
+
+def test_a_syntax_error_names_the_file(tmp_path: Path) -> None:
+    sample = tmp_path / "sample.py"
+    sample.write_text("X = (\n", encoding="utf-8")
+    with pytest.raises(SyntaxError) as raised:
+        list(_texts(sample))
+    assert raised.value.filename == str(sample)
 
 
 def test_an_allowed_domain_does_not_cover_a_lookalike() -> None:
