@@ -188,7 +188,7 @@ so a pinned older version won't receive further fixes.
 Contributing, or want to run an unreleased branch? Clone the repository and set
 up a development environment — see
 [Development](https://github.com/jtauschl/openproject-ce-mcp/blob/main/CONTRIBUTING.md#set-up)
-for the exact commands (`git clone` + `uv sync --dev`, or a plain `venv` + `pip
+for the exact commands (`git clone` + `./dev bootstrap`, or a plain `venv` + `pip
 install -e ".[dev]"` alternative). Run the setup wizard from that checkout with
 `.venv/bin/python configure_mcp.py` (or `uv run python configure_mcp.py` if you
 used `uv`) instead of the installed `openproject-ce-mcp configure`. Use the

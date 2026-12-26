@@ -57,16 +57,16 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: uv sync --dev
+        run: ./dev bootstrap
 
       - name: Run Ruff
-        run: uv run ruff check .
+        run: uv run --locked ruff check .
 
       - name: Check formatting
-        run: uv run ruff format --check .
+        run: uv run --locked ruff format --check .
 
       - name: Run mypy
-        run: uv run mypy
+        run: uv run --locked mypy
 
       - name: Run bandit (SAST)
         run: uvx bandit -r src/openproject_ce_mcp -ll
@@ -103,11 +103,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync --dev
+        run: ./dev bootstrap
 
       - name: Run tests
         if: matrix.python-version != '3.12'
-        run: uv run pytest
+        run: uv run --locked pytest
 
       - name: Run tests with coverage gate
         if: matrix.python-version == '3.12'
@@ -130,11 +130,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # ./dev is a bash script: Git Bash on the Windows runner.
       - name: Install dependencies
-        run: uv sync --dev
+        shell: bash
+        run: ./dev bootstrap
 
       - name: Run tests
-        run: uv run pytest
+        run: uv run --locked pytest
 
   # A real end-user install (pipx/uv tool install/pip/uvx) resolves the
   # newest version satisfying pyproject.toml's declared ranges at install
@@ -159,10 +161,11 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies at their newest allowed versions
+        # lockfile-reresolve: this job tests the newest releases the declared ranges allow, so it resolves anew.
         run: uv sync --dev --upgrade
 
       - name: Run tests
-        run: uv run pytest
+        run: uv run --locked pytest
 
   # The other end of the declared ranges: uv.lock follows the newest releases,
   # so without this job nothing would show that a range's lower bound

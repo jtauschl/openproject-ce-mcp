@@ -4,13 +4,16 @@ set -euo pipefail
 cmd="${1:-}"
 shift || true
 
+# A stale uv.lock must fail every uv command of the gate, not be re-locked silently.
+export UV_LOCKED=1
+
 usage() {
     echo "Usage: ./dev {bootstrap|lint|licenses|audit|shell-lint|test|build|sbom|ci}" >&2
     exit 1
 }
 
 bootstrap() {
-    uv sync --dev
+    uv sync --locked --dev
 }
 
 shell_scripts=(dev docker/test/up.sh docker/test/down.sh tools/api-check/fetch-sources.sh tools/install-mcp-publisher.sh tools/install-shfmt.sh)
@@ -49,8 +52,10 @@ licenses() {
 }
 
 # pip-audit is pinned because tools/check_vulnerabilities.py parses its JSON and a scanner that changes under it would
-# change what a green gate means. The lock and the declared floors are audited from their files, so pip-audit needs no environment of its
-# own (--locked: the audited lock is the committed one, never a re-resolved copy); the checker runs in the project environment because it imports `packaging`. The floors are the only check that an install resolving to the oldest allowed version is free of advisories.
+# change what a green gate means. The lock and the declared floors are audited from their files, so pip-audit needs no
+# environment of its own. The checker runs in the project environment because it imports `packaging`; --locked makes it
+# audit the committed uv.lock and fail on a stale one, never a re-resolved copy. The floors are the only check that an
+# install resolving to the oldest allowed version is free of advisories.
 audit() {
     local scanner="uvx pip-audit@2.10.1"
     uv run --locked python tools/check_vulnerabilities.py --scanner "$scanner" lock uv.lock
@@ -85,8 +90,8 @@ test_() {
 # The SBOM is exported from the lock file, so the project is its root component and the graph is complete.
 # uv marks the format experimental; tools/check_sbom.py fails the build if a uv release changes what it needs.
 sbom() {
-    uv export --frozen --no-dev --format cyclonedx1.5 --preview-features sbom-export -o sbom.json >/dev/null
-    uv run --frozen python tools/check_sbom.py sbom.json
+    uv export --locked --no-dev --format cyclonedx1.5 --preview-features sbom-export -o sbom.json >/dev/null
+    uv run --locked python tools/check_sbom.py sbom.json
 }
 
 build() {

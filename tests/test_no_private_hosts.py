@@ -40,10 +40,12 @@ ROOT = Path(__file__).resolve().parent.parent
 _TREES = ("src", "tests", "docs", "docker", "tools", ".github")
 _ROOT_FILES = (
     ".editorconfig",
+    ".gitattributes",
     ".gitignore",
     ".gitleaksignore",
     ".markdownlint-cli2.jsonc",
     ".mcp.json.example",
+    ".python-version",
     "CHANGELOG.md",
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
